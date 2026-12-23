@@ -37,13 +37,14 @@ export function captureFuel(db:DB,ids:number[],b:any,fallback:string){
  const a=fuelValues(b,fallback);
  run(db,'INSERT INTO McaVeiculoFuelDraft VALUES(?,?,?,?,?,?)',entry,a.date,a.km,a.liters,a.fuel,a.full);
  const v=one(db,'SELECT VeiculoId FROM McaVeiculoLancamentos WHERE LancamentoId=?',entry)?.VeiculoId;
- if(v&&a.km!=null&&a.liters!=null&&a.fuel)finishFuel(db,v,entry,a);
+ if(v&&a.km!=null&&a.liters!=null&&a.fuel&&!one(db,'SELECT 1 FROM McaVeiculoAbastecimentoAvulso WHERE VeiculoId=? AND Data=? AND Quilometragem=?',v,a.date,a.km))finishFuel(db,v,entry,a);
 }
-function finishFuel(db:DB,v:number,entry:number,a:ReturnType<typeof fuelValues>){
+function finishFuel(db:DB,v:number,entry:number,a:ReturnType<typeof fuelValues>,confirmDuplicate=false){
  const group=groupEntries(db,entry);
  if(!group.length||group.some(l=>l.TipoTransacao!==2))throw Error('Vincule a uma despesa.');
  if(group.some(l=>one(db,'SELECT 1 FROM McaVeiculoHistoricoLinks WHERE LancamentoId=?',l.LancamentoId)))throw Error('Compra já possui registro técnico.');
  if(a.km==null||a.liters==null||!a.fuel)throw Error('Informe odômetro, volume e combustível.');
+ if(!confirmDuplicate&&one(db,'SELECT 1 FROM McaVeiculoAbastecimentoAvulso WHERE VeiculoId=? AND Data=? AND Quilometragem=?',v,a.date,a.km))throw Error('Existe abastecimento avulso na mesma data e odômetro. Se for o mesmo evento, exclua o avulso e complete este vínculo; se forem diferentes, confirme a duplicidade.');
  const total=group.reduce((sum,l)=>sum+Math.abs(fromDb(l.Valor)),0);
  for(const l of group){const link=one(db,'SELECT VeiculoId,Modo FROM McaVeiculoLancamentos WHERE LancamentoId=?',l.LancamentoId);if(link?.VeiculoId!==v)throw Error('Vincule todas as parcelas ao mesmo veículo antes de completar o abastecimento.');}
  const n=Number(run(db,'INSERT INTO VeiculoAbastecimentos(VeiculoId,LancamentoId,Data,Quilometragem,Litros,ValorTotal,PrecoPorLitro,Combustivel,Observacoes) VALUES(?,?,?,?,?,?,?,?,?)',v,group[0].LancamentoId,a.date,a.km,a.liters,decimal(total),round(total/100/a.liters,3),a.fuel,'').lastInsertRowid);
@@ -61,7 +62,7 @@ export function completeFuel(db:DB,v:number,entry:number,b:any){return atomic(db
  const link=one(db,'SELECT VeiculoId FROM McaVeiculoLancamentos WHERE LancamentoId=?',entry);
  if(link?.VeiculoId!==v)throw Error('Vincule a despesa a este veículo primeiro.');
  if(group.some(l=>one(db,'SELECT 1 FROM McaVeiculoHistoricoLinks WHERE LancamentoId=?',l.LancamentoId)))throw Error('Compra já possui registro técnico.');
- if(a.km!=null&&a.liters!=null&&a.fuel)return {id:finishFuel(db,v,entry,a),pending:false};
+ if(a.km!=null&&a.liters!=null&&a.fuel)return {id:finishFuel(db,v,entry,a,b.confirmDuplicate===true),pending:false};
  run(db,'INSERT INTO McaVeiculoFuelDraft VALUES(?,?,?,?,?,?) ON CONFLICT(LancamentoId) DO UPDATE SET Data=excluded.Data,Quilometragem=excluded.Quilometragem,Litros=excluded.Litros,Combustivel=excluded.Combustivel,Cheio=excluded.Cheio',group[0].LancamentoId,a.date,a.km,a.liters,a.fuel,a.full);
  return {pending:true};
 });}
@@ -76,6 +77,24 @@ function fuelPending(db:DB,entries:any[]){
   return [{...x,value:g.reduce((s,x)=>s+x.value,0),fuelDate:d?.Data||null,odometer:d?.Quilometragem??null,liters:d?.Litros??null,fuel:d?.Combustivel||'',full:d?.Cheio==null?null:!!d.Cheio,assignmentConflict:g.some(y=>y.vehicleId!==x.vehicleId)}];
  });
 }
+// Standalone fuel records intentionally have no financial entry/account FK.
+export function saveFuelExtra(db:DB,v:number,b:any,n?:number){return atomic(db,()=>{
+ vehicle(db,v);
+ if(b.entryId!=null&&b.entryId!=='')throw Error('Abastecimento avulso não pode ser vinculado a um lançamento financeiro.');
+ const origin=String(b.origin||'historical');if(!['historical','third-party','other'].includes(origin))throw Error('Origem inválida.');
+ const a=fuelValues(b,localDate()),value=b.value==null||b.value===''?null:moneyCents(b.value),notes=str(b.notes,500);
+ if(n&&!one(db,'SELECT 1 FROM McaVeiculoAbastecimentoAvulso WHERE Id=? AND VeiculoId=?',n,v))throw Error('Abastecimento avulso não encontrado.');
+ // Warn about the common accidental duplicate without preventing a legitimate second filling.
+ if(a.km!=null&&b.confirmDuplicate!==true&&(one(db,'SELECT 1 FROM McaVeiculoAbastecimentoAvulso WHERE VeiculoId=? AND Data=? AND Quilometragem=? AND Id<>?',v,a.date,a.km,n??0)||one(db,"SELECT 1 FROM VeiculoAbastecimentos WHERE VeiculoId=? AND substr(Data,1,10)=? AND Quilometragem=?",v,a.date,a.km)||one(db,'SELECT 1 FROM McaVeiculoFuelDraft d JOIN McaVeiculoLancamentos l ON l.LancamentoId=d.LancamentoId WHERE l.VeiculoId=? AND d.Data=? AND d.Quilometragem=?',v,a.date,a.km)))throw Error('Já existe abastecimento na mesma data e quilometragem. Confira o histórico e confirme se for outro abastecimento.');
+ const vals=[a.date,a.km,a.liters,a.fuel||null,a.full,value,origin,notes];
+ if(n)run(db,'UPDATE McaVeiculoAbastecimentoAvulso SET Data=?,Quilometragem=?,Litros=?,Combustivel=?,Cheio=?,ValorCentavos=?,Origem=?,Observacoes=? WHERE Id=?',...vals,n);
+ else n=Number(run(db,'INSERT INTO McaVeiculoAbastecimentoAvulso(VeiculoId,Data,Quilometragem,Litros,Combustivel,Cheio,ValorCentavos,Origem,Observacoes) VALUES(?,?,?,?,?,?,?,?,?)',v,...vals).lastInsertRowid);
+ return n;
+});}
+export function deleteFuelExtra(db:DB,v:number,n:number){return atomic(db,()=>{
+ if(!run(db,'DELETE FROM McaVeiculoAbastecimentoAvulso WHERE VeiculoId=? AND Id=?',v,n).changes)throw Error('Abastecimento avulso não encontrado.');
+ return {ok:true};
+});}
 export function saveRecharge(db:DB,v:number,b:any,n?:number){return atomic(db,()=>{
  vehicle(db,v);if(!one(db,'SELECT 1 FROM McaVeiculoEletrico WHERE VeiculoId=?',v))throw Error('Marque o veículo como elétrico no cadastro.');
  const date=day(b.date)!;if(date>localDate())throw Error('Recarga realizada não pode ter data futura.');
@@ -130,7 +149,7 @@ export function saveVehicle(db:DB,b:any,v?:number){return atomic(db,()=>{
 export function setVehiclePrimary(db:DB,v:number){return atomic(db,()=>{mainSetting(db,v);return {id:v};});}
 export function deleteVehicle(db:DB,v:number){return atomic(db,()=>{
  const x=vehicle(db,v);if(x.Ativo)throw Error('Inative o veículo antes de excluir.');
- if(one(db,'SELECT 1 FROM McaVeiculoLancamentos WHERE VeiculoId=?',v)||one(db,'SELECT 1 FROM VeiculoAbastecimentos WHERE VeiculoId=?',v)||one(db,'SELECT 1 FROM VeiculoManutencoes WHERE VeiculoId=?',v)||one(db,'SELECT 1 FROM McaVeiculoRecargas WHERE VeiculoId=?',v))throw Error('Veículo com histórico ou lançamentos vinculados. Mantenha-o inativo.');
+ if(one(db,'SELECT 1 FROM McaVeiculoLancamentos WHERE VeiculoId=?',v)||one(db,'SELECT 1 FROM VeiculoAbastecimentos WHERE VeiculoId=?',v)||one(db,'SELECT 1 FROM VeiculoManutencoes WHERE VeiculoId=?',v)||one(db,'SELECT 1 FROM McaVeiculoRecargas WHERE VeiculoId=?',v)||one(db,'SELECT 1 FROM McaVeiculoAbastecimentoAvulso WHERE VeiculoId=?',v))throw Error('Veículo com histórico ou lançamentos vinculados. Mantenha-o inativo.');
  run(db,'DELETE FROM Veiculos WHERE VeiculoId=?',v);return {ok:true};
 });}
 function ledger(db:DB){
@@ -154,12 +173,16 @@ function finiteNonnegative(v:any){return v!==null&&v!==undefined&&v!==''&&Number
 const actualNumber=(v:any)=>finiteNonnegative(v)?Number(v):null;
 function loadHistory(db:DB,entries:any[]){
  const e=new Map(entries.map(x=>[x.id,x]));
- const fuel=all(db,'SELECT a.*,m.Cheio FROM VeiculoAbastecimentos a LEFT JOIN McaVeiculoAbastecimentoMeta m ON m.VeiculoAbastecimentoId=a.VeiculoAbastecimentoId').map(a=>{
+ const fuel:any[]=all(db,'SELECT a.*,m.Cheio FROM VeiculoAbastecimentos a LEFT JOIN McaVeiculoAbastecimentoMeta m ON m.VeiculoAbastecimentoId=a.VeiculoAbastecimentoId').map(a=>{
   const linked=e.get(a.LancamentoId),group=linked?.group?entries.filter(x=>x.group===linked.group&&x.type===2):linked?[linked]:[],groupConflict=group.some(x=>x.vehicleId!==a.VeiculoId)||group.filter(x=>x.historyCount).length>1;
   const value=linked?.type===2?(groupConflict?linked.value:group.reduce((s,x)=>s+x.value,0)):Math.abs(fromDb(a.ValorTotal));
   const liters=actualNumber(a.Litros)??0,odometer=actualNumber(a.Quilometragem);
-  return {id:a.VeiculoAbastecimentoId,vehicleId:a.VeiculoId,entryId:a.LancamentoId??null,date:d10(a.Data),odometer,liters,value,price:liters>0?round(value/100/liters,3):null,fuel:a.Combustivel,unit:norm(a.Combustivel)==='gnv'?'m³':'L',notes:a.Observacoes,full:a.Cheio==null?null:!!a.Cheio,linked:!!linked&&linked.type===2,conflict:!!a.LancamentoId&&(!linked||linked.type!==2||linked.vehicleId!==a.VeiculoId||linked.historyConflict||groupConflict),kmL:null as number|null,estimatedKmL:null as number|null};
+  return {id:a.VeiculoAbastecimentoId,extra:false,vehicleId:a.VeiculoId,entryId:a.LancamentoId??null,date:d10(a.Data),odometer,liters,value,price:liters>0?round(value/100/liters,3):null,fuel:a.Combustivel,unit:norm(a.Combustivel)==='gnv'?'m³':'L',notes:a.Observacoes,full:a.Cheio==null?null:!!a.Cheio,linked:!!linked&&linked.type===2,conflict:!!a.LancamentoId&&(!linked||linked.type!==2||linked.vehicleId!==a.VeiculoId||linked.historyConflict||groupConflict),kmL:null as number|null,estimatedKmL:null as number|null};
  });
+ for(const a of all(db,'SELECT * FROM McaVeiculoAbastecimentoAvulso')){
+  const liters=actualNumber(a.Litros),odometer=actualNumber(a.Quilometragem),value=a.ValorCentavos==null?null:Number(a.ValorCentavos),fuelName=String(a.Combustivel||'');
+  fuel.push({id:a.Id,extra:true,origin:a.Origem,vehicleId:a.VeiculoId,entryId:null,date:d10(a.Data),odometer,liters,value,price:value!=null&&liters!=null&&liters>0?round(value/100/liters,3):null,fuel:fuelName,unit:!fuelName?'?':norm(fuelName)==='gnv'?'m³':'L',notes:a.Observacoes,full:a.Cheio==null?null:!!a.Cheio,linked:false,conflict:false,kmL:null,estimatedKmL:null});
+ }
  const maintenance=all(db,'SELECT * FROM VeiculoManutencoes').map(a=>{
   const linked=e.get(a.LancamentoId),value=linked?.type===2?linked.value:a.Valor==null?null:Math.abs(fromDb(a.Valor));
   return {id:a.VeiculoManutencaoId,vehicleId:a.VeiculoId,entryId:a.LancamentoId??null,date:d10(a.Data),odometer:actualNumber(a.Quilometragem),type:a.Tipo,description:a.Descricao,value,nextDate:d10(a.ProximaData)||null,nextKm:actualNumber(a.ProximaQuilometragem),notes:a.Observacoes,linked:!!linked&&linked.type===2,conflict:!!a.LancamentoId&&(!linked||linked.type!==2||linked.vehicleId!==a.VeiculoId||linked.historyConflict)};
@@ -169,29 +192,29 @@ function loadHistory(db:DB,entries:any[]){
 const historyOrder=(a:any,b:any)=>a.date.localeCompare(b.date)||(a.odometer??0)-(b.odometer??0)||a.id-b.id;
 function fuelMetrics(fuel:any[],r:{from:string|null,to:string|null},today:string,unit:string){
  const valid=fuel.filter(f=>f.date<=today).sort(historyOrder);
- let anchor=-1,volume=0,cost=0,km=0,cent=0,liters=0,estimatedDistance=0,estimatedLiters=0,estimatedCost=0,segments=0,anomalies=0;
+ let anchor=-1,volume=0,cost=0,km=0,cent=0,liters=0,estimatedDistance=0,estimatedLiters=0,estimatedCost=0,segments=0,anomalies=0,intervalCostKnown=true,allCostsKnown=true,estimatedCostsKnown=true;
  const intervals:any[]=[];
  for(let i=0;i<valid.length;i++){
   const v=valid[i],prev=valid[i-1];
-  if(v.unit!==unit||v.odometer==null||!(v.liters>0)||v.conflict){anchor=-1;volume=0;cost=0;continue;}
-  if(prev&&prev.odometer!=null&&v.odometer<prev.odometer){anchor=-1;volume=0;cost=0;anomalies++;}
+  if(v.unit!==unit||v.odometer==null||!(v.liters>0)||v.conflict){anchor=-1;volume=0;cost=0;intervalCostKnown=true;continue;}
+  if(prev&&prev.odometer!=null&&v.odometer<prev.odometer){anchor=-1;volume=0;cost=0;intervalCostKnown=true;anomalies++;}
   if(prev&&prev.odometer!=null&&prev.liters>0&&!prev.conflict&&prev.unit===unit&&v.odometer>=prev.odometer&&prev.full==null&&v.full==null&&v.odometer>prev.odometer){
    v.estimatedKmL=round((v.odometer-prev.odometer)/v.liters);
-   if(within(prev.date.slice(0,7),r)&&within(v.date.slice(0,7),r)){estimatedDistance+=v.odometer-prev.odometer;estimatedLiters+=v.liters;estimatedCost+=v.value;}
+   if(within(prev.date.slice(0,7),r)&&within(v.date.slice(0,7),r)){estimatedDistance+=v.odometer-prev.odometer;estimatedLiters+=v.liters;if(v.value==null)estimatedCostsKnown=false;else estimatedCost+=v.value;}
   }
-  if(anchor>=0){volume+=v.liters;cost+=v.value;}
+  if(anchor>=0){volume+=v.liters;if(v.value==null)intervalCostKnown=false;else cost+=v.value;}
   if(v.full===true){
    if(anchor>=0&&v.odometer>valid[anchor].odometer&&volume>0){
     const distance=v.odometer-valid[anchor].odometer;v.kmL=round(distance/volume);
-    if(within(valid[anchor].date.slice(0,7),r)&&within(v.date.slice(0,7),r)){segments++;km+=distance;liters+=volume;cent+=cost;intervals.push({date:v.date,kmL:v.kmL,distance:round(distance),liters:round(volume,3),estimated:false});}
+    if(within(valid[anchor].date.slice(0,7),r)&&within(v.date.slice(0,7),r)){segments++;km+=distance;liters+=volume;cent+=cost;if(!intervalCostKnown)allCostsKnown=false;intervals.push({date:v.date,kmL:v.kmL,distance:round(distance),liters:round(volume,3),estimated:false});}
    }
-   anchor=i;volume=0;cost=0;
+   anchor=i;volume=0;cost=0;intervalCostKnown=true;
   }
  }
  if(!segments&&estimatedLiters>0){
   for(const v of valid.filter((x,i)=>i>0&&x.unit===unit&&x.estimatedKmL!=null&&within(x.date.slice(0,7),r)&&within(valid[i-1].date.slice(0,7),r)))intervals.push({date:v.date,kmL:v.estimatedKmL,estimated:true});
  }
- return {consumption:segments?round(km/liters):estimatedLiters?round(estimatedDistance/estimatedLiters):null,estimated:!segments&&estimatedLiters>0,consumptionDistance:segments?round(km):round(estimatedDistance),fuelCostPerKm:segments?round(cent/100/km):estimatedDistance?round(estimatedCost/100/estimatedDistance):null,segments,intervals,anomalies};
+ return {consumption:segments?round(km/liters):estimatedLiters?round(estimatedDistance/estimatedLiters):null,estimated:!segments&&estimatedLiters>0,consumptionDistance:segments?round(km):round(estimatedDistance),fuelCostPerKm:segments?(allCostsKnown?round(cent/100/km):null):estimatedDistance&&estimatedCostsKnown?round(estimatedCost/100/estimatedDistance):null,segments,intervals,anomalies};
 }
 function vehicleDetail(db:DB,v:any,entries:any[],hist:ReturnType<typeof loadHistory>,pending:any[],r:{from:string|null,to:string|null}){
  const today=localDate(),allFuel=hist.fuel.filter(x=>x.vehicleId===v.VeiculoId),allMaintenance=hist.maintenance.filter(x=>x.vehicleId===v.VeiculoId);
@@ -223,8 +246,8 @@ function vehicleDetail(db:DB,v:any,entries:any[],hist:ReturnType<typeof loadHist
  // Technical records without a financial link are not assumed to be additional expenses.
  const unlinkedFuel=fuel.filter(x=>!x.entryId),unlinkedMaintenance=maintenance.filter(x=>!x.entryId);
  const summary={...sumsAll,net:sumsAll.expenses-sumsAll.income,odometer:kmKnown?currentKm:null,distance:round(distance),distanceFrom:measured[0]?.date??null,distanceTo:measured.at(-1)?.date??null,
-  costPerKm:distance>0&&!odometerAnomalies?round(sumsAll.expenses/100/distance):null,paidCostPerKm:distance>0&&!odometerAnomalies?round(sumsAll.paid/100/distance):null,liters:round(fuel.filter(x=>x.unit==='L').reduce((s,x)=>s+x.liters,0),3),gasVolume:round(fuel.filter(x=>x.unit==='m³').reduce((s,x)=>s+x.liters,0),3),gasConsumption:gas.consumption,gasEstimated:gas.estimated,gasIntervals:gas.intervals,fuelCount:fuel.length,maintenanceCount:maintenance.length,
-  fuelRecorded:fuel.reduce((s,x)=>s+x.value,0),unlinkedFuel:unlinkedFuel.reduce((s,x)=>s+x.value,0),unlinkedMaintenance:unlinkedMaintenance.reduce((s,x)=>s+(x.value??0),0),
+  costPerKm:distance>0&&!odometerAnomalies?round(sumsAll.expenses/100/distance):null,paidCostPerKm:distance>0&&!odometerAnomalies?round(sumsAll.paid/100/distance):null,liters:round(fuel.filter(x=>x.unit==='L').reduce((s,x)=>s+(x.liters??0),0),3),gasVolume:round(fuel.filter(x=>x.unit==='m³').reduce((s,x)=>s+(x.liters??0),0),3),gasConsumption:gas.consumption,gasEstimated:gas.estimated,gasIntervals:gas.intervals,fuelCount:fuel.length,maintenanceCount:maintenance.length,
+  fuelRecorded:fuel.reduce((s,x)=>s+(x.value??0),0),unlinkedFuel:unlinkedFuel.reduce((s,x)=>s+(x.value??0),0),extraCount:fuel.filter(x=>x.extra).length,extraIncomplete:fuel.filter(x=>x.extra&&(x.odometer==null||x.liters==null||!x.fuel)).length,unlinkedFuelUnknown:unlinkedFuel.filter(x=>x.value==null).length,unlinkedMaintenance:unlinkedMaintenance.reduce((s,x)=>s+(x.value??0),0),
   unlinkedCount:unlinkedFuel.length+unlinkedMaintenance.length,odometerAnomalies,...usage};
  return {vehicle:v,summary,items,fuel,maintenance,monthly,breakdown,alerts,fuelPending:fuelPending.filter(x=>within(x.period,r)),fuelPendingCount:fuelPending.length,recharge:{rows:recharge.rows,summary:recharge.summary}};
 }

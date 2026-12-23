@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.13.0
+# Manual de recursos — MCA Finance Web v0.14.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -107,3 +107,19 @@ Para requisitos ainda não concluídos, veja [ROADMAP.md](ROADMAP.md). Para inst
 ## Categorias automáticas (v0.13)
 
 Abra o item **Categorias automáticas** no menu ou o botão em Categorias. Pesquise descrições (inclusive sem acentos), filtre por categoria/subcategoria, tipo e conta e ordene por coluna. Crie uma sugestão informando descrição, tipo e categoria; subcategoria, conta e conta de destino (transferência) são opcionais. Edite regras existentes ou selecione e exclua em lote, com confirmação. A regra é usada nos campos do próximo lançamento ao selecionar a descrição; não altera registros financeiros históricos. A caixa de salvar sugestão automática no lançamento continua disponível.
+
+
+## Abastecimentos avulsos (v0.14)
+
+1. Abra **Veículos**, escolha o veículo e acesse **Abastecimentos → + Abastecimento avulso**. É o fluxo específico para abastecimentos anteriores não lançados, pagos por terceiros ou outros registros sem vínculo financeiro.
+2. Preencha a data real e o odômetro. Se souber, acrescente combustível, litros (m³ para GNV), tanque cheio/parcial e valor realmente pago. Se não souber algum campo, deixe em branco e edite mais tarde; zero não é usado para representar um valor desconhecido. Escolha a origem e escreva observações opcionais.
+3. O registro é técnico e não cria nem altera lançamentos financeiros. Consumo e distância são calculados com registros avulsos e vinculados em ordem de data/odômetro; dados incompletos interrompem o intervalo de consumo. Valor conhecido pago por terceiro entra somente no custo técnico; o custo financeiro não o inclui. Se o custo de um intervalo está incompleto, o custo técnico por km não é apresentado como zero.
+4. Em caso de possível duplicidade de data e odômetro, confira o histórico. Confirme somente se realmente foi outro abastecimento. Se a mesma compra for posteriormente lançada como despesa própria, não registre o evento físico duas vezes; remova o avulso e complete o vínculo técnico pendente. Edição e exclusão dos avulsos, relatório de veículo e CSV estão disponíveis.
+
+## Rateio doméstico (v0.14)
+
+1. No menu **Rateio doméstico**, selecione a competência e clique em **Configurar rateio**. O modelo sugere subcategorias de Internet, Luz e Água pelo nome e um grupo de valor fixo. Revise o caminho de cada classificação: nomes iguais em categorias distintas podem não representar a mesma conta. O valor fixo e os nomes dos participantes são configurados por você, não vêm do repositório.
+2. Informe o mês inicial da vigência, escolha competência de exibição (regra original) ou contábil, e se as receitas nas classificações selecionadas devem ser deduzidas como estornos. O sistema inclui despesas programadas e efetivadas e exclui transferências.
+3. Edite os nomes e os percentuais (a soma deve ser 100%). Adicione participantes se necessário. Crie grupos de despesas, adicione subcategorias e valores fixos mensais, evitando registrar o mesmo gasto como variável e fixo. Cada subcategoria só pode pertencer a um grupo.
+4. Salve a primeira vigência. A prévia sem configuração salva não é um rateio definitivo. Para alterar valores a partir de outro mês, escolha **Nova vigência**. Editar/excluir uma vigência anterior altera os cálculos dos meses abrangidos; não altera lançamentos. A soma das cotas sempre corresponde ao total exato em centavos.
+5. Navegue por mês/ano, veja as cotas de cada participante, gráficos de composição e evolução, despesas efetivadas/programadas e valores fixos. Abra os grupos da memória de cálculo para conferir lançamentos individuais, inclusive parcelas antecipadas. Use **Exportar CSV** ou **Imprimir / PDF**. Os valores fixos e as cotas não são lançados automaticamente no financeiro; registre somente pagamentos/receitas reais pelo fluxo habitual, se necessário.

@@ -1,3 +1,4 @@
+import {householdOverview,saveHouseholdRule,deleteHouseholdRule} from './household.ts';
 import {automaticRules,findSuggestions,saveAutomaticRule,deleteAutomaticRules} from './db.ts';
 import {createServer} from 'node:http';
 import {readFileSync, writeFileSync, existsSync, mkdirSync, statSync} from 'node:fs';
@@ -8,7 +9,7 @@ import {backup} from 'node:sqlite';
 import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
-import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,completeFuel,saveRecharge,deleteRecharge} from './vehicles.ts';
+import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,completeFuel,saveRecharge,deleteRecharge,saveFuelExtra,deleteFuelExtra} from './vehicles.ts';
 import {refreshMarketQuotes,refreshCdi,setCdiPolicy,setQuoteSchedule,scheduledQuoteTick} from './market.ts';
 const args=process.argv.slice(2);
 const lan=args.includes('--lan'),demo=args.includes('--demo');
@@ -62,18 +63,25 @@ const server=createServer(async(req,res)=>{
    const salt=randomBytes(16).toString('hex');auth={salt,hash:scryptSync(next,salt,64).toString('hex')};writeFileSync(authFile,JSON.stringify(auth),{mode:0o600});sessions.clear();return json(res,200,{ok:true});
   }
   const period=url.searchParams.get('period')||localDate().slice(0,7);const display=url.searchParams.get('display')==='1';
+  if(path==='/api/household'&&method==='GET')return json(res,200,householdOverview(db,period));
+  if(path==='/api/household/rules'&&method==='PUT')return json(res,200,saveHouseholdRule(db,await body(req)));
+  if(path==='/api/household/rules'&&method==='DELETE')return json(res,200,deleteHouseholdRule(db,await body(req)));
   if(path==='/api/vehicles'&&method==='GET')return json(res,200,vehiclesOverview(db,{id:url.searchParams.get('id'),from:url.searchParams.get('from'),to:url.searchParams.get('to')}));
   if(path==='/api/vehicles/search'&&method==='GET')return json(res,200,searchVehicleEntries(db,url.searchParams.get('q'),url.searchParams.get('expenses')==='1'));
   if(path==='/api/vehicles/assign-preview'&&method==='POST')return json(res,200,previewVehicleAssignment(db,await body(req)));
   if(path==='/api/vehicles/assign-apply'&&method==='POST')return json(res,200,applyVehicleAssignment(db,await body(req)));
   if(path==='/api/vehicles'&&method==='POST')return json(res,201,{id:saveVehicle(db,await body(req))});
-  const vehMatch=path.match(/^\/api\/vehicles\/(\d+)(?:\/(primary|fuel|maintenance|fuel-pending|charge)(?:\/(\d+))?)?$/);
+  const vehMatch=path.match(/^\/api\/vehicles\/(\d+)(?:\/(primary|fuel|maintenance|fuel-pending|charge|fuel-extra)(?:\/(\d+))?)?$/);
   if(vehMatch){
    const v=Number(vehMatch[1]),type=vehMatch[2],n=vehMatch[3]?Number(vehMatch[3]):undefined;
    if(!type&&method==='PUT')return json(res,200,{id:saveVehicle(db,await body(req),v)});
    if(!type&&method==='DELETE')return json(res,200,deleteVehicle(db,v));
    if(type==='primary'&&!n&&method==='PUT')return json(res,200,setVehiclePrimary(db,v));
    if(type==='fuel-pending'&&n&&method==='PUT')return json(res,200,completeFuel(db,v,n,await body(req)));
+   if(type==='fuel-extra'){
+    if((method==='POST'&&!n)||(method==='PUT'&&n))return json(res,n?200:201,{id:saveFuelExtra(db,v,await body(req),n)});
+    if(method==='DELETE'&&n)return json(res,200,deleteFuelExtra(db,v,n));
+   }
    if(type==='charge'){
     if((method==='POST'&&!n)||(method==='PUT'&&n))return json(res,n?200:201,{id:saveRecharge(db,v,await body(req),n)});
     if(method==='DELETE'&&n)return json(res,200,deleteRecharge(db,v,n));

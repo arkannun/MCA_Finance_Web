@@ -1,10 +1,11 @@
+import {householdOverview,saveHouseholdRule} from '../src/household.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createContext,runInContext} from 'node:vm';
-import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment,saveRecharge} from '../src/vehicles.ts';
+import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment,saveRecharge,saveFuelExtra} from '../src/vehicles.ts';
 import {worksOverview,saveWork,saveWorkRegistry,saveWorkExpense,saveWorkLocal} from '../src/works.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
 import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,cardAdvancePreview,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
@@ -132,6 +133,21 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext("vehTab='report';drawVehicles(electricDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Recargas elétricas/);
  runInContext("drawAutomaticRules(rulesDemo)",context);assert.match(byId.get('rule-list').innerHTML,/Posto demonstração/);assert.equal(typeof byId.get('rule-new').onclick,'function');
  assert.match(runInContext("fuelCaptureHtml()",context),/Odômetro no abastecimento/);
+
+
+ saveFuelExtra(db,vehicleId,{date:'2020-04-01',odometer:'1600',fuel:'Etanol',origin:'third-party'});
+ Object.assign(context,{vehicleDemo:vehiclesOverview(db,{id:vehicleId})});
+ runInContext("vehTab='fuel';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Abastecimento avulso/);assert.match(byId.get('veh-body').innerHTML,/Pago por terceiro/);assert.match(byId.get('veh-body').innerHTML,/Dados técnicos pendentes/);
+ byId.get('veh-extra-new').onclick();assert.match(byId.get('dialog-body').innerHTML,/Somente histórico do veículo/);assert.match(byId.get('dialog-body').innerHTML,/Valor total pago/);byId.get('dialog').close();
+ const provisional=householdOverview(db,'2020-03');
+ Object.assign(context,{householdPreview:provisional});
+ runInContext("drawHousehold(householdPreview)",context);assert.match(byId.get('content').innerHTML,/Prévia — configuração não salva/);assert.equal(typeof byId.get('house-config').onclick,'function');
+ byId.get('house-config').onclick();assert.match(byId.get('dialog-body').innerHTML,/Participantes e percentuais/);assert.match(byId.get('house-edit-groups').innerHTML,/Valor fixo mensal/);
+ assert.equal(typeof byId.get('house-person-add').onclick,'function');byId.get('house-person-add').onclick();assert.ok(byId.get('house-p-name-2'));byId.get('dialog').close();
+ saveHouseholdRule(db,{revision:provisional.revision,from:'2020-03',basis:'competencia',netRefunds:true,participants:[{name:'Pessoa teste A',percentage:'50'},{name:'Pessoa teste B',percentage:'50'}],groups:[{name:'Grupo teste',subcategories:[fuelSub],fixed:'20.01'}]});
+ Object.assign(context,{householdDemo:householdOverview(db,'2020-03')});
+ runInContext("drawHousehold(householdDemo)",context);assert.match(byId.get('content').innerHTML,/Divisão por participante/);assert.match(byId.get('content').innerHTML,/Memória de cálculo/);assert.match(byId.get('content').innerHTML,/Pessoa teste A/);assert.match(byId.get('content').innerHTML,/Combustível pendente demo/);assert.match(byId.get('content').innerHTML,/Evolução do rateio/);
+ assert.equal(typeof byId.get('house-csv').onclick,'function');
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
 });

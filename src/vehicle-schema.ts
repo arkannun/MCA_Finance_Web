@@ -53,6 +53,11 @@ export function ensureVehicleSchema(db:DB){
   CREATE TABLE IF NOT EXISTS McaVeiculoFuelDraft (
    LancamentoId INTEGER PRIMARY KEY REFERENCES Lancamentos(LancamentoId) ON DELETE CASCADE,
    Data TEXT, Quilometragem REAL, Litros REAL, Combustivel TEXT, Cheio INTEGER);
+  CREATE TABLE IF NOT EXISTS McaVeiculoAbastecimentoAvulso (
+   Id INTEGER PRIMARY KEY AUTOINCREMENT, VeiculoId INTEGER NOT NULL REFERENCES Veiculos(VeiculoId) ON DELETE CASCADE,
+   Data TEXT NOT NULL, Quilometragem REAL, Litros REAL, Combustivel TEXT, Cheio INTEGER CHECK(Cheio IN (0,1)),
+   ValorCentavos INTEGER CHECK(ValorCentavos>=0), Origem TEXT NOT NULL CHECK(Origem IN ('historical','third-party','other')), Observacoes TEXT);
+  CREATE INDEX IF NOT EXISTS IX_McaVeiculoAbastecimentoAvulso_Veiculo_Data ON McaVeiculoAbastecimentoAvulso(VeiculoId,Data);
   CREATE TABLE IF NOT EXISTS McaVeiculoEletrico (
    VeiculoId INTEGER PRIMARY KEY REFERENCES Veiculos(VeiculoId) ON DELETE CASCADE,
    PotenciaW REAL, Tarifa REAL);

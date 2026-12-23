@@ -1,3 +1,4 @@
+import {householdMergePlan,applyHouseholdMerge} from './household.ts';
 import {captureFuel} from './vehicles.ts';
 import {ensureVehicleSchema} from './vehicle-schema.ts';
 import {DatabaseSync, backup} from 'node:sqlite';
@@ -921,8 +922,9 @@ function classPlan(db:DB,b:any){
  const broadLinks=broadIds.length&&tableExists(db,'OrcamentoCategorias')?all(db,'SELECT * FROM OrcamentoCategorias WHERE SubCategoriaId IS NULL AND CategoriaId IN ('+broadIds.map(()=>'?').join(',')+') ORDER BY OrcamentoCategoriaId',...broadIds):[];
  const directBudgetLinks=affected.find(x=>x.table==='OrcamentoCategorias')?.rows||[];
  const budgetsAffected=new Set([...broadLinks,...directBudgetLinks].map(x=>x.OrcamentoId)).size;
- const fingerprint=createHash('sha256').update(JSON.stringify({kind,origins,destination,name,subs,catIds,affected,broadLinks})).digest('hex');
- return {kind,target,sources,marks,table,key,name,targetCategory,fingerprint,preview:{kind,fingerprint,origins:origins.map(x=>({id:x[key],nome:x.Nome})),destination:destination.Nome,nome:name,counts,subcategoriesMoved:isCat?subs.length:kind==='move'?1:0,duplicateNames,budgetsAffected}};
+ const householdChanges=kind==='subcategory'?householdMergePlan(db,sources,target):[];
+ const fingerprint=createHash('sha256').update(JSON.stringify({kind,origins,destination,name,subs,catIds,affected,broadLinks,householdChanges})).digest('hex');
+ return {kind,target,sources,marks,table,key,name,targetCategory,fingerprint,householdChanges,preview:{kind,fingerprint,householdRulesAffected:householdChanges.length,origins:origins.map(x=>({id:x[key],nome:x.Nome})),destination:destination.Nome,nome:name,counts,subcategoriesMoved:isCat?subs.length:kind==='move'?1:0,duplicateNames,budgetsAffected}};
 }
 export function classificationPreview(db:DB,b:any){return classPlan(db,b).preview;}
 export function classificationApply(db:DB,b:any){
@@ -945,6 +947,7 @@ export function classificationApply(db:DB,b:any){
    run(db,'DELETE FROM SubCategorias WHERE SubCategoriaId IN ('+p.marks+')',...p.sources);
    run(db,'UPDATE SubCategorias SET Nome=? WHERE SubCategoriaId=?',p.name,p.target);
   }
+  applyHouseholdMerge(db,p.householdChanges);
   // Remove only exact duplicate budget links in the affected target category.
   if(tableExists(db,'OrcamentoCategorias'))run(db,'DELETE FROM OrcamentoCategorias WHERE CategoriaId=? AND OrcamentoCategoriaId NOT IN (SELECT MIN(OrcamentoCategoriaId) FROM OrcamentoCategorias WHERE CategoriaId=? GROUP BY OrcamentoId,CategoriaId,SubCategoriaId)',p.targetCategory,p.targetCategory);
   if(all(db,'PRAGMA foreign_key_check').length)throw new Error('A verificação de integridade falhou; operação revertida.');

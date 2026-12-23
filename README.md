@@ -1,18 +1,28 @@
-# MCA Finance Web — versão 0.13.0 (abastecimentos, recargas elétricas e categorias automáticas)
+# MCA Finance Web — versão 0.14.0 (rateio doméstico e abastecimentos avulsos)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.13.0)
+## Atualização direta (v0.14.0)
 
-Esta entrega amplia Veículos e porta o gerenciamento de categorias automáticas. Na primeira inicialização, o servidor cria tabelas auxiliares de dados parciais de abastecimento, cadastro elétrico e recargas; a migração anterior de Veículos continua idempotente. Nenhum lançamento financeiro é reescrito. Não é necessário reimportar seu banco. Obras, investimentos e cartões permanecem disponíveis.
+Esta entrega porta o rateio doméstico do sistema original e acrescenta abastecimentos avulsos ao módulo de veículos. A migração automática é aditiva: cria uma tabela de histórico técnico avulso, sem vínculo com contas ou lançamentos; as regras de rateio usam a tabela McaWebConfiguracao existente. Nenhum lançamento financeiro é reescrito. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Configurações antes de atualizar, porque esta versão acrescenta tabelas auxiliares ao banco.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.13.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.14.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.14 — Rateio doméstico e abastecimentos avulsos
+
+- **Veículos → Abastecimentos → + Abastecimento avulso:** registre abastecimentos antigos, pagos por terceiros ou sem despesa em suas contas. A data real é obrigatória; odômetro, volume, combustível, tanque cheio/parcial, valor real pago e observações podem ser complementados depois. Não é criado lançamento financeiro, nem vínculo com uma conta. Os registros aparecem no histórico, relatório e exportação técnica. Quando têm dados suficientes, entram no cálculo de consumo e na distância medida junto com abastecimentos vinculados.
+- **Valores desconhecidos:** um abastecimento avulso sem valor não vira uma despesa de R$ 0,00 inventada. O custo técnico por km fica indisponível quando falta custo em um intervalo utilizado; o custo financeiro utiliza apenas lançamentos reais. Quando informado, o valor pago por terceiro consta do histórico técnico, nunca é somado ao financeiro. Dados técnicos incompletos interrompem intervalos de consumo até serem preenchidos. A coincidência de data e odômetro com outro registro gera aviso; um lançamento financeiro novo não duplica automaticamente um abastecimento avulso coincidente.
+- **Rateio doméstico:** acesso pelo menu. O modelo inicial sugere Internet, Energia elétrica, Água e um valor fixo mensal, como no sistema original. A correspondência por nome pode incluir subcategorias homônimas de categorias diferentes; revise a lista e os caminhos antes de salvar. Os nomes dos participantes e o valor fixo original não são distribuídos. Configure os seus valores na instalação privada.
+- Crie de 2 a 12 participantes, com percentuais que totalizem 100%; adicione até 30 grupos, cada um com uma ou mais subcategorias e valor fixo opcional. A mesma subcategoria não pode aparecer em dois grupos. A regra padrão usa a competência de exibição quando existente, ou a competência contábil; você pode escolher exclusivamente a contábil. Transferências nunca entram no rateio. Receitas nas subcategorias selecionadas podem ser deduzidas como estornos/créditos.
+- **Vigências:** cada configuração tem mês inicial, valendo até o mês anterior à próxima. Nova vigência preserva a regra dos meses anteriores; editar ou excluir vigência anterior recalcula o intervalo correspondente. A primeira prévia não está configurada nem é adequada para cobrança. A divisão arredonda ao centavo e garante que a soma das cotas seja exatamente o total. Empates de resto são resolvidos na ordem dos participantes.
+- Painel com totais, composição das despesas, divisão por participante, histórico das últimas 12 competências e memória de cálculo expansível por grupo. Exportação CSV e impressão/PDF. Valores fixos são exclusivamente informativos: não criam despesas ou transferências e não são somados ao patrimônio, caixa, cartões ou relatórios gerais. Recategorização e antecipação de parcelas atualizam o rateio da competência em tempo real.
+- Mesclagem de subcategorias preserva referências do rateio quando todos os IDs envolvidos fazem parte do mesmo grupo em todas as vigências; quando a mesclagem alteraria escopos, a operação é bloqueada com explicação. Se uma referência for removida fora do aplicativo, o rateio mostra aviso e não calcula total incompleto.
 
 ## Novidades da v0.13 — Abastecimentos, elétrica e categorias automáticas
 

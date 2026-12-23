@@ -130,6 +130,22 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/automatic-rules');assert.ok((await r.json() as any[]).some(x=>x.CategoriaAutomaticaId===rule));
  r=await call('/automatic-rules/delete','POST',{ids:[rule]});assert.equal(r.status,200);
  r=await fetch(origin+'/api/automatic-rules/delete',{method:'POST',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({ids:[rule]})});assert.equal(r.status,403);
+
+
+ r=await call('/vehicles/'+v2+'/fuel-extra','POST',{date:'2020-02-02',odometer:'2200',origin:'third-party'});assert.equal(r.status,201);const extra=(await r.json() as any).id;
+ r=await call('/vehicles?id='+v2);veh=await r.json();const extraRecord=veh.detail.fuel.find((x:any)=>x.extra);assert.equal(extraRecord.value,null);assert.equal(extraRecord.odometer,2200);assert.equal(veh.detail.summary.extraIncomplete,1);assert.equal(veh.detail.summary.expenses,45000);
+ r=await call('/vehicles/'+v2+'/fuel-extra/'+extra,'PUT',{date:'2020-02-02',odometer:'2300',liters:'30',fuel:'Gasolina',full:true,origin:'third-party'});assert.equal(r.status,200);
+ r=await call('/vehicles/'+v2+'/fuel-extra/'+extra,'DELETE');assert.equal(r.status,200);
+ r=await fetch(origin+'/api/vehicles/'+v2+'/fuel-extra',{method:'POST',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({date:'2020-02-02'})});assert.equal(r.status,403);
+ r=await fetch(origin+'/api/household');assert.equal(r.status,401);
+ r=await call('/household?period=2020-01');assert.equal(r.status,200);const household=await r.json() as any;assert.equal(household.configured,false);
+ const sharing={revision:household.revision,from:'2020-01',basis:'competencia',netRefunds:true,participants:[{name:'A',percentage:'50'},{name:'B',percentage:'50'}],groups:[{name:'Despesas do teste',subcategories:[fuelSub],fixed:'25.01'}]};
+ r=await call('/household/rules','PUT',sharing);assert.equal(r.status,200);
+ r=await call('/household?period=2020-01');const shared=await r.json() as any;assert.equal(shared.configured,true);assert.equal(shared.summary.total,17501);assert.deepEqual(shared.summary.participants.map((x:any)=>x.value),[8751,8750]);
+ r=await call('/household/rules','PUT',{...sharing,from:'2020-02'});assert.equal(r.status,400);
+ r=await fetch(origin+'/api/household/rules',{method:'DELETE',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({from:'2020-01',revision:shared.revision})});assert.equal(r.status,403);
+ r=await call('/household/rules','DELETE',{from:'2020-01',revision:shared.revision});assert.equal(r.status,200);
+ r=await call('/household?period=2020-01');assert.equal((await r.json() as any).configured,false);
  r=await call('/modules');assert.equal(r.status,200);
  r=await call('/backup','POST',{});assert.equal(r.status,200);
  r=await call('/logout','POST',{});assert.equal(r.status,200);r=await call('/dashboard');assert.equal(r.status,401);

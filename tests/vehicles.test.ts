@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {openDb,saveAccount,saveCategory,saveSubcategory,createTransaction,transactions,accountBalances,financialReport,run,one,all,bulkEditPreview,bulkEditApply,advancedTransactions,cardAdvancePreview,cardAdvanceApply,localDate,createRecurrence,generateRecurrences,deleteTransaction,updateTransaction,saveCardCycle,createCardPurchase,automaticRules,saveAutomaticRule,findSuggestions,deleteAutomaticRules} from '../src/db.ts';
-import {vehiclesOverview,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,searchVehicleEntries,completeFuel,saveRecharge,deleteRecharge} from '../src/vehicles.ts';
+import {vehiclesOverview,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,searchVehicleEntries,completeFuel,saveRecharge,deleteRecharge,saveFuelExtra,deleteFuelExtra} from '../src/vehicles.ts';
 function fixture(t:any){
  const dir=mkdtempSync(join(tmpdir(),'mca-vehicle-')),path=join(dir,'test.db'),db=openDb(path);t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
  const account=saveAccount(db,{nome:'Banco teste',tipo:1,saldoInicial:'10000'}),card=saveAccount(db,{nome:'Cartão teste',tipo:2,saldoInicial:'0'}),cat=saveCategory(db,{nome:'VEÍCULOS'}),other=saveCategory(db,{nome:'Outros gastos'});
@@ -181,4 +181,45 @@ test('categorias automáticas: CRUD, busca sem acentos, duplicidade, integridade
  const b=saveAutomaticRule(db,{descricao:'Transferência teste',tipo:3,categoria:cat,conta:account,destino:card});
  assert.throws(()=>deleteAutomaticRules(db,[a,999999]),/desatualizada/);assert.equal(automaticRules(db).length,2);
  assert.equal(deleteAutomaticRules(db,[a,b]).count,2);assert.deepEqual(transactions(db),before);
+});
+
+test('veículos: abastecimento avulso pago por terceiro entra no consumo, não no financeiro, sem inventar custo',t=>{
+ const {db,subs,make,entry,view}=fixture(t),v=make(),other=make('Outro');
+ entry({subcategoria:subs[3],valor:'200',fuelCapture:{date:'2020-01-01',odometer:'1000',liters:'40',fuel:'Gasolina',full:true}});
+ const oldLedger=transactions(db),oldBalances=accountBalances(db),oldReport=financialReport(db,{inicio:'2020-01',fim:'2020-03',base:'competencia'});
+ const a=saveFuelExtra(db,v,{date:'2020-02-01',odometer:'1400',liters:'40',fuel:'Gasolina',full:true,origin:'third-party'});
+ let d=view(v);assert.equal(d.summary.odometer,1400);assert.equal(d.summary.consumption,10);assert.equal(d.summary.fuelCostPerKm,null);assert.equal(d.summary.expenses,20000);assert.equal(d.summary.fuelCount,2);assert.equal(d.summary.extraCount,1);assert.equal(d.summary.unlinkedFuelUnknown,1);assert.equal(d.fuel.find(x=>x.extra)?.value,null);
+ saveFuelExtra(db,v,{date:'2020-02-01',odometer:'1400',liters:'40',fuel:'Gasolina',full:true,origin:'third-party',value:'180'},a);
+ d=view(v);assert.equal(d.summary.fuelCostPerKm,0.45);assert.equal(d.summary.expenses,20000);assert.equal(d.summary.unlinkedFuel,18000);assert.equal(d.summary.unlinkedFuelUnknown,0);
+ assert.deepEqual(transactions(db),oldLedger);assert.deepEqual(accountBalances(db),oldBalances);assert.deepEqual(financialReport(db,{inicio:'2020-01',fim:'2020-03',base:'competencia'}),oldReport);
+ assert.throws(()=>saveFuelExtra(db,other,{date:'2020-02-01'},a),/não encontrado/);
+ assert.throws(()=>deleteFuelExtra(db,other,a),/não encontrado/);
+ assert.throws(()=>saveFuelExtra(db,v,{date:'2020-02-01',odometer:'1400'}),/Já existe/);
+ assert.throws(()=>saveFuelExtra(db,v,{date:'2020-02-03',entryId:oldLedger[0].LancamentoId}),/não pode/);
+ deleteFuelExtra(db,v,a);assert.equal(view(v).summary.fuelCount,1);assert.deepEqual(transactions(db),oldLedger);
+});
+test('veículos: avulso histórico aceita odômetro sem litros e permite completar depois, impedindo intervalos falsos',t=>{
+ const {db,make,view}=fixture(t),v=make();
+ saveFuelExtra(db,v,{date:'2020-01-01',odometer:'1000',liters:'40',fuel:'Etanol',full:true});
+ const n=saveFuelExtra(db,v,{date:'2020-02-01',odometer:'1200',origin:'historical'});
+ saveFuelExtra(db,v,{date:'2020-03-01',odometer:'1400',liters:'40',fuel:'Etanol',full:true});
+ let d=view(v);assert.equal(d.summary.consumption,null);assert.equal(d.summary.distance,400);assert.equal(d.summary.extraIncomplete,1);assert.equal(d.summary.expenses,0);
+ assert.equal(d.fuel.find(x=>x.extra&&x.id===n)?.liters,null);
+ saveFuelExtra(db,v,{date:'2020-02-01',odometer:'1200',liters:'10',fuel:'Etanol',full:false},n);
+ d=view(v);assert.equal(d.summary.consumption,8);assert.equal(d.summary.extraIncomplete,0);assert.equal(d.summary.fuelCostPerKm,null);
+ assert.throws(()=>saveFuelExtra(db,v,{date:'9999-01-01',odometer:'1900'}),/futura/);
+ assert.throws(()=>saveFuelExtra(db,v,{date:'2020-03-03',liters:'0'}),/maior que zero/);
+ saveVehicle(db,{type:1,brand:'Teste',model:'Inativo',active:false},v);
+ assert.throws(()=>deleteVehicle(db,v),/histórico/);
+ assert.equal(all(db,'PRAGMA foreign_key_check').length,0);
+});
+
+test('veículos: possível duplicidade entre extra e lançamento guarda pendência sem duplicar consumo',t=>{
+ const {db,subs,make,entry,view}=fixture(t),v=make();
+ const a=saveFuelExtra(db,v,{date:'2020-01-01',odometer:'1000',liters:'40',fuel:'Gasolina',full:true});
+ const [id]=entry({subcategoria:subs[3],fuelCapture:{date:'2020-01-01',odometer:'1000',liters:'40',fuel:'Gasolina',full:true}});
+ assert.equal(view(v).fuel.length,1);assert.equal(view(v).fuelPending.length,1);assert.equal(view(v).summary.expenses,10000);
+ assert.throws(()=>completeFuel(db,v,id,{date:'2020-01-01',odometer:'1000',liters:'40',fuel:'Gasolina',full:true}),/avulso/);
+ deleteFuelExtra(db,v,a);completeFuel(db,v,id,{date:'2020-01-01',odometer:'1000',liters:'40',fuel:'Gasolina',full:true});
+ assert.equal(view(v).fuel.length,1);assert.equal(view(v).fuelPending.length,0);assert.equal(view(v).summary.expenses,10000);
 });

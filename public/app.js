@@ -20,12 +20,13 @@ const icons={
  investments:'<path d="M4 19V5m0 14h16M7 15l4-4 3 2 6-7m-5 0h5v5"/>',
  reports:'<path d="M4 3v18h17M8 16v-4m5 4V7m5 9V4"/>',
  vehicles:'<path d="M3 16v-4l2-5h14l2 5v4M3 12h18M5 16v2m14-2v2M7 14h2m6 0h2"/><rect x="3" y="11" width="18" height="6" rx="2"/>',
+ household:'<path d="M3 10l9-7 9 7v10H3zM12 8v8m-4-4h8"/>',
  works:'<path d="M3 21h18M5 21V9l7-6 7 6v12M9 21v-7h6v7M5 10h14"/>',
  modules:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 4 1 1 3 3 3-3 3-1 3-4 1-2 3-2-3-4-1-1-3-3-3 3-3 1-3 4-1z"/>'
 };
 const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[name]+'</svg>';
-const nav=[['dashboard','Visão geral'],['transactions','Lançamentos'],['recurring','Recorrências'],['accounts','Contas'],['cards','Cartões'],['categories','Categorias'],['automatic','Categorias automáticas'],['budgets','Orçamentos'],['reports','Relatórios'],['investments','Investimentos'],['works','Obras'],['vehicles','Veículos'],['modules','Outros módulos'],['settings','Configurações']];
+const nav=[['dashboard','Visão geral'],['transactions','Lançamentos'],['recurring','Recorrências'],['accounts','Contas'],['cards','Cartões'],['categories','Categorias'],['automatic','Categorias automáticas'],['budgets','Orçamentos'],['reports','Relatórios'],['investments','Investimentos'],['works','Obras'],['household','Rateio doméstico'],['vehicles','Veículos'],['modules','Outros módulos'],['settings','Configurações']];
 let page='dashboard',lookup=null,rows=[],dashboardData=null,display=false,pageNumber=1,sort={key:'DataCompetencia',dir:-1},filters={q:'',type:'',account:'',paid:'',category:''},selected=new Set(),demo=false;
 let currentApi=0,toastTimer;
 let trendMonths=6,trendPeriod='';
@@ -64,6 +65,7 @@ async function render(){
   lookup=await api('/lookups');if(request!==currentApi)return;
   if(page==='dashboard'){const d=await api('/dashboard'+query());if(request!==currentApi)return;dashboardData=d;drawDashboard(d);}
   else if(page==='vehicles'){const r=await api('/vehicles?'+new URLSearchParams({id:vehSelected,from:vehFrom,to:vehTo}));if(request!==currentApi)return;drawVehicles(r);}
+  else if(page==='household'){const r=await api('/household?period='+encodeURIComponent($('period').value));if(request!==currentApi)return;drawHousehold(r);}
   else if(page==='works'){const r=await api('/works'+(workSelected?'?id='+encodeURIComponent(workSelected):''));if(request!==currentApi)return;drawWorks(r);}
   else if(page==='investments'){const r=await api('/investments');if(request!==currentApi)return;drawInvestments(r);}
   else if(page==='reports'){const r=await api('/report?'+new URLSearchParams(reportFilter));if(request!==currentApi)return;drawFinancialReport(r);}
@@ -297,13 +299,13 @@ function classificationDialog(kind,subId){
    const r=await api('/classification/preview','POST',input);if(version!==requestNo||!$('class-result'))return;
    reviewed={input:JSON.stringify(input),result:r};
    const names={Lancamentos:'Lançamentos',CategoriasAutomaticas:'Sugestões',Recorrentes:'Recorrências',OrcamentoCategorias:'Vínculos de orçamento',ObraLancamentosAvulsos:'Lançamentos avulsos de obras'};
-   $('class-result').innerHTML='<div class="merge-preview"><h3>Prévia da reorganização</h3><div class="merge-destination"><span>'+r.origins.map(x=>esc(x.nome)).join(', ')+'</span><b>→ '+esc(r.nome)+(moving?' · '+esc(r.destination):'')+'</b></div><div class="merge-counts">'+Object.entries(r.counts).map(([key,count])=>'<div><small>'+esc(names[key]||key)+'</small><b>'+count+'</b></div>').join('')+(r.subcategoriesMoved?'<div><small>Subcategorias movidas</small><b>'+r.subcategoriesMoved+'</b></div>':'')+'</div>'+(r.duplicateNames?'<p class="muted">'+r.duplicateNames+' subcategoria(s) com nomes repetidos serão preservadas separadamente.</p>':'')+(r.budgetsAffected?'<p class="muted">'+r.budgetsAffected+' orçamento(s) podem ter sua abrangência alterada após a reorganização.</p>':'')+'</div>';
+   $('class-result').innerHTML='<div class="merge-preview"><h3>Prévia da reorganização</h3><div class="merge-destination"><span>'+r.origins.map(x=>esc(x.nome)).join(', ')+'</span><b>→ '+esc(r.nome)+(moving?' · '+esc(r.destination):'')+'</b></div><div class="merge-counts">'+Object.entries(r.counts).map(([key,count])=>'<div><small>'+esc(names[key]||key)+'</small><b>'+count+'</b></div>').join('')+(r.subcategoriesMoved?'<div><small>Subcategorias movidas</small><b>'+r.subcategoriesMoved+'</b></div>':'')+'</div>'+(r.duplicateNames?'<p class="muted">'+r.duplicateNames+' subcategoria(s) com nomes repetidos serão preservadas separadamente.</p>':'')+(r.budgetsAffected?'<p class="muted">'+r.budgetsAffected+' orçamento(s) podem ter sua abrangência alterada após a reorganização.</p>':'')+(r.householdRulesAffected?'<p class="muted">'+r.householdRulesAffected+' vigência(s) de rateio doméstico terão os vínculos preservados.</p>':'')+'</div>';
    $('save-modal').disabled=false;
   }catch(e){if(version===requestNo&&$('class-result'))$('class-result').innerHTML='<div class="notice">'+esc(e.message)+'</div>';}
  };
 }
 function drawModules(mods){$('content').innerHTML=heading('Outros módulos','Dados preservados na cópia do banco original.')+'<div class="notice">Nesta versão, estes módulos ainda estão disponíveis apenas para consulta resumida. A edição, cálculos especializados, notificações e integração serão entregues em etapas posteriores.</div><div class="module-grid">'+mods.map(m=>'<article class="panel module-card"><h2>'+esc(m.name)+'</h2><div class="count">'+m.count+'</div><span class="muted">'+(m.unavailable?'Tabela ausente no banco de origem':'Registros preservados')+'</span><ul>'+m.items.slice(0,8).map(i=>'<li>'+esc(i.name)+(i.amount!=null?'<span>'+money(cents(i.amount))+'</span>':'')+'</li>').join('')+'</ul></article>').join('')+'</div>';}
-function drawSettings(){$('content').innerHTML=heading('Configurações','Administração e proteção dos dados.')+'<div class="settings-grid"><section class="panel"><h2>Backup local</h2><p class="muted">Cria uma cópia consistente do banco no computador servidor. A restauração deve ser feita com o servidor desligado.</p><button class="primary" id="backup">Criar backup agora</button></section><section class="panel"><h2>Senha de acesso</h2><p class="muted">Troque a senha inicial por uma senha exclusiva. A alteração encerra as sessões atuais.</p><button class="secondary" id="change-pass">Alterar senha</button></section><section class="panel"><h2>Rede doméstica</h2><p class="muted">O servidor escuta na porta definida ao iniciar. Utilize apenas em uma rede confiável. Esta versão não usa HTTPS e não deve ser exposta à internet.</p><p class="muted">Endereço atual: '+esc(location.origin)+'</p></section><section class="panel"><h2>MCA Finance Web</h2><p class="muted">Versão 0.13.0 • Veículos, despesas vinculadas e histórico. A importação do SQLite original é executada no servidor, antes de iniciar o sistema.</p></section></div>';
+function drawSettings(){$('content').innerHTML=heading('Configurações','Administração e proteção dos dados.')+'<div class="settings-grid"><section class="panel"><h2>Backup local</h2><p class="muted">Cria uma cópia consistente do banco no computador servidor. A restauração deve ser feita com o servidor desligado.</p><button class="primary" id="backup">Criar backup agora</button></section><section class="panel"><h2>Senha de acesso</h2><p class="muted">Troque a senha inicial por uma senha exclusiva. A alteração encerra as sessões atuais.</p><button class="secondary" id="change-pass">Alterar senha</button></section><section class="panel"><h2>Rede doméstica</h2><p class="muted">O servidor escuta na porta definida ao iniciar. Utilize apenas em uma rede confiável. Esta versão não usa HTTPS e não deve ser exposta à internet.</p><p class="muted">Endereço atual: '+esc(location.origin)+'</p></section><section class="panel"><h2>MCA Finance Web</h2><p class="muted">Versão 0.14.0 • Veículos, despesas vinculadas e histórico. A importação do SQLite original é executada no servidor, antes de iniciar o sistema.</p></section></div>';
  $('backup').onclick=async()=>{try{const r=await api('/backup','POST',{});toast('Backup salvo no servidor: '+r.filename);}catch(e){toast(e.message,true);}};
  $('change-pass').onclick=()=>modal('Alterar senha','<label class="wide">Senha atual<input name="atual" type="password" required autocomplete="current-password"></label><label class="wide">Nova senha (mínimo 12 caracteres)<input name="nova" type="password" minlength="12" required autocomplete="new-password"></label>',async b=>{await api('/password','POST',b);showLogin();});
 }
@@ -690,11 +692,11 @@ function vehConsumption(d){
 function vehOverview(d){
  const s=d.summary;
  return '<div class="work-overview"><section class="panel"><h2>Composição das despesas</h2>'+vehBreakdown(d)+'</section><section class="panel"><h2>Indicadores de uso</h2><div class="veh-facts"><div><span>Distância medida</span><b>'+vehNumber(s.distance,2)+' km</b></div><div><span>Abastecimentos</span><b>'+s.fuelCount+'</b></div><div><span>Volume registrado</span><b>'+vehNumber(s.liters,3)+' L'+(s.gasVolume?' · '+vehNumber(s.gasVolume,3)+' m³':'')+'</b></div><div><span>Consumo médio líquido</span><b>'+(s.consumption==null?'—':vehNumber(s.consumption,2)+' km/l'+(s.estimated?' (estim.)':''))+'</b></div>'+(s.gasVolume?'<div><span>Consumo médio GNV</span><b>'+(s.gasConsumption==null?'—':vehNumber(s.gasConsumption,2)+' km/m³'+(s.gasEstimated?' (estim.)':''))+'</b></div>':'')+
- '<div><span>Custo efetivado/km</span><b>'+ (s.paidCostPerKm==null?'—':money(cents(s.paidCostPerKm))+'/km')+'</b></div><div><span>Custo de combustível/km</span><b>'+(s.fuelCostPerKm==null?'—':money(cents(s.fuelCostPerKm))+'/km')+'</b></div><div><span>Receitas / estornos</span><b class="green-text">'+money(s.income)+'</b></div><div><span>Custo líquido</span><b>'+money(s.net)+'</b></div></div>'+
- '<p class="muted">'+(s.distanceFrom?'Quilometragem medida de '+datefmt(s.distanceFrom)+' a '+datefmt(s.distanceTo)+'. ':'Sem distância medida no período. ')+'O custo/km comprometido usa as despesas financeiras efetivadas e programadas do período divididas pelos km registrados, não uma estimativa de toda a distância percorrida.'+'</p>'+
+ '<div><span>Custo efetivado/km</span><b>'+ (s.paidCostPerKm==null?'—':money(cents(s.paidCostPerKm))+'/km')+'</b></div><div><span>Custo técnico do combustível/km</span><b>'+(s.fuelCostPerKm==null?'—':money(cents(s.fuelCostPerKm))+'/km')+'</b></div><div><span>Receitas / estornos</span><b class="green-text">'+money(s.income)+'</b></div><div><span>Custo líquido</span><b>'+money(s.net)+'</b></div></div>'+
+ '<p class="muted">'+(s.distanceFrom?'Quilometragem medida de '+datefmt(s.distanceFrom)+' a '+datefmt(s.distanceTo)+'. ':'Sem distância medida no período. ')+'O custo técnico do combustível inclui valores conhecidos de avulsos/terceiros; se algum custo do intervalo não foi informado, fica indisponível. O custo/km comprometido usa as despesas financeiras efetivadas e programadas do período divididas pelos km registrados, não uma estimativa de toda a distância percorrida.'+'</p>'+
  (s.odometerAnomalies||s.anomalies?'<p class="notice">Há leituras de odômetro decrescentes no histórico. Trechos incompatíveis não entram na distância/consumo; revise os registros.</p>':'')+'</section></div>'+
  '<section class="panel"><h2>Despesas por competência</h2>'+vehMonthly(d)+'</section><section class="panel"><h2>Evolução do consumo</h2>'+vehConsumption(d)+'</section>'+
- (s.unlinkedCount?'<section class="panel"><h2>Histórico técnico sem vínculo financeiro</h2><div class="veh-facts"><div><span>Abastecimentos sem vínculo</span><b>'+money(s.unlinkedFuel)+'</b></div><div><span>Manutenções sem vínculo</span><b>'+money(s.unlinkedMaintenance)+'</b></div></div><p class="muted">Valores acima não são somados às despesas vinculadas. Associe o lançamento correspondente para evitar contabilizar a mesma compra duas vezes.</p></section>':'');
+ (s.unlinkedCount?'<section class="panel"><h2>Histórico técnico sem vínculo financeiro</h2><div class="veh-facts"><div><span>Abastecimentos sem vínculo (valores conhecidos)</span><b>'+money(s.unlinkedFuel)+'</b></div><div><span>Avulsos</span><b>'+s.extraCount+' · '+s.extraIncomplete+' com dados pendentes</b></div><div><span>Abastecimentos sem valor informado</span><b>'+s.unlinkedFuelUnknown+'</b></div><div><span>Manutenções sem vínculo</span><b>'+money(s.unlinkedMaintenance)+'</b></div></div><p class="muted">Valores acima não são somados às despesas vinculadas. Abastecimentos avulsos e pagos por terceiros não precisam de lançamento financeiro. Vincule apenas gastos próprios já registrados.</p></section>':'');
 }
 function vehRegistryDialog(r,v={}){
  const val=(x)=>esc(x??'');
@@ -767,17 +769,22 @@ function vehSearchOptions(r,rows){return rows.map(x=>({...x,label:x.description+
 function vehAlertRows(d){
  return d.alerts.length?'<div class="veh-alert-list">'+d.alerts.map(x=>'<div class="veh-alert-row"><span class="pill '+(x.overdue?'unpaid':'paid')+'">'+(x.overdue?'Vencida':'Próxima')+'</span><div><b>'+esc(x.type)+'</b><small>'+esc(x.description)+'</small></div><div class="muted">'+(x.nextDate?datefmt(x.nextDate):'')+(x.nextDate&&x.nextKm!=null?' · ':'')+(x.nextKm!=null?vehNumber(x.nextKm,2)+' km':'')+'</div></div>').join('')+'</div>':'<p class="muted">Nenhuma manutenção próxima nos próximos 30 dias ou 1.000 km.</p>';
 }
-function vehTechnicalStatus(x){return x.conflict?'<span class="pill unpaid">Vínculo a revisar</span>':x.linked?'<span class="pill paid">Vinculado</span>':'<span class="pill unpaid">Sem vínculo financeiro</span>';}
+function vehTechnicalStatus(x){if(x.extra)return '<span class="pill '+(x.origin==='third-party'?'paid':'')+'">'+(x.origin==='third-party'?'Pago por terceiro':'Avulso · sem vínculo')+'</span>'+(x.odometer==null||x.liters==null||!x.fuel?'<small class="cell-sub">Dados técnicos pendentes</small>':'');return x.conflict?'<span class="pill unpaid">Vínculo a revisar</span>':x.linked?'<span class="pill paid">Vinculado</span>':'<span class="pill unpaid">Sem vínculo financeiro</span>';}
 function vehHistoryTable(items,type,interactive=true){
  const fuel=type==='fuel';
- return '<div class="table-wrap"><table class="work-table veh-history"><thead><tr><th>Data</th>'+(fuel?'<th>Combustível</th><th>Odômetro</th><th class="num">Volume</th><th class="num">Preço/un.</th><th>Tanque</th><th>Consumo</th>':'<th>Serviço</th><th>Descrição</th><th>Odômetro</th><th>Próxima data / km</th>')+'<th class="num">Valor</th><th>Vínculo</th>'+(interactive?'<th>Ações</th>':'')+'</tr></thead><tbody>'+items.map(x=>'<tr><td>'+datefmt(x.date)+'</td>'+(fuel?'<td>'+esc(x.fuel)+'</td><td>'+vehNumber(x.odometer,2)+' km</td><td class="num">'+vehNumber(x.liters,3)+' '+x.unit+'</td><td class="num">'+vehPrice(x.price)+'</td><td>'+(x.full===null?'Não informado':x.full?'Cheio':'Parcial')+'</td><td>'+(x.kmL!=null?vehNumber(x.kmL,2)+' km/'+(x.unit==='L'?'l':x.unit):x.estimatedKmL!=null?vehNumber(x.estimatedKmL,2)+' (estim.)':'—')+'</td>':'<td>'+esc(x.type)+'</td><td>'+esc(x.description)+'</td><td>'+(x.odometer==null?'—':vehNumber(x.odometer,2)+' km')+'</td><td>'+datefmt(x.nextDate)+(x.nextKm!=null?'<small class="cell-sub">'+vehNumber(x.nextKm,2)+' km</small>':'')+'</td>')+'<td class="num">'+vehCash(x.value)+'</td><td>'+vehTechnicalStatus(x)+(x.entryId?'<small class="cell-sub">Lanç. #'+x.entryId+'</small>':'')+'</td>'+(interactive?'<td><button class="secondary" data-veh-history-edit="'+x.id+'">Editar / vincular</button> <button class="danger" data-veh-history-delete="'+x.id+'">Excluir</button></td>':'')+'</tr>').join('')+'</tbody></table></div>'+(!items.length?'<div class="empty">Nenhum registro neste período.</div>':'');
+ return '<div class="table-wrap"><table class="work-table veh-history"><thead><tr><th>Data</th>'+(fuel?'<th>Combustível</th><th>Odômetro</th><th class="num">Volume</th><th class="num">Preço/un.</th><th>Tanque</th><th>Consumo</th>':'<th>Serviço</th><th>Descrição</th><th>Odômetro</th><th>Próxima data / km</th>')+'<th class="num">Valor</th><th>Vínculo</th>'+(interactive?'<th>Ações</th>':'')+'</tr></thead><tbody>'+items.map(x=>'<tr><td>'+datefmt(x.date)+'</td>'+(fuel?'<td>'+esc(x.fuel||'Não informado')+'</td><td>'+(x.odometer==null?'Pendente':vehNumber(x.odometer,2)+' km')+'</td><td class="num">'+(x.liters==null?'Pendente':vehNumber(x.liters,3)+(x.unit==='?'?'':(' '+x.unit)))+'</td><td class="num">'+vehPrice(x.price)+'</td><td>'+(x.full===null?'Não informado':x.full?'Cheio':'Parcial')+'</td><td>'+(x.kmL!=null?vehNumber(x.kmL,2)+' km/'+(x.unit==='L'?'l':x.unit):x.estimatedKmL!=null?vehNumber(x.estimatedKmL,2)+' (estim.)':'—')+'</td>':'<td>'+esc(x.type)+'</td><td>'+esc(x.description)+'</td><td>'+(x.odometer==null?'—':vehNumber(x.odometer,2)+' km')+'</td><td>'+datefmt(x.nextDate)+(x.nextKm!=null?'<small class="cell-sub">'+vehNumber(x.nextKm,2)+' km</small>':'')+'</td>')+'<td class="num">'+vehCash(x.value)+'</td><td>'+vehTechnicalStatus(x)+(x.entryId?'<small class="cell-sub">Lanç. #'+x.entryId+'</small>':'')+'</td>'+(interactive?(x.extra?'<td><button class="secondary" data-extra-edit="'+x.id+'">Editar</button> <button class="danger" data-extra-delete="'+x.id+'">Excluir</button></td>':'<td><button class="secondary" data-veh-history-edit="'+x.id+'">Editar / vincular</button> <button class="danger" data-veh-history-delete="'+x.id+'">Excluir</button></td>'):'')+'</tr>').join('')+'</tbody></table></div>'+(!items.length?'<div class="empty">Nenhum registro neste período.</div>':'');
 }
 function drawVehHistory(r,type){
  const d=r.detail,fuel=type==='fuel',items=fuel?d.fuel:d.maintenance,v=d.vehicle;
- $('veh-body').innerHTML=(fuel?fuelPendingHtml(d):'')+(fuel?'':'<section class="panel"><h2>Alertas de manutenção</h2>'+vehAlertRows(d)+'</section>')+'<section class="panel"><div class="panel-head"><div><h2>'+(fuel?'Histórico de abastecimentos':'Histórico de manutenções')+'</h2><p>'+(fuel?'Informe volume e quilometragem para calcular o consumo.':'Registre os serviços e as próximas revisões por data ou quilometragem.')+'</p></div><button class="primary" id="veh-history-new">+ '+(fuel?'Abastecimento':'Manutenção')+'</button></div><div class="notice">Vincule a despesa financeira já registrada quando existir. Um histórico técnico sem vínculo não cria um novo lançamento e não é somado ao total financeiro.</div>'+vehHistoryTable(items,type)+'</section>'+(fuel?'<section class="panel"><h2>Consumo por intervalo</h2>'+vehConsumption(d)+'</section>':'');
+ $('veh-body').innerHTML=(fuel?fuelPendingHtml(d):'')+(fuel?'':'<section class="panel"><h2>Alertas de manutenção</h2>'+vehAlertRows(d)+'</section>')+'<section class="panel"><div class="panel-head"><div><h2>'+(fuel?'Histórico de abastecimentos':'Histórico de manutenções')+'</h2><p>'+(fuel?'Informe volume e quilometragem para calcular o consumo.':'Registre os serviços e as próximas revisões por data ou quilometragem.')+'</p></div><div class="actions">'+(fuel?'<button class="primary" id="veh-extra-new">+ Abastecimento avulso</button>':'')+'<button class="'+(fuel?'secondary':'primary')+'" id="veh-history-new">+ '+(fuel?'Abastecimento / vincular':'Manutenção')+'</button></div></div><div class="notice">'+(fuel?'Use Abastecimento avulso para registros antigos ou abastecimentos pagos por outra pessoa. O volume e a quilometragem entram no consumo; o valor não vai para suas contas. Para despesas próprias já lançadas, use Abastecimento / vincular.':'Vincule a despesa financeira já registrada quando existir. Um histórico técnico sem vínculo não cria um novo lançamento e não é somado ao total financeiro.')+'</div>'+vehHistoryTable(items,type)+'</section>'+(fuel?'<section class="panel"><h2>Consumo por intervalo</h2>'+vehConsumption(d)+'</section>':'');
  if(fuel)document.querySelectorAll('[data-fuel-pending]').forEach(el=>el.onclick=()=>fuelPendingDialog(r,d.fuelPending.find(x=>x.id===Number(el.dataset.fuelPending))));
  $('veh-history-new').onclick=()=>vehHistoryDialog(r,type);
- document.querySelectorAll('[data-veh-history-edit]').forEach(el=>el.onclick=()=>{const x=items.find(i=>i.id===Number(el.dataset.vehHistoryEdit));if(x)vehHistoryDialog(r,type,x);});
+ if(fuel){
+  $('veh-extra-new').onclick=()=>vehFuelExtraDialog(r);
+  document.querySelectorAll('[data-extra-edit]').forEach(el=>el.onclick=()=>{const x=items.find(i=>i.extra&&i.id===Number(el.dataset.extraEdit));if(x)vehFuelExtraDialog(r,x);});
+  document.querySelectorAll('[data-extra-delete]').forEach(el=>el.onclick=async()=>{if(!confirm('Excluir este abastecimento avulso? Nenhuma conta financeira será alterada.'))return;try{await api(vehUrl(v,'/fuel-extra/'+el.dataset.extraDelete),'DELETE');toast('Abastecimento removido.');render();}catch(e){toast(e.message,true);}});
+ }
+ document.querySelectorAll('[data-veh-history-edit]').forEach(el=>el.onclick=()=>{const x=items.find(i=>!i.extra&&i.id===Number(el.dataset.vehHistoryEdit));if(x)vehHistoryDialog(r,type,x);});
  document.querySelectorAll('[data-veh-history-delete]').forEach(el=>el.onclick=async()=>{if(!confirm('Excluir este registro técnico? O lançamento financeiro e sua atribuição serão preservados.'))return;try{await api(vehUrl(v,'/'+type+'/'+el.dataset.vehHistoryDelete),'DELETE');toast('Registro removido.');render();}catch(e){toast(e.message,true);}});
 }
 function vehHistoryDialog(r,type,x={},entry=null){
@@ -808,7 +815,7 @@ function drawVehReport(r){
  if(v.Eletrico)$('veh-body').innerHTML+=rechargeHtml(d,false);
  $('veh-print').onclick=()=>window.print();
  $('veh-csv').onclick=()=>invCsv('MCA-Veiculo-'+v.VeiculoId,['Competência','Pagamento','Descrição','Tipo','Categoria','Subcategoria','Conta','Veículo','Vínculo','Situação','Valor (R$)'],d.items.map(x=>[vehMonth(x.period),datefmt(x.date),x.description,x.type===2?'Despesa':'Receita',x.category,x.subcategory,x.account,vehName(v),vehMode[x.mode],x.paid?'Efetivado':'Programado',workValue(x.value/100)]));
- $('veh-tech-csv').onclick=()=>invCsv('MCA-Veiculo-Historico-'+v.VeiculoId,['Tipo','Data','Descrição','Odômetro','Volume','Unidade','Tanque','Valor (R$)','Lançamento financeiro','Próxima data','Próximo km','Observação'],[...d.fuel.map(x=>['Abastecimento',datefmt(x.date),x.fuel,vehValue(x.odometer),vehValue(x.liters),x.unit,x.full===null?'Não informado':x.full?'Cheio':'Parcial',workValue(x.value/100),x.entryId,'','',x.notes]),...d.maintenance.map(x=>['Manutenção',datefmt(x.date),x.type+' / '+x.description,vehValue(x.odometer),'','','',x.value==null?'':workValue(x.value/100),x.entryId,datefmt(x.nextDate),vehValue(x.nextKm),x.notes])]);
+ $('veh-tech-csv').onclick=()=>invCsv('MCA-Veiculo-Historico-'+v.VeiculoId,['Tipo','Data','Descrição','Odômetro','Volume','Unidade','Tanque','Valor (R$)','Lançamento financeiro','Próxima data','Próximo km','Observação'],[...d.fuel.map(x=>[x.extra?(x.origin==='third-party'?'Abastecimento avulso (terceiro)':'Abastecimento avulso'):'Abastecimento',datefmt(x.date),x.fuel,vehValue(x.odometer),vehValue(x.liters),x.unit==='?'?'':x.unit,x.full===null?'Não informado':x.full?'Cheio':'Parcial',x.value==null?'':workValue(x.value/100),x.entryId,'','',x.notes]),...d.maintenance.map(x=>['Manutenção',datefmt(x.date),x.type+' / '+x.description,vehValue(x.odometer),'','','',x.value==null?'':workValue(x.value/100),x.entryId,datefmt(x.nextDate),vehValue(x.nextKm),x.notes])]);
 }
 
 api('/session').then(showApp).catch(showLogin);
@@ -1282,7 +1289,7 @@ function fuelPendingHtml(d){
 function fuelPendingDialog(r,x){
  if(!x)return;
  if(x.assignmentConflict){toast('Vincule todas as parcelas ao mesmo veículo antes de completar.',true);return;}
- modal('Completar abastecimento','<div class="notice wide">'+esc(x.description)+' · '+money(x.value)+'</div>'+fuelFields(x)+'<p class="muted wide">Confirme a data real; o pagamento e a competência não são a data do abastecimento. Você pode guardar dados parciais.</p>',async(b,f)=>{await api(vehUrl(r.detail.vehicle,'/fuel-pending/'+x.id),'PUT',readFuelCapture(f));vehTab='fuel';});
+ modal('Completar abastecimento','<div class="notice wide">'+esc(x.description)+' · '+money(x.value)+'</div>'+fuelFields(x)+'<label class="check wide"><input type="checkbox" name="confirmDuplicate"> Confirmar que é outro abastecimento se já houver avulso na mesma data e odômetro</label><p class="muted wide">Confirme a data real; o pagamento e a competência não são a data do abastecimento. Você pode guardar dados parciais.</p>',async(b,f)=>{await api(vehUrl(r.detail.vehicle,'/fuel-pending/'+x.id),'PUT',{...readFuelCapture(f),confirmDuplicate:f.confirmDuplicate.checked});vehTab='fuel';});
 }
 function citycocoDialog(r){
  if(!r.vehicles.length&&!confirm('O primeiro veículo cadastrado será o principal e receberá os lançamentos de Veículos. Deseja realmente começar pela Citycoco?'))return;
@@ -1341,4 +1348,129 @@ function rechargeChart(d){
  const rows=d.recharge.rows.slice(0,12).reverse(),kmax=Math.max(1,...rows.map(x=>x.kwh||0)),dmax=Math.max(1,...rows.map(x=>x.kmCharge||0));
  if(!rows.some(x=>x.kwh!=null||x.kmCharge!=null))return '';
  return '<div class="recharge-visual"><div><h3>Energia por recarga (kWh)</h3>'+rows.map(x=>'<div class="recharge-bar"><span>'+datefmt(x.date)+'</span><div class="recharge-track">'+(x.kwh==null?'':'<i style="width:'+Math.min(100,100*x.kwh/kmax)+'%"></i>')+'</div><b>'+(x.kwh==null?'—':vehNumber(x.kwh,3))+'</b></div>').join('')+'</div><div><h3>Autonomia por carga completa (km)</h3>'+rows.map(x=>'<div class="recharge-bar"><span>'+datefmt(x.date)+'</span><div class="recharge-track autonomy">'+(x.kmCharge==null?'':'<i style="width:'+Math.min(100,100*x.kmCharge/dmax)+'%"></i>')+'</div><b>'+(x.kmCharge==null?'—':vehNumber(x.kmCharge,2))+'</b></div>').join('')+'</div></div>';
+}
+
+// Household sharing: monthly ledger analysis, effective-dated user rules.
+const householdPercent=n=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(n/100)+'%';
+const householdInput=n=>String((n/100).toFixed(2)).replace('.',',');
+const householdPlain=s=>String(s??'').trim().replace(',','.');
+function householdMonth(p,d){
+ const [y,m]=p.split('-').map(Number),v=y*12+m-1+d;
+ return String(Math.floor(v/12)).padStart(4,'0')+'-'+String(v%12+1).padStart(2,'0');
+}
+function householdMetric(title,value,foot,cls=''){
+ return '<article class="house-kpi '+cls+'"><span>'+esc(title)+'</span><strong>'+esc(value)+'</strong><small>'+esc(foot)+'</small></article>';
+}
+function householdHistory(r){
+ const present=r.history.filter(x=>x.total!=null);
+ if(!present.length)return '<div class="empty">O histórico será exibido a partir da primeira vigência cadastrada.</div>';
+ const max=Math.max(1,...present.map(x=>Math.abs(x.total)));
+ return '<div class="house-trend-scroll"><div class="house-trend" style="--months:'+r.history.length+'">'+r.history.map(x=>{
+  const selected=x.period===r.period,known=x.total!=null,negative=known&&x.total<0;
+  return '<button class="house-month '+(selected?'active ':'')+(negative?'credit':'')+'" data-house-month="'+esc(x.period)+'" title="'+esc(monthfmt(x.period)+' · '+(known?money(x.total):'Sem cálculo'))+'"><span>'+ (known?money(x.total):'—') +'</span><div class="house-month-track">'+(known?'<i style="height:'+Math.max(x.total===0?0:3,Math.round(Math.abs(x.total)/max*100))+'%"></i>':'<em></em>')+'</div><small>'+esc(x.period.slice(5)+'/'+x.period.slice(2,4))+'</small></button>';
+ }).join('')+'</div></div>';
+}
+function householdBreakdown(r){
+ const s=r.summary,max=Math.max(1,...s.groups.map(g=>Math.abs(g.total)));
+ return '<section class="panel house-breakdown"><div class="panel-head"><div><h2>Composição das despesas</h2><p>Despesas selecionadas e acréscimos fixos da vigência.</p></div></div>'+s.groups.map((g,i)=>{
+  const tint=chartPalette[i%chartPalette.length];
+  return '<div class="house-break-row"><div><b>'+esc(g.name)+'</b><small class="muted">'+g.count+' lançamento(s)'+(g.fixed?' · '+money(g.fixed)+' fixo':'')+'</small></div><div class="house-break-track"><i style="--bar:'+tint+';width:'+Math.min(100,Math.abs(g.total)*100/max)+'%"></i></div><strong class="'+(g.total<0?'green-text':'')+'">'+money(g.total)+'</strong></div>';
+ }).join('')+'<div class="house-break-total"><span>Total do rateio</span><strong>'+money(s.total)+'</strong></div></section>';
+}
+function householdGroupRows(r){
+ return '<section class="panel house-detail"><div class="panel-head"><div><h2>Memória de cálculo</h2><p>Confira os lançamentos que formam cada grupo, incluindo parcelas.</p></div></div>'+r.summary.groups.map(g=>'<details class="house-group"><summary><span><strong>'+esc(g.name)+'</strong><small>'+g.count+' lançamento(s) · '+esc(g.subcategories.map(x=>x.category+' / '+x.name).join('; ')||'Valor fixo')+'</small></span><b>'+money(g.total)+'</b></summary><div class="house-group-body">'+
+ (g.items.length?'<div class="table-wrap"><table class="work-table house-table"><thead><tr><th>Descrição</th><th>Categoria / subcategoria</th><th>Competência</th><th>Conta</th><th>Pagamento</th><th class="num">Valor</th></tr></thead><tbody>'+g.items.map(x=>'<tr><td>'+esc(x.description)+(x.parcel?'<small class="cell-sub">Parcela '+x.parcel+'/'+x.parcels+'</small>':'')+'</td><td>'+esc(x.category)+'<small class="cell-sub">'+esc(x.subcategory)+'</small></td><td>'+esc(x.period.slice(5)+'/'+x.period.slice(0,4))+(x.displayPeriod&&x.displayPeriod!==x.period?'<small class="cell-sub">Exibição: '+esc(x.displayPeriod.slice(5)+'/'+x.displayPeriod.slice(0,4))+'</small>':'')+'</td><td>'+esc(x.account)+'</td><td>'+datefmt(x.date)+'<small class="cell-sub">'+(x.paid?'Efetivado':'Programado')+'</small></td><td class="num '+(x.value<0?'green-text':'')+'">'+money(x.value)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted">Não há lançamentos correspondentes nesta competência.</p>')+
+ (g.fixed?'<p class="house-fixed"><span>Acréscimo fixo mensal (não é novo lançamento)</span><b>'+money(g.fixed)+'</b></p>':'')+'<div class="house-group-foot"><span>Despesas '+money(g.expenses)+(g.refunds?' · Créditos '+money(g.refunds):'')+'</span><span>Subtotal <b>'+money(g.total)+'</b></span></div></div></details>').join('')+'</section>';
+}
+function householdVersionList(r){
+ return '<section class="panel house-versions no-print"><div class="panel-head"><div><h2>Vigências cadastradas</h2><p>Uma regra vale até o mês anterior à próxima vigência.</p></div><button class="secondary" id="house-add-version">+ Nova vigência</button></div>'+
+ (!r.versions.length?'<div class="empty">Nenhuma configuração salva.</div>':r.versions.map((v,i)=>'<div class="house-version-row"><div><b>'+esc(monthfmt(v.from))+'</b><small class="muted">'+esc(v.rule.participants.map(x=>x.name+' '+householdPercent(x.share)).join(' · '))+' · '+(v.rule.basis==='exibicao'?'Competência de exibição':'Competência contábil')+'</small></div><span class="pill '+(r.from===v.from?'paid':'')+'">'+(r.from===v.from?'Vigente no mês':i+1<r.versions.length?'Até '+esc(monthfmt(householdMonth(r.versions[i+1].from,-1))):'Sem término')+'</span><div class="actions"><button class="secondary" data-house-edit="'+esc(v.from)+'">Editar</button><button class="danger" data-house-delete="'+esc(v.from)+'">Excluir</button></div></div>').join(''))+'</section>';
+}
+function drawHousehold(r){
+ const s=r.summary,valid=s.valid,confirmed=r.configured&&valid;
+ const basis=r.rule.basis==='exibicao'?'Competência de exibição (ou contábil se ausente)':'Competência contábil';
+ const controls='<button class="secondary" id="house-print" '+(!confirmed?'disabled':'')+'>Imprimir / PDF</button><button class="secondary" id="house-csv" '+(!confirmed?'disabled':'')+'>Exportar CSV</button><button class="primary" id="house-config">'+(r.configured?'Editar regra vigente':'Configurar rateio')+'</button>';
+ $('content').innerHTML=heading('Rateio doméstico',monthfmt(r.period)+' · '+basis+' · análise sem criar lançamentos adicionais.',controls)+
+ '<section class="panel house-period no-print"><button class="secondary" id="house-prev" '+(r.period==='1900-01'?'disabled':'')+' aria-label="Mês anterior">←</button><label>Competência<input type="month" id="house-period" min="1900-01" max="9999-12" value="'+esc(r.period)+'"></label><button class="secondary" id="house-next" '+(r.period==='9999-12'?'disabled':'')+' aria-label="Próximo mês">→</button><div class="house-period-label"><strong>'+esc(monthfmt(r.period))+'</strong><small class="muted">'+esc(basis)+'</small></div></section>'+
+ (!r.configured?'<div class="notice house-notice"><strong>Prévia — configuração não salva.</strong><p>As subcategorias de internet, luz e água foram sugeridas pelo nome, inclusive coincidências em categorias diferentes. Confira quais realmente participam do rateio, informe os participantes e o valor fixo mensal antes de utilizar o resultado.</p></div>':'')+
+ (!valid?'<div class="notice house-notice"><strong>Rateio indisponível: existem subcategorias removidas.</strong><p>'+s.missing.map(x=>esc(x.group)+' (#'+x.id+')').join(', ')+'. Edite a regra vigente para corrigir a seleção. Nenhum total incompleto será exibido.</p></div>':'')+
+ (valid?'<div class="house-kpis">'+householdMetric(r.configured?'Total a dividir':'Total provisório',money(s.total),s.count+' lançamento(s) + acréscimos fixos','house-main')+householdMetric('Despesas variáveis',money(s.expenses),'Despesas financeiras')+householdMetric('Créditos / receitas',money(s.refunds),r.rule.netRefunds?'Deduzidos do rateio':'Não considerados')+householdMetric('Valores fixos',money(s.fixed),'Acréscimos da regra, sem lançamento')+'</div>'+
+ '<section class="panel house-shares"><div class="panel-head"><div><h2>Divisão por participante</h2><p>'+ (r.configured?'Percentuais da vigência de '+esc(monthfmt(r.from)):'Modelo provisório de 50% por pessoa')+' · valores ajustados ao centavo.</p></div></div><div class="house-person-grid">'+s.participants.map((p,i)=>'<article class="house-person" style="--share:'+chartPalette[i%chartPalette.length]+'"><div><span>'+esc(p.name)+'</span><b>'+householdPercent(p.share)+'</b></div><strong>'+money(p.value)+'</strong><div class="house-share-track"><i style="width:'+p.share/100+'%"></i></div></article>').join('')+'</div></section>'+
+ '<div class="house-analytics">'+householdBreakdown(r)+'<section class="panel"><div class="panel-head"><div><h2>Evolução do rateio</h2><p>Últimas 12 competências com suas respectivas regras.</p></div></div>'+householdHistory(r)+'</section></div><div class="house-status panel"><span>Variável efetivado <b>'+money(s.paid)+'</b></span><span>Variável programado <b>'+money(s.planned)+'</b></span><span>Fixos informativos <b>'+money(s.fixed)+'</b></span></div>'+
+ householdGroupRows(r):'')+householdVersionList(r);
+ const go=p=>{if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(p)||p<'1900-01')return;$('period').value=p;render();};
+ $('house-prev').onclick=()=>{if(r.period>'1900-01')go(householdMonth(r.period,-1));};$('house-next').onclick=()=>{if(r.period<'9999-12')go(householdMonth(r.period,1));};
+ $('house-period').onchange=()=>go($('house-period').value);
+ document.querySelectorAll('[data-house-month]').forEach(el=>el.onclick=()=>go(el.dataset.houseMonth));
+ $('house-config').onclick=()=>householdRuleDialog(r,r.configured?r.versions.find(x=>x.from===r.from):null);
+ $('house-add-version').onclick=()=>householdRuleDialog(r,null);
+ document.querySelectorAll('[data-house-edit]').forEach(el=>el.onclick=()=>householdRuleDialog(r,r.versions.find(x=>x.from===el.dataset.houseEdit)));
+ document.querySelectorAll('[data-house-delete]').forEach(el=>el.onclick=async()=>{
+  const from=el.dataset.houseDelete;
+  if(!confirm('Excluir a vigência de '+monthfmt(from)+'? Os meses abrangidos passarão a usar a regra anterior, se houver. Nenhum lançamento financeiro será excluído.'))return;
+  try{await api('/household/rules','DELETE',{from,revision:r.revision});render();toast('Vigência excluída.');}catch(e){toast(e.message,true);}
+ });
+ $('house-print').onclick=()=>{if(!confirmed)return;document.querySelectorAll('.house-detail details').forEach(x=>x.open=true);window.print();};
+ $('house-csv').onclick=()=>{if(confirmed)householdCsv(r);};
+}
+function householdCsv(r){
+ const rows=[['Competência do relatório',r.period,r.rule.basis,'','','',''],['Resumo','Total a dividir','','','','',householdInput(r.summary.total)],...r.summary.participants.map(x=>['Participante',x.name,householdPercent(x.share),'','','',householdInput(x.value)])];
+ for(const g of r.summary.groups){
+  rows.push(['Grupo',g.name,'','','','',householdInput(g.total)]);
+  if(g.fixed)rows.push(['Fixo',g.name,'','','','',householdInput(g.fixed)]);
+  for(const x of g.items)rows.push(['Lançamento',x.description,g.name,x.category+' / '+x.subcategory,x.period,x.date,householdInput(x.value)]);
+ }
+ invCsv('MCA-Rateio-'+r.period,['Tipo de linha','Descrição','Grupo / percentual','Classificação','Competência','Pagamento','Valor (R$)'],rows);
+}
+function householdRuleDialog(r,version){
+ const rule=version?.rule||r.rule;
+ const draft={participants:rule.participants.map(p=>({name:p.name,percentage:householdInput(p.share)})),groups:rule.groups.map(g=>({name:g.name,subcategories:[...g.subcategories],fixed:g.fixed?householdInput(g.fixed):''}))};
+ const from=version?.from||(!r.configured||r.period==='9999-12'?r.period:householdMonth(r.period,1));
+ const catalog=new Map(r.catalog.map(x=>[x.id,x]));
+ modal(version?'Editar vigência do rateio':'Configurar nova vigência',
+ '<label>Vigência a partir de<input type="month" name="from" min="1900-01" max="9999-12" required value="'+esc(from)+'" '+(version?'readonly':'')+'></label><label>Base da competência<select name="basis"><option value="exibicao" '+(rule.basis==='exibicao'?'selected':'')+'>Exibição (como no sistema original)</option><option value="competencia" '+(rule.basis==='competencia'?'selected':'')+'>Competência contábil</option></select></label><label class="check wide"><input name="netRefunds" type="checkbox" '+(rule.netRefunds?'checked':'')+'> Deduzir receitas nas subcategorias selecionadas (estornos/créditos)</label><p class="muted wide">O rateio considera despesas programadas e efetivadas. Transferências entre contas são sempre excluídas. Os valores fixos são apenas informativos e não geram despesas no financeiro.</p>'+
+ '<div class="wide house-edit-section"><div class="panel-head"><h3>Participantes e percentuais</h3><button type="button" class="secondary" id="house-person-add">+ Pessoa</button></div><div id="house-edit-people"></div><p id="house-share-sum" class="muted"></p></div>'+
+ '<div class="wide house-edit-section"><div class="panel-head"><h3>Grupos de despesas</h3><button type="button" class="secondary" id="house-group-add">+ Grupo</button></div><p class="muted">Cada subcategoria só pode participar de um grupo. Confira o caminho categoria / subcategoria para evitar coincidências de nome. O valor fixo é somado uma vez em cada competência.</p><div id="house-edit-groups"></div></div>',
+ async(b,f)=>{
+  const input={from:b.from,basis:b.basis,netRefunds:f.netRefunds.checked,revision:r.revision,replace:!!version,participants:draft.participants.map(p=>({name:p.name,percentage:householdPlain(p.percentage)})),groups:draft.groups.map(g=>({name:g.name,subcategories:g.subcategories,fixed:householdPlain(g.fixed)||'0'}))};
+  if(version&&input.from!==version.from)throw Error('A vigência de uma regra existente não pode ser alterada. Crie outra vigência.');
+  if(version&&!confirm('Salvar alterações a partir de '+monthfmt(b.from)+' até a próxima vigência? Os totais desse intervalo serão recalculados.'))throw Error('Alteração cancelada.');
+  await api('/household/rules','PUT',input);if(!version)$('period').value=b.from;
+ });
+ const shareSum=()=>{
+  const sum=draft.participants.reduce((s,p)=>s+Math.round(Number(householdPlain(p.percentage)||0)*100),0);
+  $('house-share-sum').textContent='Soma: '+(Number.isFinite(sum)?householdPercent(sum):'inválida')+' · deve totalizar 100%.';
+  $('house-share-sum').className=sum===10000?'green-text':'muted';
+ };
+ const people=()=>{
+  $('house-edit-people').innerHTML=draft.participants.map((p,i)=>'<div class="house-edit-person"><label>Nome<input id="house-p-name-'+i+'" maxlength="100" required value="'+esc(p.name)+'"></label><label>Percentual (%)<input id="house-p-share-'+i+'" inputmode="decimal" required value="'+esc(p.percentage)+'"></label><button type="button" class="danger" id="house-p-remove-'+i+'" '+(draft.participants.length<=2?'disabled':'')+'>Remover</button></div>').join('');
+  draft.participants.forEach((p,i)=>{$('house-p-name-'+i).oninput=e=>p.name=e.target.value;$('house-p-share-'+i).oninput=e=>{p.percentage=e.target.value;shareSum();};$('house-p-remove-'+i).onclick=()=>{if(draft.participants.length>2){draft.participants.splice(i,1);people();}};});shareSum();
+  $('house-person-add').disabled=draft.participants.length>=12;
+ };
+ const groups=()=>{
+  const used=new Set(draft.groups.flatMap(g=>g.subcategories));
+  $('house-edit-groups').innerHTML=draft.groups.map((g,i)=>{
+   const options=r.catalog.filter(x=>!used.has(x.id)).map(x=>({...x,label:x.category+' / '+x.name}));
+   return '<div class="house-edit-group"><div class="house-edit-group-head"><label>Nome do grupo<input required maxlength="100" id="house-g-name-'+i+'" value="'+esc(g.name)+'"></label><label>Valor fixo mensal (R$)<input id="house-g-fixed-'+i+'" inputmode="decimal" placeholder="0,00" value="'+esc(g.fixed)+'"></label><button type="button" class="danger" id="house-g-remove-'+i+'" '+(draft.groups.length<=1?'disabled':'')+'>Remover</button></div>'+
+   '<div class="house-class-chips">'+g.subcategories.map((id,j)=>{const x=catalog.get(id);return '<span class="house-class-chip '+(!x?'missing':'')+'">'+esc(x?x.category+' / '+x.name:'Subcategoria removida #'+id)+' <button type="button" class="link-btn" id="house-g-'+i+'-remove-'+j+'" aria-label="Remover subcategoria">×</button></span>';}).join('')+'</div>'+
+   '<label>Adicionar subcategoria<select id="house-g-add-'+i+'">'+opts(options,'id','label','','Selecione uma subcategoria')+'</select></label></div>';
+  }).join('');
+  draft.groups.forEach((g,i)=>{
+   $('house-g-name-'+i).oninput=e=>g.name=e.target.value;$('house-g-fixed-'+i).oninput=e=>g.fixed=e.target.value;
+   $('house-g-remove-'+i).onclick=()=>{if(draft.groups.length>1){draft.groups.splice(i,1);groups();}};
+   $('house-g-add-'+i).onchange=e=>{const id=Number(e.target.value);if(id&&!used.has(id)){g.subcategories.push(id);groups();}};
+   g.subcategories.forEach((id,j)=>{$('house-g-'+i+'-remove-'+j).onclick=()=>{g.subcategories.splice(j,1);groups();};});
+  });
+  $('house-group-add').disabled=draft.groups.length>=30;
+ };
+ $('house-person-add').onclick=()=>{if(draft.participants.length<12){draft.participants.push({name:'Pessoa '+(draft.participants.length+1),percentage:''});people();}};
+ $('house-group-add').onclick=()=>{if(draft.groups.length<30){draft.groups.push({name:'Novo grupo '+(draft.groups.length+1),subcategories:[],fixed:''});groups();}};
+ people();groups();
+}
+
+function vehFuelExtraDialog(r,x={}){
+ const v=r.detail.vehicle;
+ modal(x.id?'Editar abastecimento avulso':'Registrar abastecimento avulso','<div class="notice wide"><strong>Somente histórico do veículo</strong><p>Use para abastecimentos pagos por terceiros, registros antigos ou outros casos sem despesa nas suas contas. Não cria lançamento financeiro.</p></div>'+fuelFields({...x,fuelDate:x.date||null})+
+ '<label>Origem<select name="extraOrigin"><option value="historical" '+(!x.origin||x.origin==='historical'?'selected':'')+'>Histórico sem vínculo</option><option value="third-party" '+(x.origin==='third-party'?'selected':'')+'>Pago por terceiro</option><option value="other" '+(x.origin==='other'?'selected':'')+'>Outro registro avulso</option></select></label><label>Valor total pago (R$), se conhecido<input name="extraValue" inputmode="decimal" placeholder="Opcional — não é despesa financeira" value="'+esc(vehValue(x.value==null?null:x.value/100))+'"></label><label class="wide">Observações<textarea name="extraNotes" maxlength="500">'+esc(x.notes||'')+'</textarea></label><label class="check wide"><input type="checkbox" name="confirmDuplicate"> Confirmar outro abastecimento se já houver registro na mesma data e odômetro</label><p class="muted wide">Informe a data real. Se ainda não souber os litros ou a quilometragem, deixe em branco e edite depois; o consumo só usa intervalos com os dados necessários. O valor pago por outra pessoa é informativo.</p>',
+ async(b,f)=>{const input={...readFuelCapture(f),origin:b.extraOrigin,value:String(b.extraValue||'').replace(',','.'),notes:b.extraNotes,confirmDuplicate:f.confirmDuplicate.checked};await api(vehUrl(v,'/fuel-extra'+(x.id?'/'+x.id:'')),x.id?'PUT':'POST',input);vehTab='fuel';vehReset();});
 }
