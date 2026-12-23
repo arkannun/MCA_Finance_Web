@@ -1,3 +1,5 @@
+import {NotificationManager,saveNotificationRule} from '../src/notifications.ts';
+import {BackupManager} from '../src/backups.ts';
 import {householdOverview,saveHouseholdRule} from '../src/household.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -150,6 +152,16 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(typeof byId.get('house-csv').onclick,'function');
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
+ const notifications=new NotificationManager(tmp,true);
+ try{saveNotificationRule(db,{title:'Lembrete de teste',message:'& <teste>',kind:'monthly',start:'2026-01-01',time:'09:00',active:true,email:true,push:true});
+ Object.assign(context,{noticeDemo:{...notifications.overview(db),secure:true}});
+ runInContext('drawNotifications(noticeDemo)',context);assert.match(byId.get('content').innerHTML,/Lembrete de teste/);assert.match(byId.get('content').innerHTML,/Notificações no celular/);
+ assert.equal(typeof byId.get('new-reminder').onclick,'function');byId.get('new-reminder').onclick();assert.match(byId.get('dialog-body').innerHTML,/Recorrência/);byId.get('dialog').close();
+ const backups=new BackupManager(tmp,true);await backups.create(db);Object.assign(context,{backupDemo:{...backups.list(),secure:true}});
+ runInContext('drawBackups(backupDemo)',context);assert.match(byId.get('content').innerHTML,/Configurar agendamento/);assert.match(byId.get('content').innerHTML,/Conferir \/ restaurar/);
+ byId.get('backup-policy').onclick();assert.match(byId.get('dialog-body').innerHTML,/Retenção automática/);byId.get('dialog').close();
+ }finally{notifications.state.close();}
+
 });
 
 test('interface: category tints keep parent darker, alternate children and preserve text contrast in both themes',()=>{

@@ -1,18 +1,46 @@
-# MCA Finance Web — versão 0.14.0 (rateio doméstico e abastecimentos avulsos)
+# MCA Finance Web — versão 0.15.0 (notificações e backups)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.14.0)
+## Atualização direta (v0.15.0)
 
-Esta entrega porta o rateio doméstico do sistema original e acrescenta abastecimentos avulsos ao módulo de veículos. A migração automática é aditiva: cria uma tabela de histórico técnico avulso, sem vínculo com contas ou lançamentos; as regras de rateio usam a tabela McaWebConfiguracao existente. Nenhum lançamento financeiro é reescrito. Não é necessário reimportar o banco.
+Esta entrega porta lembretes por e-mail e notificação Web Push e adiciona gerenciamento de backups e restauração. A migração automática cria uma tabela de regras de notificação e importa os lembretes antigos desativados, sem reescrever lançamentos financeiros. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Configurações antes de atualizar, porque esta versão acrescenta tabelas auxiliares ao banco.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.14.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.15.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.15 — Notificações e backups
+
+### Notificações (somente celular e e-mail)
+- Menu **Notificações**: título, conteúdo, data inicial/final, horário e recorrência única, diária, semanal, mensal, anual ou diária por período. Nos meses curtos, lembretes do dia 29/30/31 usam o último dia do mês. A agenda usa o fuso America/Sao_Paulo.
+- Escolha e-mail, celular ou ambos em cada lembrete. Não existe Telegram, caixa de mensagens nem alerta de texto dentro da aplicação. Históricos registram somente o resultado técnico do envio automático. Mensagens do WinForms são migradas uma vez, desativadas, mantendo a tabela original; revise e habilite individualmente.
+- E-mail: configure servidor SMTP, porta 587 (STARTTLS) ou 465 (TLS direto), remetente/usuário, destinatário e uma senha de aplicativo compatível com o provedor. A porta 2525 também é permitida com TLS compatível. O servidor valida o certificado SMTP e nunca manda credenciais antes de TLS. Provedores que só aceitam OAuth não são suportados nesta versão. Use **Enviar teste**. Não utilize a senha do sistema financeiro.
+- Celular: configure um e-mail de contato VAPID e habilite push; o contato não exige senha. No próprio aparelho, acesse o endereço HTTPS confiável, abra Notificações, informe um nome, toque **Ativar neste dispositivo**, permita notificações e use **Testar**. É possível remover dispositivos e ocultar o conteúdo na tela bloqueada. O canal utiliza Web Push criptografado, não SMS ou WhatsApp.
+- O servidor precisa estar ligado e conectado à internet. O dispositivo também precisa de conectividade ao serviço push. A agenda verifica a cada minuto; horários perdidos são executados no mesmo dia quando o servidor volta, mas não envia lembretes de dias anteriores. Há uma tentativa automática por ocorrência/canal/destinatário ou dispositivo; falha/estado incerto não é repetido para evitar duplicatas. Aceitação pelo serviço não garante entrega/leitura. No modo demonstração, envios externos são bloqueados.
+- Configurações, senha SMTP, chave privada VAPID e inscrições ficam localmente em data/notifications.json; estados de envios em data/notifications-state.db. Proteja o acesso aos arquivos do computador. A senha SMTP fica armazenada localmente, sem criptografia adicional em repouso, e nunca é devolvida pela API. Dados reais não entram no ZIP/Git. O backup financeiro inclui as regras de lembretes, mas não esses segredos nem os estados técnicos.
+
+### HTTPS doméstico (necessário para Web Push no celular)
+O acesso HTTP atual não mudou; para inscrição push e operações sensíveis no celular, use uma conexão HTTPS que o sistema operacional e navegador considerem confiável.
+1. Feche o servidor; execute CONFIGURAR_HTTPS.bat no Windows. Se a política local bloquear scripts PowerShell, não desative a proteção: peça ao administrador para revisar/autorizar o script ou utilize um certificado HTTPS confiável que você já possua.
+2. Escolha o IPv4 privado do computador servidor. O script gera uma autoridade certificadora exclusivamente local, um certificado de servidor válido por um ano, e os arquivos protegidos em data/tls. Não modifica firewall, roteador ou lojas de raízes confiáveis automaticamente. Reserve o IP no roteador para não mudar a origem.
+3. Confira a impressão digital mostrada no servidor. Instale **somente MCA_Finance_CA.cer** nos dispositivos que você controla e confie nessa CA apenas se reconhecer sua origem. No Windows, use o gerenciador de certificados do usuário e Autoridades de Certificação Raiz Confiáveis; no Android, instalação de certificado CA nas configurações de segurança; no iPhone/iPad, instale o perfil e ative confiança total na CA em Ajustes > Geral > Sobre > Ajustes de Confiança de Certificado. Os menus podem variar por versão. Nunca compartilhe server.pfx ou settings.json; não ignore alertas do navegador.
+4. Execute INICIAR_REDE_HTTPS.bat e abra https://IP_DO_SERVIDOR:8787 (ou a porta configurada). No iOS/iPadOS 16.4 ou superior, adicione a página à Tela de Início, abra por esse ícone e depois solicite permissão. Chrome/Firefox/Edge/Safari devem suportar Web Push e confiar no certificado. Políticas do dispositivo podem bloquear CA local ou push; nesse caso, e-mail continua a funcionar e não é necessário liberar a aplicação na internet. Um certificado previamente confiável pode ser utilizado em data/tls/server.pfx com senha em settings.json.
+5. Se o certificado expirar ou o IP mudar, execute o procedimento novamente, revise a confiança e refaça a inscrição se necessário. Remova a confiança da CA antiga dos aparelhos quando deixar de usar. Não encaminhe a porta no roteador. O clique na notificação só abre o sistema quando há acesso à rede doméstica.
+
+### Backups e restauração
+- Menu **Backups e restauração**: criar cópia manual, configurar backup diário com retenção de 1–365 dias, listar, baixar, importar, conferir, restaurar e excluir. Configurações também fornece acesso ao menu. A cópia usa a API online de backup SQLite e funciona com o servidor ligado.
+- A retenção automática só remove cópias automáticas identificadas, após criar uma nova com sucesso. Manuais, importadas e anteriores a alterações/restaurações não são removidas automaticamente. Cada backup novo é identificado com SHA-256, tamanho, tipo de operação e ambiente. Os backups de demonstração ficam em subpasta separada. Uma cópia antiga sem metadados é marcada como origem desconhecida.
+- O download permite manter cópias externas. Importação de SQLite de até 256 MB valida a estrutura, integridade e referências, sem alterar os dados atuais. Não importe arquivos de origem desconhecida. O backup contém dados financeiros privados: mantenha-o protegido.
+- Para restaurar: selecione **Conferir / restaurar**; revise número de lançamentos, contas, categorias, competência inicial/final e hash; digite RESTAURAR e sua senha, confirme a origem quando não identificada. O processo bloqueia outras operações, migra/valida uma cópia isolada, cria um backup pré-restauração e restaura transacionalmente o banco selecionado. Se falhar durante a gravação, tenta recuperar a cópia anterior. A senha de acesso e configurações externas permanecem intactas. Os canais de notificação ficam pausados por segurança e as sessões são encerradas após sucesso. Entre novamente e revise as regras antes de reativar.
+- Arquivos ficam em data/backups (data/backups/demo para demonstração). A agenda de backup é mantida fora do banco. Uma cópia financeira não é uma imagem completa da máquina: mantenha separadamente, com o servidor parado, uma cópia protegida da pasta data se quiser preservar também autenticação, credenciais SMTP, certificados, chaves e estado de notificações. Não envie esses arquivos ao GitHub.
+
+### Validação e limitações
+Testes automatizados cobrem a API autenticada, integridade SQLite, restauração, retenção e ambiente, agendamentos, deduplicação, criptografia Web Push/VAPID e SMTP TLS com servidor local de teste. O envio ao provedor real e a confiança/instalação de certificados no Windows e nos celulares precisam ser validados pelo proprietário. O servidor não é um serviço público e não possui auditoria completa de administração.
 
 ## Novidades da v0.14 — Rateio doméstico e abastecimentos avulsos
 
@@ -164,7 +192,7 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Relatórios por intervalo incluem evolução mensal em gráfico e comparação de períodos. Gráficos e tema não dependem de serviços externos.
 - Pesquisa de categorias/subcategorias sem distinguir acentos. **Mesclar categorias:** escolha a categoria de destino (que preserva seu ID), marque as origens e opcionalmente renomeie o destino. Subcategorias são movidas preservando seus IDs. Nomes iguais não são consolidados automaticamente.
 - **Mesclar subcategorias:** escolha a categoria pai, subcategoria de destino e as origens. Para reorganizar entre categorias, use **Mover** na linha da subcategoria. Lançamentos, sugestões e regras recorrentes mantêm seus vínculos; os orçamentos específicos são redirecionados, e é preciso conferir a abrangência de orçamentos que selecionam categorias inteiras. Referências de obras avulsas também são tratadas. Valores, datas e IDs de lançamentos não são alterados. A prévia informa os vínculos afetados; mudanças concorrentes, inconsistências antigas e integrações novas não reconhecidas bloqueiam a execução.
-- A reorganização cria automaticamente um backup em data/backups antes de gravar, valida a integridade e usa transação. Após mesclar, os cadastros de origem são removidos; para desfazer, restaure o backup com o servidor desligado (cuidado: restauração também reverte alterações posteriores).
+- A reorganização cria automaticamente um backup em data/backups antes de gravar, valida a integridade e usa transação. Após mesclar, os cadastros de origem são removidos; para desfazer, confira e restaure o backup no menu Backups e restauração (cuidado: restauração também reverte alterações posteriores).
 - Contas: edição de tipos de conta e alteração da ordem usando as setas. A ordem é persistida para os painéis e seletores.
 - **Importação Excel fora do escopo por solicitação do proprietário.** O importador SQLite inicial do sistema Windows continua disponível para migração de dados. Exportação CSV permanece.
 
@@ -215,7 +243,7 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Execute `INICIAR_REDE.bat`, confirme e mantenha a janela aberta.
 - Anote um endereço IP local exibido pelo servidor (normalmente começa com 192.168 ou 10). Abra **esse endereço completo**, com a porta 8787, no celular.
 - Se o Windows pedir permissão de rede, permita somente redes privadas, se confiar nessa rede; não autorize redes públicas. O script não muda firewall, antivírus nem roteador.
-- O modo de rede escuta em todas as interfaces IPv4. Use somente atrás de firewall/rede doméstica confiável, sem encaminhamento de portas, VPNs públicas ou exposição à internet. Esta versão usa HTTP (sem criptografia de transporte). A senha e dados podem ser interceptados por terceiros com acesso à rede. Para dados reais sensíveis, prefira modo local até implantarmos HTTPS, ou configure um proxy HTTPS confiável antes do acesso em rede.
+- O modo de rede escuta em todas as interfaces IPv4. Use somente atrás de firewall/rede doméstica confiável, sem encaminhamento de portas, VPNs públicas ou exposição à internet. O iniciador HTTP continua disponível, sem criptografia de transporte. Prefira HTTPS confiável ou acesso local pelo computador servidor. Operações sensíveis de notificações e restauração exigem HTTPS ou localhost. Não exponha o servidor à internet.
 - Não publique o endereço na internet. O servidor não é multipusuário; o mesmo login acessa o mesmo banco.
 - Para desligar o servidor, pressione Ctrl+C na janela de console.
 
@@ -232,15 +260,15 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Exportação CSV dos lançamentos e relatório visual com opção de impressão/PDF do navegador.
 - Criação de backup consistente no servidor.
 - Recorrências, orçamentos, cartões de crédito, relatórios hierárquicos por categoria e subcategoria, ações em lote, obras, veículos e investimentos conforme seções acima.
-- Consulta resumida a mensagens/notificações ainda não migradas.
+- Notificações por e-mail (SMTP TLS) e Web Push, com agenda, canais independentes e histórico técnico; gerenciamento de backups com restauração pela interface.
 
 ## Limites desta versão
-- Histórico real de preços e contratos/taxação especiais de investimentos, integração automática com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
+- Histórico real de preços e contratos/taxação especiais de investimentos, integração automática com operadoras, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
 - Transferências legadas sem vínculo não são corrigidas automaticamente; entram no saldo conforme sua direção original. Edição delas bloqueada. Não há conciliação automática de grupos.
 - O cálculo de saldo usa o valor absoluto em centavos (o banco real armazena valores não negativos), classificação pelo tipo e transferências de origem. O saldo efetivo considera data de pagamento até hoje; projetado considera todos os lançamentos, inclusive futuros. Precisamos comparar com os relatórios do programa antigo. Registros antigos com frações de centavo são arredondados em cada lançamento para apresentação/cálculo; o SQLite copiado não é modificado para normalizá-los.
 - Não há compartilhamento simultâneo com o banco WinForms, nem sincronização entre versões. Não aponte o servidor para o banco original.
 - Imagens/logotipos originais não foram migrados nesta entrega.
-- Não há restauração pela interface ainda. Com o servidor parado, faça uma cópia adicional do diretório data e substitua manualmente o banco web por um backup verificado; não misture arquivos WAL/SHM de bancos diferentes.
+- A restauração pela interface exige confirmação, senha, verificação de integridade e backup prévio. Cópias importadas sem identificação de ambiente exigem confirmação extra. Para recuperar uma instalação que não inicia, preserve o diretório data e use uma cópia SQLite consistente, com o servidor parado e sem misturar WAL/SHM de bancos diferentes.
 - Autenticação é básica para uso doméstico, com sessão em memória. Não é adequada à exposição pública. Nenhuma auditoria completa ou criptografia de banco em repouso.
 - Não há senha de recuperação na interface. Se perder a senha, pare o servidor, renomeie `data/auth.json` para `auth.old.json` e reinicie para gerar outra. Mantenha acesso administrativo aos arquivos do servidor restrito.
 

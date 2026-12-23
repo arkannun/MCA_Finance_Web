@@ -1,19 +1,21 @@
 import {existsSync,readFileSync,mkdirSync,copyFileSync,rmSync,statSync} from 'node:fs';
 import {resolve,join,dirname,relative,isAbsolute} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {connect} from 'node:net';
 import {root,copyDatabase} from '../src/db.ts';
 const target=process.argv[2]&&resolve(process.argv[2]);
 if(!target){console.error('Informe a pasta da versão instalada, por exemplo G:\\MCA Finance Web.');process.exit(1);}
 const rel=relative(root,target);
 if(!rel||(!rel.startsWith('..')&&!isAbsolute(rel))){console.error('Extraia esta atualização em uma pasta separada da instalação antiga.');process.exit(1);}
-const list=['.gitignore','package.json','README.md','DEMONSTRACAO.bat','IMPORTAR_DADOS.bat','INICIAR_LOCAL.bat','INICIAR_REDE.bat','INSTALAR.bat','TESTAR.bat','ATUALIZAR.bat','docs/ROADMAP.md','docs/RECURSOS.md','public/app.js','public/index.html','public/style.css','scripts/import.ts','scripts/update.ts','src/db.ts','src/schema.sql','src/server.ts','src/investments.ts','src/market.ts','src/works.ts','src/vehicle-schema.ts','src/vehicles.ts','src/household.ts','tests/api.test.ts','tests/finance.test.ts','tests/investments.test.ts','tests/market.test.ts','tests/ui.test.ts','tests/works.test.ts','tests/vehicles.test.ts','tests/household.test.ts'];
+const list=['.gitignore','package.json','README.md','DEMONSTRACAO.bat','IMPORTAR_DADOS.bat','INICIAR_LOCAL.bat','INICIAR_REDE.bat','INSTALAR.bat','TESTAR.bat','ATUALIZAR.bat','docs/ROADMAP.md','docs/RECURSOS.md','public/app.js','public/index.html','public/style.css','scripts/import.ts','scripts/update.ts','src/db.ts','src/schema.sql','src/server.ts','src/investments.ts','src/market.ts','src/works.ts','src/vehicle-schema.ts','src/vehicles.ts','src/household.ts','tests/api.test.ts','tests/finance.test.ts','tests/investments.test.ts','tests/market.test.ts','tests/ui.test.ts','tests/works.test.ts','tests/vehicles.test.ts','tests/household.test.ts','src/backups.ts','src/notifications.ts','src/delivery.ts','src/local-config.ts','public/sw.js','public/manifest.webmanifest','public/icon-192.png','public/icon-512.png','scripts/configurar-https.ps1','CONFIGURAR_HTTPS.bat','INICIAR_REDE_HTTPS.bat','tests/backups.test.ts','tests/notifications.test.ts'];
 let backupFolder='';const copied:string[]=[];const existed=new Set<string>();
 try{
  const old=JSON.parse(readFileSync(join(target,'package.json'),'utf8'));
- if(old.name!=='mca-finance-web'||!['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.6.1','0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0'].includes(old.version)||!existsSync(join(target,'INICIAR_LOCAL.bat')))throw new Error('Instalação MCA Finance Web v0.1.0, v0.2.0, v0.3.0, v0.4.0, v0.5.0, v0.6.0, v0.6.1, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.12.0, v0.13.0 ou v0.14.0 não identificada.');
+ if(old.name!=='mca-finance-web'||!['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.6.1','0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0','0.14.0','0.15.0'].includes(old.version)||!existsSync(join(target,'INICIAR_LOCAL.bat')))throw new Error('Instalação MCA Finance Web v0.1.0, v0.2.0, v0.3.0, v0.4.0, v0.5.0, v0.6.0, v0.6.1, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.12.0, v0.13.0 v0.14.0 ou v0.15.0 não identificada.');
  for(const p of list)if(!existsSync(join(root,p)))throw new Error('Pacote incompleto: '+p);
  // Refuse overwrite while the usual local server port is still responding.
- try{const r=await fetch('http://127.0.0.1:8787/api/session',{signal:AbortSignal.timeout(1200)});if(r.status===200||r.status===401)throw new Error('Servidor na porta 8787 ainda ativo. Feche a janela do servidor.');}catch(e:any){if(String(e.message).startsWith('Servidor na porta'))throw e;}
+ const listening=await new Promise<boolean>(resolve=>{const socket=connect({host:'127.0.0.1',port:Number(process.env.MCA_PORT||8787)});socket.once('connect',()=>{socket.destroy();resolve(true);});socket.once('error',()=>resolve(false));socket.setTimeout(1200,()=>{socket.destroy();resolve(false);});});
+ if(listening)throw Error('Servidor na porta local ainda ativo (HTTP ou HTTPS). Feche a janela do servidor.');
  backupFolder=join(target,'data','atualizacoes',new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,6));
  mkdirSync(backupFolder,{recursive:true});
  for(const dbname of ['financeiro.db','demo.db']){

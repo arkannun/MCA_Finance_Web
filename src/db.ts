@@ -1,3 +1,4 @@
+import {ensureNotificationSchema} from './notifications.ts';
 import {householdMergePlan,applyHouseholdMerge} from './household.ts';
 import {captureFuel} from './vehicles.ts';
 import {ensureVehicleSchema} from './vehicle-schema.ts';
@@ -35,7 +36,7 @@ export function openDb(path:string) {
  mkdirSync(dirname(path),{recursive:true});
  const fresh=!existsSync(path);
  const db=new DatabaseSync(path);
- db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL');
+ db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA trusted_schema=OFF');
  if(fresh) {
   db.exec('PRAGMA foreign_keys=OFF');
   db.exec(readFileSync(resolve(root,'src/schema.sql'),'utf8'));
@@ -53,6 +54,7 @@ export function openDb(path:string) {
   CREATE TABLE IF NOT EXISTS McaWebConfiguracao (Chave TEXT PRIMARY KEY, Valor TEXT NOT NULL);
   INSERT OR IGNORE INTO McaWebConfiguracao(Chave,Valor) VALUES ('recorrenciasAutomaticas','0');`);
  ensureVehicleSchema(db);
+ ensureNotificationSchema(db);
  return db;
 }
 export function all(db:DB,sql:string,...params:any[]): any[] {return db.prepare(sql).all(...params) as any[];}

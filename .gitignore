@@ -15,3 +15,10 @@ auth.old.json
 .env.*
 /source_review/
 /upload/
+
+*.pfx
+*.pem
+*.key
+*.cer
+notifications*.json
+backup-policy*.json

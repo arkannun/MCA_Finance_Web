@@ -5,7 +5,11 @@ import {readFileSync, writeFileSync, existsSync, mkdirSync, statSync} from 'node
 import {resolve,join} from 'node:path';
 import {randomBytes,scryptSync,timingSafeEqual,randomUUID} from 'node:crypto';
 import {networkInterfaces} from 'node:os';
-import {backup} from 'node:sqlite';
+import {createServer as httpsServer} from 'node:https';
+import {createReadStream} from 'node:fs';
+import {pipeline} from 'node:stream/promises';
+import {BackupManager} from './backups.ts';
+import {NotificationManager,saveNotificationRule,deleteNotificationRule} from './notifications.ts';
 import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
@@ -15,7 +19,11 @@ const args=process.argv.slice(2);
 const lan=args.includes('--lan'),demo=args.includes('--demo');
 const data=resolve(process.env.MCA_DATA_DIR||join(root,'data'));
 mkdirSync(data,{recursive:true});
-const db=openDb(join(data,demo?'demo.db':'financeiro.db'));
+const livePath=join(data,demo?'demo.db':'financeiro.db');
+const db=openDb(livePath);
+const backups=new BackupManager(data,demo),notifier=new NotificationManager(data,demo);
+const secure=args.includes('--https');
+let restoring=false,activeRequests=0,activeJobs=0;
 if(demo)seedDemo(db);
 const authFile=join(data,'auth.json');
 let auth:any;
@@ -28,35 +36,43 @@ else {
 }
 const sessions=new Map<string,number>();
 let attempts=new Map<string,{count:number,until:number}>();
-function recurringTick(){if(recurrenceAuto(db)){try{generateRecurrences(db);}catch{console.error('Não foi possível executar a geração automática de recorrências.');}}}
+function recurringTick(){if(!restoring&&recurrenceAuto(db)){try{generateRecurrences(db);}catch{console.error('Não foi possível executar a geração automática de recorrências.');}}}
 recurringTick();setInterval(recurringTick,300000).unref();
-function marketTick(){if(!demo)scheduledQuoteTick(db).catch(()=>console.error('Não foi possível executar a consulta automática de mercado.'));}
+function job(fn:()=>Promise<any>){if(restoring)return;activeJobs++;Promise.resolve().then(fn).catch(()=>console.error('Falha em rotina automática.')).finally(()=>activeJobs--);}
+function marketTick(){if(!demo)job(()=>scheduledQuoteTick(db));}
+function localTick(){job(()=>backups.tick(db));job(()=>notifier.tick(db));}
+localTick();setInterval(localTick,60000).unref();
 marketTick();setInterval(marketTick,60000).unref();
 const port=Number(process.env.MCA_PORT||8787);
-const mime:any={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.ico':'image/x-icon','.json':'application/json'};
-const staticFiles:any={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
+const mime:any={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.ico':'image/x-icon','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
+const staticFiles:any={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/sw.js':'sw.js','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png'};
 function json(res:any,status:number,payload:any){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(payload));}
 function session(req:any){const token=(req.headers.cookie||'').match(/(?:^|; )mca_session=([a-f0-9]+)/)?.[1];return token&&((sessions.get(token)||0)>Date.now())?token:null;}
 async function body(req:any){let size=0,parts:Buffer[]=[];for await(const chunk of req){size+=chunk.length;if(size>1048576)throw new Error('Requisição muito grande.');parts.push(chunk);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
-function sameOrigin(req:any){const origin=req.headers.origin;if(!origin)return false;return origin==='http://'+req.headers.host||origin==='https://'+req.headers.host;}
-const server=createServer(async(req,res)=>{
+function sameOrigin(req:any){const origin=req.headers.origin;if(!origin)return false;return origin===(secure?'https://':'http://')+req.headers.host;}
+function protectedConnection(req:any){if(req.socket.encrypted)return true;const address=req.socket.remoteAddress;return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(address)&&['localhost','127.0.0.1','[::1]'].includes(new URL('http://'+req.headers.host).hostname);}
+function requireProtected(req:any){if(!protectedConnection(req))throw Error('Esta operação exige HTTPS confiável ou acesso local pelo computador servidor (localhost).');}
+function verifyPassword(b:any){const p=String(b.password||'');if(p.length>200||!timingSafeEqual(scryptSync(p,auth.salt,64),Buffer.from(auth.hash,'hex')))throw Error('Senha atual incorreta.');}
+const handler=async(req:any,res:any)=>{
+ activeRequests++;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  const url=new URL(req.url||'/','http://localhost');const path=url.pathname;const method=req.method;
  try{
   if(method==='GET'&&staticFiles[path]){const file=staticFiles[path],ext=file.slice(file.lastIndexOf('.'));res.writeHead(200,{'Content-Type':mime[ext],'Cache-Control':'no-cache'});res.end(readFileSync(join(root,'public',file)));return;}
+  if(restoring&&path.startsWith('/api/'))return json(res,503,{error:'Restauração em andamento. Aguarde.'});
   if(!path.startsWith('/api/'))return json(res,404,{error:'Página não encontrada.'});
   if(!['GET','HEAD'].includes(method!)&&!sameOrigin(req))return json(res,403,{error:'Origem não autorizada.'});
   if(path==='/api/login'&&method==='POST'){
    const ip=req.socket.remoteAddress||'local';const old=attempts.get(ip);if(old&&old.until>Date.now()&&old.count>=6)return json(res,429,{error:'Muitas tentativas. Tente novamente em 5 minutos.'});
    const b=await body(req);const p=String(b.password||'');const ok=p.length<=200&&timingSafeEqual(scryptSync(p,auth.salt,64),Buffer.from(auth.hash,'hex'));
    if(!ok){attempts.set(ip,{count:old&&old.until>Date.now()?old.count+1:1,until:Date.now()+300000});return json(res,401,{error:'Senha incorreta.'});}
-   attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,Date.now()+12*3600000);res.setHeader('Set-Cookie',`mca_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);return json(res,200,{ok:true,demo});
+   attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,Date.now()+12*3600000);res.setHeader('Set-Cookie',`mca_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure?'; Secure':''}`);return json(res,200,{ok:true,demo});
   }
   const token=session(req);
   if(!token)return json(res,401,{error:'Faça login para continuar.'});
   if(path==='/api/session')return json(res,200,{ok:true,demo});
-  if(path==='/api/logout'&&method==='POST'){sessions.delete(token);res.setHeader('Set-Cookie','mca_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return json(res,200,{ok:true});}
+  if(path==='/api/logout'&&method==='POST'){sessions.delete(token);res.setHeader('Set-Cookie','mca_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,200,{ok:true});}
   if(path==='/api/password'&&method==='POST'){
    const b=await body(req);const old=String(b.atual||''),next=String(b.nova||'');if(old.length>200||!timingSafeEqual(scryptSync(old,auth.salt,64),Buffer.from(auth.hash,'hex')))throw new Error('Senha atual incorreta.');
    if(next.length<12||next.length>200)throw new Error('Use uma senha entre 12 e 200 caracteres.');
@@ -101,8 +117,7 @@ const server=createServer(async(req,res)=>{
    if(!type&&method==='DELETE'){
     const b=await body(req),w=one(db,'SELECT * FROM Obras WHERE ObraId=?',p);
     if(!w||w.Ativa||b.confirmName!==w.Nome)throw Error('Encerre a obra e confirme o nome exato antes de excluir.');
-    const folder=join(data,'backups');mkdirSync(folder,{recursive:true});
-    await backup(db,join(folder,'antes-excluir-obra-'+randomUUID()+'.db'));
+    await backups.create(db,'pre-change');
     return json(res,200,deleteWork(db,p,b));
    }
    if(type==='expenses'&&!n&&method==='PUT')return json(res,200,saveWorkExpense(db,p,await body(req)));
@@ -179,9 +194,7 @@ const server=createServer(async(req,res)=>{
   if(path==='/api/classification/apply'&&method==='POST'){
    const b=await body(req),p=classificationPreview(db,b);
    if(p.fingerprint!==b.fingerprint)throw new Error('A prévia mudou. Confira de novo antes de confirmar.');
-   const folder=join(data,'backups');mkdirSync(folder,{recursive:true});
-   const file='classificacao-'+new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,6)+'.db';
-   await backup(db,join(folder,file));
+   const file=(await backups.create(db,'pre-change')).name;
    return json(res,200,{...classificationApply(db,b),backup:file});
   }
   if(path==='/api/accounts/order'&&method==='POST'){const b=await body(req);return json(res,200,{count:reorderAccounts(db,b.ids)});}
@@ -204,24 +217,46 @@ const server=createServer(async(req,res)=>{
   if(path==='/api/automatic-rules/delete'&&method==='POST')return json(res,200,deleteAutomaticRules(db,(await body(req)).ids));
   match=path.match(/^\/api\/automatic-rules\/(\d+)$/);
   if(match&&method==='PUT')return json(res,200,{id:saveAutomaticRule(db,await body(req),Number(match[1]))});
-  if(path==='/api/backup'&&method==='POST'){const folder=join(data,'backups');mkdirSync(folder,{recursive:true});const filename='financeiro-'+new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,6)+'.db';await backup(db,join(folder,filename));return json(res,200,{filename});}
-  if(path==='/api/modules'&&method==='GET'){
-   const groups=[['Mensagens','MensagensAutomaticas','MensagemId','Titulo','']];
-   return json(res,200,groups.map(([name,table,id,label,amount])=>{
-    if(!tableExists(db,table))return {name,count:0,items:[],unavailable:true};
-    const fields=all(db,`PRAGMA table_info(${table})`).map(x=>x.name);
-    const count=one(db,`SELECT COUNT(*) n FROM ${table}`).n;
-    return {name,count,items:fields.includes(label)?all(db,`SELECT ${id&&fields.includes(id)?id:'rowid'} AS id,${label} AS name${amount&&fields.includes(amount)?','+amount+' AS amount':''} FROM ${table} LIMIT 100`):[]};
-   }));
+  if(path==='/api/backup'&&method==='POST')return json(res,200,await backups.create(db));
+  if(path==='/api/backups'&&method==='GET')return json(res,200,{...backups.list(),secure:protectedConnection(req)});
+  if(path==='/api/backups/policy'&&method==='PUT')return json(res,200,backups.savePolicy(await body(req)));
+  if(path==='/api/backups/preview'&&method==='POST'){requireProtected(req);return json(res,200,await backups.preview((await body(req)).name));}
+  if(path==='/api/backups/download'&&method==='GET'){
+   requireProtected(req);const p=await backups.preview(url.searchParams.get('name'));
+   res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="'+p.name+'"','Content-Length':p.size,'Cache-Control':'no-store'});
+   await pipeline(createReadStream(backups.path(p.name)),res);return;
   }
+  if(path==='/api/backups/import'&&method==='POST'){requireProtected(req);return json(res,201,await backups.importStream(req,req.headers['content-length']?Number(req.headers['content-length']):undefined));}
+  if(path==='/api/backups/delete'&&method==='POST'){requireProtected(req);const b=await body(req);verifyPassword(b);if(b.confirmation!==b.name)throw Error('Digite o nome exato do backup.');return json(res,200,backups.delete(b.name));}
+  if(path==='/api/backups/restore'&&method==='POST'){
+   requireProtected(req);const b=await body(req);verifyPassword(b);
+   if(activeRequests!==1||activeJobs) return json(res,409,{error:'Há outra operação em andamento. Tente novamente em instantes.'});
+   restoring=true;try{notifier.pause();const result=await backups.restore(db,livePath,b);sessions.clear();return json(res,200,result);}finally{restoring=false;}
+  }
+  if(path==='/api/notifications'&&method==='GET')return json(res,200,{...notifier.overview(db),secure:protectedConnection(req)});
+  if(path==='/api/notifications/email'&&method==='PUT'){requireProtected(req);return json(res,200,notifier.saveEmail(await body(req)));}
+  if(path==='/api/notifications/push'&&method==='PUT'){requireProtected(req);return json(res,200,notifier.savePush(await body(req)));}
+  if(path==='/api/notifications/devices'&&method==='POST'){requireProtected(req);return json(res,201,notifier.register(await body(req)));}
+  const device=path.match(/^\/api\/notifications\/devices\/([a-f0-9-]{36})$/);
+  if(device&&method==='DELETE'){requireProtected(req);return json(res,200,notifier.removeDevice(device[1]));}
+  if(path==='/api/notifications/test-email'&&method==='POST'){requireProtected(req);return json(res,200,await notifier.testEmail());}
+  if(path==='/api/notifications/test-push'&&method==='POST'){requireProtected(req);return json(res,200,await notifier.testPush((await body(req)).id));}
+  if(path==='/api/notifications/rules'&&method==='POST')return json(res,201,saveNotificationRule(db,await body(req)));
+  const rule=path.match(/^\/api\/notifications\/rules\/([a-f0-9-]{36})$/);
+  if(rule&&method==='PUT')return json(res,200,saveNotificationRule(db,await body(req),rule[1]));
+  if(rule&&method==='DELETE')return json(res,200,deleteNotificationRule(db,rule[1]));
+  if(path==='/api/modules'&&method==='GET')return json(res,200,[]);
   return json(res,404,{error:'Funcionalidade não encontrada.'});
  }catch(e:any){
   console.error('[API]',method,path,e?.code||e?.name);
+  if(res.headersSent||res.destroyed)return;
   return json(res,400,{error:e?.code?.startsWith('ERR_SQLITE')?'Operação não permitida pelo banco. Verifique referências ou duplicatas.':String(e?.message||'Falha na operação.')});
- }
-});
+ }finally{activeRequests--;}
+};
+let server;
+if(secure){try{const settings=JSON.parse(readFileSync(join(data,'tls','settings.json'),'utf8'));server=httpsServer({pfx:readFileSync(join(data,'tls','server.pfx')),passphrase:settings.password,minVersion:'TLSv1.2'},handler);}catch{console.error('HTTPS não configurado. Execute CONFIGURAR_HTTPS.bat primeiro.');process.exit(1);}}else server=createServer(handler);
 server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>{
  console.log('MCA Finance Web '+(demo?'[DEMONSTRAÇÃO]':''));
- console.log('Abra http://localhost:'+port);
- if(lan){for(const list of Object.values(networkInterfaces()))for(const n of list||[])if(n.family==='IPv4'&&!n.internal)console.log('Rede local: http://'+n.address+':'+port);console.log('Use apenas em rede doméstica confiável; HTTP não é criptografado. Não encaminhe portas no roteador.');}
+ const scheme=secure?'https':'http';console.log('Abra '+scheme+'://localhost:'+port);
+ if(lan){for(const list of Object.values(networkInterfaces()))for(const n of list||[])if(n.family==='IPv4'&&!n.internal)console.log('Rede local: '+scheme+'://'+n.address+':'+port);console.log('Use apenas em rede doméstica confiável. Não encaminhe portas no roteador.'+(secure?' Confie no certificado local antes de acessar.':' HTTP não é criptografado.'));}
 });
