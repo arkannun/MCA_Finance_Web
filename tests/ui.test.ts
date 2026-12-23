@@ -4,10 +4,10 @@ import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createContext,runInContext} from 'node:vm';
-import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment} from '../src/vehicles.ts';
+import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment,saveRecharge} from '../src/vehicles.ts';
 import {worksOverview,saveWork,saveWorkRegistry,saveWorkExpense,saveWorkLocal} from '../src/works.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
-import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,cardAdvancePreview} from '../src/db.ts';
+import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,cardAdvancePreview,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
 // and runtime exceptions in the actual application render functions.
 test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
@@ -119,6 +119,19 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext("vehTab='maintenance';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Óleo demo/);
  runInContext("vehTab='pending';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Pendentes e excluídos/);
  runInContext("vehTab='report';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Detalhamento dos lançamentos/);assert.equal(typeof byId.get('veh-tech-csv').onclick,'function');
+
+ const fuelSub=saveSubcategory(db,{nome:'Combustível',categoria:vehicleCat});
+ createTransaction(db,{tipo:2,conta:(context.demoLookup as any).accounts[0].ContaId,categoria:vehicleCat,subcategoria:fuelSub,descricao:'Combustível pendente demo',competencia:'2020-03',pagamento:'2020-03-01',valor:'100',fuelCapture:{date:'2020-03-01',odometer:'1500',fuel:'Etanol'}});
+ const electric=saveVehicle(db,{type:2,brand:'Citycoco',model:'Moto elétrica',electric:true,powerW:'1000'});
+ saveRecharge(db,electric,{date:'2020-01-01',odometer:'100',full:true,kwh:'1.5',tariff:'1'});
+ saveRecharge(db,electric,{date:'2020-01-02',odometer:'140',full:true,kwh:'1.5',tariff:'1'});
+ saveAutomaticRule(db,{descricao:'Posto demonstração',tipo:2,categoria:vehicleCat,subcategoria:fuelSub});
+ Object.assign(context,{vehicleDemo:vehiclesOverview(db,{id:vehicleId}),electricDemo:vehiclesOverview(db,{id:electric}),demoLookup:getLookups(db),rulesDemo:automaticRules(db)});
+ runInContext("lookup=demoLookup;vehTab='fuel';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Abastecimentos a completar/);assert.match(byId.get('veh-body').innerHTML,/Combustível pendente demo/);
+ runInContext("vehTab='charge';drawVehicles(electricDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Km por carga/);assert.match(byId.get('veh-body').innerHTML,/40 km/);assert.match(byId.get('veh-body').innerHTML,/Exportar CSV/);
+ runInContext("vehTab='report';drawVehicles(electricDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Recargas elétricas/);
+ runInContext("drawAutomaticRules(rulesDemo)",context);assert.match(byId.get('rule-list').innerHTML,/Posto demonstração/);assert.equal(typeof byId.get('rule-new').onclick,'function');
+ assert.match(runInContext("fuelCaptureHtml()",context),/Odômetro no abastecimento/);
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
 });

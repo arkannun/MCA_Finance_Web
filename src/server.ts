@@ -1,3 +1,4 @@
+import {automaticRules,findSuggestions,saveAutomaticRule,deleteAutomaticRules} from './db.ts';
 import {createServer} from 'node:http';
 import {readFileSync, writeFileSync, existsSync, mkdirSync, statSync} from 'node:fs';
 import {resolve,join} from 'node:path';
@@ -7,7 +8,7 @@ import {backup} from 'node:sqlite';
 import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
-import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory} from './vehicles.ts';
+import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,completeFuel,saveRecharge,deleteRecharge} from './vehicles.ts';
 import {refreshMarketQuotes,refreshCdi,setCdiPolicy,setQuoteSchedule,scheduledQuoteTick} from './market.ts';
 const args=process.argv.slice(2);
 const lan=args.includes('--lan'),demo=args.includes('--demo');
@@ -66,12 +67,17 @@ const server=createServer(async(req,res)=>{
   if(path==='/api/vehicles/assign-preview'&&method==='POST')return json(res,200,previewVehicleAssignment(db,await body(req)));
   if(path==='/api/vehicles/assign-apply'&&method==='POST')return json(res,200,applyVehicleAssignment(db,await body(req)));
   if(path==='/api/vehicles'&&method==='POST')return json(res,201,{id:saveVehicle(db,await body(req))});
-  const vehMatch=path.match(/^\/api\/vehicles\/(\d+)(?:\/(primary|fuel|maintenance)(?:\/(\d+))?)?$/);
+  const vehMatch=path.match(/^\/api\/vehicles\/(\d+)(?:\/(primary|fuel|maintenance|fuel-pending|charge)(?:\/(\d+))?)?$/);
   if(vehMatch){
    const v=Number(vehMatch[1]),type=vehMatch[2],n=vehMatch[3]?Number(vehMatch[3]):undefined;
    if(!type&&method==='PUT')return json(res,200,{id:saveVehicle(db,await body(req),v)});
    if(!type&&method==='DELETE')return json(res,200,deleteVehicle(db,v));
    if(type==='primary'&&!n&&method==='PUT')return json(res,200,setVehiclePrimary(db,v));
+   if(type==='fuel-pending'&&n&&method==='PUT')return json(res,200,completeFuel(db,v,n,await body(req)));
+   if(type==='charge'){
+    if((method==='POST'&&!n)||(method==='PUT'&&n))return json(res,n?200:201,{id:saveRecharge(db,v,await body(req),n)});
+    if(method==='DELETE'&&n)return json(res,200,deleteRecharge(db,v,n));
+   }
    if(type==='fuel'||type==='maintenance'){
     if((method==='POST'&&!n)||(method==='PUT'&&n))return json(res,n?200:201,{id:saveVehicleHistory(db,v,type,await body(req),n)});
     if(method==='DELETE'&&n)return json(res,200,deleteVehicleHistory(db,v,type,n));
@@ -184,7 +190,12 @@ const server=createServer(async(req,res)=>{
   if(path==='/api/types'&&method==='POST')return json(res,201,{id:saveAccountType(db,await body(req))});
   match=path.match(/^\/api\/types\/(\d+)$/);
   if(match&&method==='PUT')return json(res,200,{id:saveAccountType(db,await body(req),Number(match[1]))});
-  if(path==='/api/suggestions'&&method==='GET'){const q=(url.searchParams.get('q')||'').trim().slice(0,200);return json(res,200,q.length<2?[]:all(db,"SELECT Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId FROM CategoriasAutomaticas WHERE instr(lower(Descricao),lower(?))>0 ORDER BY Descricao LIMIT 10",q));}
+  if(path==='/api/suggestions'&&method==='GET')return json(res,200,findSuggestions(db,url.searchParams.get('q')));
+  if(path==='/api/automatic-rules'&&method==='GET')return json(res,200,automaticRules(db));
+  if(path==='/api/automatic-rules'&&method==='POST')return json(res,201,{id:saveAutomaticRule(db,await body(req))});
+  if(path==='/api/automatic-rules/delete'&&method==='POST')return json(res,200,deleteAutomaticRules(db,(await body(req)).ids));
+  match=path.match(/^\/api\/automatic-rules\/(\d+)$/);
+  if(match&&method==='PUT')return json(res,200,{id:saveAutomaticRule(db,await body(req),Number(match[1]))});
   if(path==='/api/backup'&&method==='POST'){const folder=join(data,'backups');mkdirSync(folder,{recursive:true});const filename='financeiro-'+new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,6)+'.db';await backup(db,join(folder,filename));return json(res,200,{filename});}
   if(path==='/api/modules'&&method==='GET'){
    const groups=[['Mensagens','MensagensAutomaticas','MensagemId','Titulo','']];

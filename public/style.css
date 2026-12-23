@@ -229,3 +229,16 @@ tbody tr:hover{background:var(--surface-raised)}.table-wrap{border-color:var(--l
 @media(max-width:1280px){.veh-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.veh-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.veh-kpis .work-metric strong{font-size:16px}.veh-project .veh-period{gap:8px}.veh-period label{min-width:0;flex:1 1 45%}.veh-period button{flex:1;font-size:12px}.veh-period .muted{margin:0;flex-basis:100%}.veh-filters{grid-template-columns:1fr 1fr}.veh-filters>label:first-child{grid-column:1/-1}.veh-selection>span{flex-basis:100%}.veh-selection button{font-size:11px;flex:1}.veh-ledger{min-width:1080px}.veh-history{min-width:860px}.veh-empty{padding:22px}.veh-facts>div{padding:8px}.veh-facts b{font-size:13px}}
 @media print{.veh-period,.veh-selection,.veh-filters,.veh-alert{display:none!important}.veh-report{break-inside:auto!important}.veh-report tr{break-inside:avoid}.veh-report .veh-history,.veh-report .veh-ledger{min-width:0!important}.veh-report .work-table td:last-child{min-width:0}.veh-kpis{grid-template-columns:repeat(3,1fr)}.veh-kpis .work-metric strong{font-size:12px}.veh-month-grid{min-width:0}.veh-paid,.veh-planned,.veh-income,.veh-gas,.veh-donut{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* Fuel capture and electricity records */
+.fuel-capture {padding:16px;border:1px solid #3a6474;border-radius:10px;background:rgba(25,135,170,.07)}
+.fuel-capture h3 {margin:0 0 6px}
+.fuel-capture .form-grid {margin-top:12px}
+.recharge-visual {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:18px 0}
+.recharge-visual h3 {font-size:14px;margin:0 0 12px}
+.recharge-bar {display:grid;grid-template-columns:82px minmax(35px,1fr) 65px;gap:9px;align-items:center;font-size:12px;margin:8px 0}
+.recharge-bar b {text-align:right;font-variant-numeric:tabular-nums}
+.recharge-track {height:12px;border-radius:4px;background:rgba(126,150,178,.14);overflow:hidden}
+.recharge-track i {display:block;height:100%;background:#26afdd;border-radius:4px}
+.recharge-track.autonomy i {background:#34c58a}
+@media(max-width:680px){.recharge-visual{grid-template-columns:1fr}}

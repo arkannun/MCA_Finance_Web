@@ -1,18 +1,27 @@
-# MCA Finance Web — versão 0.12.0 (veículos, despesas automáticas e histórico)
+# MCA Finance Web — versão 0.13.0 (abastecimentos, recargas elétricas e categorias automáticas)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.12.0)
+## Atualização direta (v0.13.0)
 
-Esta entrega adiciona o módulo de veículos. Na primeira inicialização, o servidor cria automaticamente, em uma transação SQLite, as tabelas de histórico de abastecimento/manutenção que faltavam na origem, tabelas auxiliares de atribuição e gatilhos. Nenhuma tabela financeira é recriada, nenhum lançamento existente é reescrito. Se houver exatamente um veículo ativo, ele será definido como principal; despesas e receitas elegíveis sem vínculo serão associadas. Não é necessário reimportar seu banco. Obras, investimentos e cartões permanecem disponíveis.
+Esta entrega amplia Veículos e porta o gerenciamento de categorias automáticas. Na primeira inicialização, o servidor cria tabelas auxiliares de dados parciais de abastecimento, cadastro elétrico e recargas; a migração anterior de Veículos continua idempotente. Nenhum lançamento financeiro é reescrito. Não é necessário reimportar seu banco. Obras, investimentos e cartões permanecem disponíveis.
 
-1. Crie um **backup** em Configurações antes de atualizar, porque esta versão acrescenta tabelas e gatilhos ao banco.
+1. Crie um **backup** em Configurações antes de atualizar, porque esta versão acrescenta tabelas auxiliares ao banco.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.12.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.13.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.13 — Abastecimentos, elétrica e categorias automáticas
+
+- Ao selecionar uma despesa de combustível (incluindo a categoria/subcategoria Combustível, Abastecimento, Gasolina, Etanol, Álcool, Diesel ou GNV), o formulário normal e a compra por ciclo de cartão exibem data real do abastecimento, odômetro, volume, combustível e tanque cheio/parcial. O valor financeiro é lançado mesmo se os campos técnicos ficarem incompletos.
+- Em **Veículos → Abastecimentos**, a lista **Abastecimentos a completar** recupera os dados parciais, inclusive despesas anteriores que ainda não possuem histórico técnico. Confira a data real, odômetro e litros/m³. Se não houver vínculo com um veículo, use **Pendentes / excluídos** ou a atribuição manual primeiro. As datas de pagamento e competência não são alteradas. A compra parcelada é um único abastecimento; vincule todas as parcelas ao mesmo veículo. O custo técnico acompanha o valor financeiro total, inclusive descontos aplicados às parcelas. Grupos com vínculos conflitantes são sinalizados; intervalos com registros incompletos conhecidos não são tratados como consumo medido.
+- O botão **+ Citycoco elétrica** abre um modelo de cadastro preenchido com tipo Moto, marca/modelo editáveis e potência de 1000 W. Confirme o cadastro e acrescente os dados que souber. O cadastro não é inserido automaticamente no banco; a escolha do principal não é modificada quando já existe um. Para uma instalação sem veículos, o primeiro cadastro ativo recebe o histórico da categoria Veículo/Veículos, conforme a regra existente.
+- Em **Editar cadastro**, é possível marcar qualquer veículo elétrico e informar potência e tarifa padrão em R$/kWh. Em **Recargas elétricas**, registre a data e, opcionalmente, odômetro, kWh efetivamente medidos na tomada, tarifa, valor real, recarga completa/parcial e notas. Edite depois se faltarem dados. A potência do motor não representa capacidade da bateria ou energia por recarga.
+- Custo estimado = kWh × tarifa registrada; o valor real informado prevalece. Gráficos, totais, exportação CSV, relatório de veículo e autonomia calculada são separados dos gastos financeiros (a energia doméstica pode já constar na conta de luz). Km/carga utiliza cargas completas consecutivas sem carga intermediária; km/kWh utiliza intervalos completos com energia medida, incluindo cargas parciais conhecidas. Valores desconhecidos são exibidos como pendentes, não como zero medido.
+- **Categorias automáticas:** nova tela de manutenção das sugestões por descrição, também acessível a partir de Categorias. Filtre por texto, categoria, subcategoria, tipo e conta; ordene clicando nos cabeçalhos. Cadastre, edite e exclua uma ou várias sugestões. Tipo, categoria, subcategoria e contas são validados; contas são opcionais. As sugestões no lançamento aceitam pesquisa sem acentos e priorizam a descrição exata. Nenhuma modificação de uma regra reescreve lançamentos existentes.
 
 ## Novidades da v0.12 — Veículos
 

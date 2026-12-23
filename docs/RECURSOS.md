@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.12.0
+# Manual de recursos — MCA Finance Web v0.13.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -88,3 +88,22 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 - Importação única de banco SQLite original em arquivo novo, sem sobrescrever. Importação Excel removida por decisão de projeto.
 
 Para requisitos ainda não concluídos, veja [ROADMAP.md](ROADMAP.md). Para instalação, atualização e segurança, veja [README.md](../README.md).
+
+
+## Abastecimentos integrados (v0.13)
+
+1. Em **Novo lançamento** ou **Cartões → Compra**, selecione a classificação de combustível. O formulário exibe a data real de abastecimento (independente da competência e do pagamento), odômetro, tipo de combustível, volume e informação de tanque cheio.
+2. Se não tiver a quilometragem ou volume na hora, deixe em branco. O lançamento financeiro permanece no veículo e os dados informados são guardados. A aba **Veículos → Abastecimentos → Abastecimentos a completar** lista compras sem histórico completo, incluindo antigas. Para uma despesa não atribuída, vincule ao veículo primeiro. Informe a data efetiva, não presuma pela data de pagamento.
+3. A conclusão cria um único registro técnico. Se parcelado, o grupo deve estar atribuído ao mesmo veículo; o registro técnico usa a soma do grupo e acompanha descontos/alterações. Não duplique o lançamento. Vínculos conflitantes e lacunas interrompem intervalos técnicos conhecidos; o gasto financeiro permanece.
+4. Para consumo confiável, informe km, volume e tanque cheio em pelo menos dois abastecimentos, marcando os parciais intermediários. GNV usa m³. O método legado com tanque não informado é apenas estimativo.
+
+## Veículo elétrico e recargas (v0.13)
+
+- Use **Veículos → + Citycoco elétrica** para abrir o cadastro de uma moto elétrica de 1000 W (modelo editável), ou marque outro veículo como elétrico em Editar cadastro. A potência não é a capacidade da bateria. A tarifa padrão é opcional e preenche novas recargas, sem recalcular as antigas quando modificada.
+- Em **Recargas elétricas → Registrar recarga**, informe a data; os demais dados são opcionais. Para autonomia, registre o odômetro e o estado completo/parcial em cada recarga. Para consumo elétrico, use kWh medidos na tomada e a tarifa correspondente. Não multiplique 1000 W pelo número de cargas.
+- Se o custo real não for informado, o sistema calcula kWh × tarifa e identifica como estimativa. Km/carga é a distância média entre recargas completas consecutivas sem parciais intermediárias. Km/kWh utiliza a distância entre recargas completas e a soma da energia medida no intervalo; recargas desconhecidas ou com dados insuficientes não fabricam eficiência. Distância desde a recarga anterior é apresentada separadamente.
+- Relatório do veículo, gráficos dos últimos 12 registros selecionados, valores medidos/estimados, edição, exclusão e exportação CSV. A energia é uma análise técnica e não cria automaticamente despesa financeira, evitando duplicar a conta de luz. Se desejar contabilizar uma despesa efetiva, lance-a normalmente no financeiro.
+
+## Categorias automáticas (v0.13)
+
+Abra o item **Categorias automáticas** no menu ou o botão em Categorias. Pesquise descrições (inclusive sem acentos), filtre por categoria/subcategoria, tipo e conta e ordene por coluna. Crie uma sugestão informando descrição, tipo e categoria; subcategoria, conta e conta de destino (transferência) são opcionais. Edite regras existentes ou selecione e exclua em lote, com confirmação. A regra é usada nos campos do próximo lançamento ao selecionar a descrição; não altera registros financeiros históricos. A caixa de salvar sugestão automática no lançamento continua disponível.

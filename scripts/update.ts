@@ -10,7 +10,7 @@ const list=['.gitignore','package.json','README.md','DEMONSTRACAO.bat','IMPORTAR
 let backupFolder='';const copied:string[]=[];const existed=new Set<string>();
 try{
  const old=JSON.parse(readFileSync(join(target,'package.json'),'utf8'));
- if(old.name!=='mca-finance-web'||!['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.6.1','0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0'].includes(old.version)||!existsSync(join(target,'INICIAR_LOCAL.bat')))throw new Error('Instalação MCA Finance Web v0.1.0, v0.2.0, v0.3.0, v0.4.0, v0.5.0, v0.6.0, v0.6.1, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0 ou v0.12.0 não identificada.');
+ if(old.name!=='mca-finance-web'||!['0.1.0','0.2.0','0.3.0','0.4.0','0.5.0','0.6.0','0.6.1','0.7.0','0.8.0','0.9.0','0.10.0','0.11.0','0.12.0','0.13.0'].includes(old.version)||!existsSync(join(target,'INICIAR_LOCAL.bat')))throw new Error('Instalação MCA Finance Web v0.1.0, v0.2.0, v0.3.0, v0.4.0, v0.5.0, v0.6.0, v0.6.1, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.12.0 ou v0.13.0 não identificada.');
  for(const p of list)if(!existsSync(join(root,p)))throw new Error('Pacote incompleto: '+p);
  // Refuse overwrite while the usual local server port is still responding.
  try{const r=await fetch('http://127.0.0.1:8787/api/session',{signal:AbortSignal.timeout(1200)});if(r.status===200||r.status===401)throw new Error('Servidor na porta 8787 ainda ativo. Feche a janela do servidor.');}catch(e:any){if(String(e.message).startsWith('Servidor na porta'))throw e;}

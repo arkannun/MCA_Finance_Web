@@ -60,7 +60,7 @@ Oito testes automatizados: saldo, transferências, parcelamento, competência de
 | Veículos (FrmCadVeículos, FrmVeiculo) | Etapa funcional portada em v0.12 | Conferência em uso real, histórico de quilometragem/consumo e PDF dedicado |
 | Investimentos (FrmInvestimentos, FrmGraficoInvestimentos) | Etapa funcional implementada na v0.9; a validar pelo proprietário | Histórico real de preços, conciliação, operações de renda fixa com cupons/contratos complexos e apuração fiscal oficial ficam fora desta etapa |
 | Cartões | Etapa funcional portada na v0.10, incluindo ciclo, fechamento manual, pagamento e antecipação individual; funcionamento geral confirmado pelo proprietário | Integração automática com operadoras e validação de uso real |
-| Categorias automáticas (FrmCadCategoriaAutomatica) | Sugestões por descrição | Tela de gerenciamento completo das regras, edição/exclusão e atalhos |
+| Categorias automáticas (FrmCadCategoriaAutomatica) | Portado na v0.13: criação, edição, filtros, ordenação, contas e exclusão em lote | Validar uso real; revisão/fusão de duplicatas legadas e atalhos específicos podem ser refinados |
 | Mensagens e configurações (FrmCadMensagens, FrmConfiguracoes) | Parcial | Alertas, e-mail/Telegram opt-in, agendamento/segredos, auditoria e restauração pela interface |
 | Relatórios especializados e exportações | Relatórios web/CSV/PDF por impressão | PDF paginado dedicado, exportação de categorias/subcategorias, fluxos de revisão/exportação e demonstrativos por conta |
 | Rateio doméstico (FrmFeu) | Não portado | Configurar despesas compartilhadas, critérios de rateio e valores fixos, sem embutir dados pessoais |
@@ -82,10 +82,14 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 72 testes automatizados aprovados, incluindo seis novos testes de obras: períodos, grupo completo de parcelas, conflito de períodos, classificação, vínculos legados, avulsos, ignorados, encerramento/reabertura, exclusão protegida, antecipação de cartão em valores individuais e reconciliação com relatórios. Testes existentes de API e DOM simulado estendidos às operações e às seis abas de Obras. Consulta em cópia do banco original com comparação de hashes das tabelas e checagem de integridade; sem alteração dos dados existentes nem da origem. Os testes de atualização direta e por atualizador preservam o banco e a autenticação. Nenhuma migração de esquema: utiliza as tabelas originais e a tabela de configuração para vínculo manual. O layout no navegador real e a validação dos totais com o proprietário continuam necessários.
 
 ## Próximas entregas sugeridas
-1. Categorias automáticas: manutenção das sugestões, fusão/revisão das regras, edição/exclusão.
-2. Rateio doméstico: parâmetros genéricos configuráveis, sem informações pessoais embutidas.
-3. Mensagens e administração: alertas/agenda, notificações opt-in, segredos, auditoria e restauração de backup.
-4. Relatórios especializados, auditoria de paridade de lançamentos/recorrências/contas, PDF dedicado e validação final em Windows/celular; avaliar HTTPS doméstico.
+1. Rateio doméstico: parâmetros genéricos configuráveis, sem informações pessoais embutidas.
+2. Mensagens e administração: alertas/agenda, notificações opt-in, segredos, auditoria e restauração de backup.
+3. Relatórios especializados, auditoria de paridade de lançamentos/recorrências/contas, PDF dedicado e validação final em Windows/celular; avaliar HTTPS doméstico.
 
 ## Validação v0.12
 80 testes automatizados aprovados, incluindo oito novos testes de veículos: migração do esquema legado; associação retroativa e automática (IPVA, multas, impostos, seguro e demais subcategorias); principal, troca individual/em lote e parcelas, exclusões/reativações, recorrências, reclassificações, antecipação individual de valores, consumo ponderado por tanque cheio/parcial e GNV separado, consistência de históricos técnicos com os lançamentos e alertas. API autenticada e interface DOM simulada ampliadas às seis abas. A cópia privada da base original foi migrada e teve quantidade/soma elegível conferidas, sem reescrever os registros originais. O ZIP não inclui data, banco ou credenciais. A migração das tabelas auxiliares ocorre ao iniciar; exige backup prévio recomendado. Validação visual e funcional pelo proprietário no Windows e celular ainda necessária.
+
+
+## Validação v0.13
+
+85 testes automatizados aprovados, com novos cenários de captura de abastecimento no lançamento e no cartão, dados incompletos, conclusão sem duplicação financeira, compra parcelada, antecipação individual, interrupção de consumo por lacunas, recarga elétrica incompleta/completa/parcial, energia e custo estimado/real, autonomia, categorias automáticas (CRUD, pesquisa e validação) e contratos autenticados/CSRF e DOM simulado ampliados. A migração é aditiva e idempotente. Não há integração com carregadores ou medidores: os kWh e tarifas são informados pelo usuário. A energia é técnica e não duplica a fatura de luz. O modelo Citycoco é opcional, sem inserção automática no banco. A validação no navegador real e o teste na instalação Windows/celular do proprietário permanecem necessários.

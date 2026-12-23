@@ -112,6 +112,24 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/vehicles/'+v2+'/maintenance/'+maintId,'DELETE');assert.equal(r.status,200);
  r=await call('/vehicles/search?q=IPVA%20teste%20API');assert.equal((await r.json() as any[]).length,3);
  r=await call('/vehicles?id='+v2);assert.equal((await r.json() as any).detail.summary.expenses,30000);
+
+ // Capture partial data, complete via vehicle endpoint, and track electricity separately.
+ r=await call('/subcategories','POST',{nome:'Combustível',categoria:vehCat});assert.equal(r.status,201);const fuelSub=(await r.json() as any).id;
+ r=await call('/transactions','POST',{tipo:2,conta:lk.accounts[0].ContaId,categoria:vehCat,subcategoria:fuelSub,descricao:'Abastecimento API',competencia:'2020-01',pagamento:'2020-01-03',valor:'150',fuelCapture:{date:'2020-01-02',fuel:'Gasolina',liters:'30'}});assert.equal(r.status,201);const captured=(await r.json() as any).ids[0];
+ r=await call('/vehicles?id='+v2);veh=await r.json();assert.equal(veh.detail.fuelPending[0].id,captured);
+ r=await call('/vehicles/'+v2+'/fuel-pending/'+captured,'PUT',{date:'2020-01-02',fuel:'Gasolina',liters:'30',odometer:'2000',full:true});assert.equal(r.status,200);assert.equal((await r.json() as any).pending,false);
+ r=await call('/vehicles','POST',{type:2,brand:'Citycoco',model:'Moto elétrica',electric:true,powerW:'1000'});assert.equal(r.status,201);const electric=(await r.json() as any).id;
+ r=await call('/vehicles/'+electric+'/charge','POST',{date:'2020-01-01'});assert.equal(r.status,201);const charge=(await r.json() as any).id;
+ r=await call('/vehicles/'+electric+'/charge/'+charge,'PUT',{date:'2020-01-01',odometer:'100',kwh:'1.5',tariff:'1.05',full:true});assert.equal(r.status,200);
+ r=await call('/vehicles?id='+electric);veh=await r.json();assert.equal(veh.detail.recharge.summary.cost,158);assert.equal(veh.detail.summary.expenses,0);
+ r=await call('/vehicles/'+electric+'/charge/'+charge,'DELETE');assert.equal(r.status,200);
+ r=await fetch(origin+'/api/automatic-rules');assert.equal(r.status,401);
+ r=await call('/automatic-rules','POST',{descricao:'Sugestão teste API',tipo:2,categoria:vehCat,subcategoria:fuelSub,conta:lk.accounts[0].ContaId});assert.equal(r.status,201);const rule=(await r.json() as any).id;
+ r=await call('/suggestions?q=sugestao%20teste%20API');assert.equal((await r.json() as any[])[0].CategoriaAutomaticaId,rule);
+ r=await call('/automatic-rules/'+rule,'PUT',{descricao:'Sugestão editada API',tipo:2,categoria:vehCat});assert.equal(r.status,200);
+ r=await call('/automatic-rules');assert.ok((await r.json() as any[]).some(x=>x.CategoriaAutomaticaId===rule));
+ r=await call('/automatic-rules/delete','POST',{ids:[rule]});assert.equal(r.status,200);
+ r=await fetch(origin+'/api/automatic-rules/delete',{method:'POST',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({ids:[rule]})});assert.equal(r.status,403);
  r=await call('/modules');assert.equal(r.status,200);
  r=await call('/backup','POST',{});assert.equal(r.status,200);
  r=await call('/logout','POST',{});assert.equal(r.status,200);r=await call('/dashboard');assert.equal(r.status,401);

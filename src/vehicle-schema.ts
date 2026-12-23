@@ -50,6 +50,16 @@ export function ensureVehicleSchema(db:DB){
   CREATE TABLE IF NOT EXISTS McaVeiculoAbastecimentoMeta (
    VeiculoAbastecimentoId INTEGER PRIMARY KEY REFERENCES VeiculoAbastecimentos(VeiculoAbastecimentoId) ON DELETE CASCADE,
    Cheio INTEGER NOT NULL CHECK(Cheio IN (0,1)));
+  CREATE TABLE IF NOT EXISTS McaVeiculoFuelDraft (
+   LancamentoId INTEGER PRIMARY KEY REFERENCES Lancamentos(LancamentoId) ON DELETE CASCADE,
+   Data TEXT, Quilometragem REAL, Litros REAL, Combustivel TEXT, Cheio INTEGER);
+  CREATE TABLE IF NOT EXISTS McaVeiculoEletrico (
+   VeiculoId INTEGER PRIMARY KEY REFERENCES Veiculos(VeiculoId) ON DELETE CASCADE,
+   PotenciaW REAL, Tarifa REAL);
+  CREATE TABLE IF NOT EXISTS McaVeiculoRecargas (
+   Id INTEGER PRIMARY KEY AUTOINCREMENT, VeiculoId INTEGER NOT NULL REFERENCES Veiculos(VeiculoId) ON DELETE CASCADE,
+   Data TEXT NOT NULL, Quilometragem REAL, KWh REAL, Tarifa REAL, Valor REAL, Cheio INTEGER, Observacoes TEXT);
+  CREATE INDEX IF NOT EXISTS IX_McaVeiculoRecargas_Veiculo_Data ON McaVeiculoRecargas(VeiculoId,Data);
   CREATE VIEW IF NOT EXISTS McaVeiculoElegiveis AS
    SELECT l.LancamentoId FROM Lancamentos l JOIN Categorias c ON c.CategoriaId=l.CategoriaId
    WHERE l.TipoTransacao IN (1,2) AND ${vehicleCategorySql('c.Nome')};

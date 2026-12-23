@@ -1,3 +1,4 @@
+import {captureFuel} from './vehicles.ts';
 import {ensureVehicleSchema} from './vehicle-schema.ts';
 import {DatabaseSync, backup} from 'node:sqlite';
 import {mkdirSync, existsSync, readFileSync} from 'node:fs';
@@ -167,10 +168,11 @@ export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:stri
    ids.push(...createPair(db,value,extra));
   }
   if(vehicleOverride)for(const n of ids)run(db,"INSERT INTO McaVeiculoLancamentos(LancamentoId,VeiculoId,Modo) VALUES(?,?,'manual') ON CONFLICT(LancamentoId) DO UPDATE SET VeiculoId=excluded.VeiculoId,Modo='manual'",n,vehicleOverride);
+  captureFuel(db,ids,b.fuelCapture,b.compra||localDate());
   if(b.sugerir!==false){
-   const existing=one(db,'SELECT CategoriaAutomaticaId FROM CategoriasAutomaticas WHERE Descricao=?',v.desc);
+   const exact=one(db,'SELECT CategoriaAutomaticaId FROM CategoriasAutomaticas WHERE Descricao=?',v.desc),matches=exact?[]:all(db,'SELECT CategoriaAutomaticaId,Descricao FROM CategoriasAutomaticas').filter(x=>suggestionKey(x.Descricao)===suggestionKey(v.desc)),existing=exact||(matches.length===1?matches[0]:null);
    if(existing)run(db,'UPDATE CategoriasAutomaticas SET CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',v.cat,v.sub,v.type,v.account,v.dest,existing.CategoriaAutomaticaId);
-   else run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES (?,?,?,?,?,?)',v.desc,v.cat,v.sub,v.type,v.account,v.dest);
+   else if(!matches.length)run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES (?,?,?,?,?,?)',v.desc,v.cat,v.sub,v.type,v.account,v.dest);
   }
   cardOptions?.onCreated(ids);
   return ids;
@@ -208,6 +210,43 @@ export function deleteTransaction(db:DB,id:number){
  if(pairRows(db,id).some(l=>l.Parcelado||l.Recorrente))throw new Error('Use as ações avançadas para revisar o grupo de parcelas ou as recorrências.');
  return advancedTransactions(db,{ids:[id],acao:'delete'}).count;
 }
+// Rules are suggestions only; editing them never rewrites ledger entries.
+const suggestionKey=(v:any)=>String(v??'').trim().normalize('NFC').toLocaleLowerCase('pt-BR');
+const suggestionSearch=(v:any)=>suggestionKey(v).normalize('NFD').replace(/\p{Diacritic}/gu,'');
+export function automaticRules(db:DB){
+ return all(db,`SELECT r.*,c.Nome Categoria,c.Cor CategoriaCor,s.Nome SubCategoria,a.NomeConta Conta,d.NomeConta Destino
+ FROM CategoriasAutomaticas r LEFT JOIN Categorias c ON c.CategoriaId=r.CategoriaId LEFT JOIN SubCategorias s ON s.SubCategoriaId=r.SubCategoriaId
+ LEFT JOIN Contas a ON a.ContaId=r.ContaId LEFT JOIN Contas d ON d.ContaId=r.ContaDestinoId ORDER BY r.Descricao COLLATE NOCASE,r.CategoriaAutomaticaId`);
+}
+export function findSuggestions(db:DB,q:any){
+ const key=suggestionSearch(String(q??'').slice(0,200));if(key.length<2)return [];
+ return automaticRules(db).filter(r=>suggestionSearch(r.Descricao).includes(key)).sort((a,b)=>{
+  const rank=(x:any)=>suggestionSearch(x.Descricao)===key?0:suggestionSearch(x.Descricao).startsWith(key)?1:2;
+  return rank(a)-rank(b)||a.Descricao.localeCompare(b.Descricao,'pt-BR');
+ }).slice(0,10);
+}
+export function saveAutomaticRule(db:DB,b:any,id?:number){return atomic(db,()=>{
+ const desc=text(b.descricao,200,true),cat=requiredId(b.categoria,'Categoria'),type=Number(b.tipo);
+ if(![1,2,3].includes(type))throw Error('Escolha o tipo de transação.');
+ exists(db,'Categorias','CategoriaId',cat);
+ const sub=b.subcategoria?requiredId(b.subcategoria,'Subcategoria'):null;
+ if(sub&&!one(db,'SELECT 1 FROM SubCategorias WHERE SubCategoriaId=? AND CategoriaId=?',sub,cat))throw Error('Subcategoria não pertence à categoria.');
+ const account=b.conta?requiredId(b.conta,'Conta'):null,dest=type===3&&b.destino?requiredId(b.destino,'Conta destino'):null;
+ if(account)exists(db,'Contas','ContaId',account);if(dest)exists(db,'Contas','ContaId',dest);
+ if(account&&account===dest)throw Error('As contas precisam ser diferentes.');
+ if(id&&!one(db,'SELECT 1 FROM CategoriasAutomaticas WHERE CategoriaAutomaticaId=?',id))throw Error('Sugestão não encontrada.');
+ if(all(db,'SELECT CategoriaAutomaticaId,Descricao FROM CategoriasAutomaticas').some(x=>x.CategoriaAutomaticaId!==id&&suggestionKey(x.Descricao)===suggestionKey(desc)))throw Error('Já existe uma regra com esta descrição.');
+ const vals=[desc,cat,sub,type,account,dest];
+ if(id){run(db,'UPDATE CategoriasAutomaticas SET Descricao=?,CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',...vals,id);return id;}
+ return Number(run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES(?,?,?,?,?,?)',...vals).lastInsertRowid);
+});}
+export function deleteAutomaticRules(db:DB,ids:any){return atomic(db,()=>{
+ if(!Array.isArray(ids)||!ids.length||ids.length>1000)throw Error('Selecione de 1 a 1000 sugestões.');
+ const selected=[...new Set<number>(ids.map((n:any)=>requiredId(n,'Sugestão')))];
+ for(const n of selected)if(!one(db,'SELECT 1 FROM CategoriasAutomaticas WHERE CategoriaAutomaticaId=?',n))throw Error('Seleção desatualizada. Atualize a lista.');
+ for(const n of selected)run(db,'DELETE FROM CategoriasAutomaticas WHERE CategoriaAutomaticaId=?',n);
+ return {count:selected.length};
+});}
 export function saveAccount(db:DB,b:any,id?:number){
  const name=text(b.nome,100,true);const type=requiredId(b.tipo,'Tipo de conta');exists(db,'TiposConta','TipoId',type);
  const color=/^#[0-9a-f]{6}$/i.test(b.cor)?b.cor:'#64748b';
@@ -370,7 +409,7 @@ function hasReference(db:DB,l:any,idSet:Set<number>,blockRec=true,preserveWorkLi
  // Discover all declared FKs, including investment and construction tables in newer databases.
  for(const t of all(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")){
   if(t.name==='McaVeiculoLancamentos')continue; // assignment follows ledger deletion
-  if(preserveWorkLinks&&['ObraLancamentoPedreiros','ObraLancamentosIgnorados','VeiculoAbastecimentos','VeiculoManutencoes'].includes(t.name))continue;
+  if(preserveWorkLinks&&['ObraLancamentoPedreiros','ObraLancamentosIgnorados','VeiculoAbastecimentos','VeiculoManutencoes','McaVeiculoFuelDraft'].includes(t.name))continue;
   const q='"'+String(t.name).replaceAll('"','""')+'"';
   for(const fk of all(db,'PRAGMA foreign_key_list('+q+')').filter(f=>String(f.table).toLowerCase()==='lancamentos')){
    if(fk.to&&String(fk.to).toLowerCase()!=='lancamentoid')continue;
@@ -409,6 +448,7 @@ export function advancedTransactions(db:DB,b:any){
    const amount=moneyCents(b.valor);if(!amount)throw new Error('Valor precisa ser maior que zero.');
    for(const l of rows){if(effectivePaid(l)||l.Recorrente)throw new Error('Alteração em lote de valor permitida somente para lançamentos pendentes e não recorrentes.');hasReference(db,l,allIds,true,true);run(db,'UPDATE Lancamentos SET Valor=?,DataModificacao=? WHERE LancamentoId=?',decimal(amount),iso(),l.LancamentoId);}
   }else if(act==='delete'){
+   for(const l of rows)run(db,'DELETE FROM McaVeiculoFuelDraft WHERE LancamentoId=?',l.LancamentoId);
    for(const l of rows)hasReference(db,l,allIds);
    for(const l of rows)run(db,'UPDATE Lancamentos SET LancamentoVinculadoId=NULL,LancamentoPaiId=NULL WHERE LancamentoId=?',l.LancamentoId);
    for(const l of rows)run(db,'DELETE FROM Lancamentos WHERE LancamentoId=?',l.LancamentoId);

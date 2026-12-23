@@ -4,8 +4,8 @@ import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
-import {openDb,saveAccount,saveCategory,saveSubcategory,createTransaction,transactions,accountBalances,financialReport,run,one,all,bulkEditPreview,bulkEditApply,advancedTransactions,cardAdvancePreview,cardAdvanceApply,localDate,createRecurrence,generateRecurrences,deleteTransaction,updateTransaction} from '../src/db.ts';
-import {vehiclesOverview,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,searchVehicleEntries} from '../src/vehicles.ts';
+import {openDb,saveAccount,saveCategory,saveSubcategory,createTransaction,transactions,accountBalances,financialReport,run,one,all,bulkEditPreview,bulkEditApply,advancedTransactions,cardAdvancePreview,cardAdvanceApply,localDate,createRecurrence,generateRecurrences,deleteTransaction,updateTransaction,saveCardCycle,createCardPurchase,automaticRules,saveAutomaticRule,findSuggestions,deleteAutomaticRules} from '../src/db.ts';
+import {vehiclesOverview,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,searchVehicleEntries,completeFuel,saveRecharge,deleteRecharge} from '../src/vehicles.ts';
 function fixture(t:any){
  const dir=mkdtempSync(join(tmpdir(),'mca-vehicle-')),path=join(dir,'test.db'),db=openDb(path);t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
  const account=saveAccount(db,{nome:'Banco teste',tipo:1,saldoInicial:'10000'}),card=saveAccount(db,{nome:'Cartão teste',tipo:2,saldoInicial:'0'}),cat=saveCategory(db,{nome:'VEÍCULOS'}),other=saveCategory(db,{nome:'Outros gastos'});
@@ -118,4 +118,67 @@ test('veículos: lembretes por quilometragem/data, manutenção mais nova substi
  const n=entry()[0];saveVehicle(db,{type:1,brand:'Teste',model:'Inativo',active:false},a);assert.equal(vehiclesOverview(db).primary,null);assert.throws(()=>deleteVehicle(db,a),/histórico/);
  const next=entry()[0];assert.equal(vehiclesOverview(db).pendingCount,1);const b=make('Novo');assert.equal(vehiclesOverview(db).primary,b);assert.ok(view(b).items.some(x=>x.id===next));assert.ok(view(a).items.some(x=>x.id===n));
  deleteVehicleHistory(db,a,'maintenance',first);deleteVehicleHistory(db,a,'maintenance',second);assert.equal(all(db,'PRAGMA foreign_key_check').length,0);
+});
+
+test('combustível: captura incompleta preserva km e valor, conclusão técnica sem duplicar, data independente da competência',t=>{
+ const {db,subs,make,entry,view}=fixture(t),v=make();
+ const [id]=entry({subcategoria:subs[3],valor:'200',fuelCapture:{date:'2020-01-02',odometer:'1000',fuel:'Etanol',full:true}});
+ let d=view(v);assert.equal(d.fuelPending.length,1);assert.equal(d.fuelPending[0].odometer,1000);assert.equal(d.summary.expenses,20000);assert.equal(d.fuel.length,0);
+ assert.equal(completeFuel(db,v,id,{date:'2020-01-02',odometer:'1000',liters:'40',fuel:'Etanol',full:true}).pending,false);
+ d=view(v);assert.equal(d.fuelPending.length,0);assert.equal(d.fuel[0].date,'2020-01-02');assert.equal(d.fuel[0].value,20000);assert.equal(d.summary.expenses,20000);
+ const [n]=entry({subcategoria:subs[3],valor:'200',fuelCapture:{date:'2020-02-02',odometer:'1400',liters:'40',fuel:'Etanol',full:true}});
+ d=view(v);assert.equal(d.summary.consumption,10);assert.equal(d.fuel.find(x=>x.entryId===n)?.kmL,10);
+ assert.throws(()=>completeFuel(db,v,n,{date:'2020-02-02',odometer:'1400',liters:'40',fuel:'Etanol'}),/registro técnico/);
+ assert.throws(()=>entry({subcategoria:subs[3],fuelCapture:{date:'9999-01-01'}}),/futura/);
+ assert.equal(view(v).summary.expenses,40000);
+});
+test('combustível: compra parcelada captura uma vez; alterações no cartão refletem o custo técnico',t=>{
+ const {db,card,subs,cat,make,entry,view}=fixture(t),v=make();
+ const ids=entry({conta:card,subcategoria:subs[3],competencia:'2098-01',pagamento:'2098-01-15',valor:'600',parcelas:3,fuelCapture:{date:'2020-01-02',odometer:'1000',liters:'50',fuel:'Gasolina',full:true}});
+ let d=view(v);assert.equal(d.fuel.length,1);assert.equal(d.fuel[0].value,60000);assert.equal(d.fuelPending.length,0);
+ const b={ids,target:'2097-12',pagamento:localDate(),values:ids.map((id,i)=>({id,valor:['190','195','199'][i]}))},p=cardAdvancePreview(db,card,b);
+ cardAdvanceApply(db,card,{...b,fingerprint:p.fingerprint});d=view(v);assert.equal(d.summary.expenses,58400);assert.equal(d.fuel[0].value,58400);
+ saveCardCycle(db,card,{cutoff:10,due:20});
+ const c=createCardPurchase(db,card,{compra:'2020-01-02',categoria:cat,subcategoria:subs[3],descricao:'Compra combustível pelo ciclo',valor:'300',parcelas:3,fuelCapture:{date:'2020-01-02',odometer:'',liters:'50',fuel:'Gasolina',full:true}});
+ d=view(v);assert.equal(d.fuelPending.length,1);assert.equal(d.fuelPending[0].value,30000);assert.equal(d.fuelPending[0].id,c.ids[0]);assert.equal(d.fuelPending[0].liters,50);
+});
+test('combustível: histórico sem dados aparece pendente e interrompe intervalo de consumo',t=>{
+ const {db,subs,make,entry,view}=fixture(t);
+ const [n]=entry({subcategoria:subs[3],fuelCapture:{date:'2020-02-01',odometer:'1200',fuel:'Gasolina'}});
+ assert.equal(vehiclesOverview(db).pendingCount,1);
+ const v=make();assert.equal(view(v).fuelPending[0].id,n);
+ entry({subcategoria:subs[3],fuelCapture:{date:'2020-01-01',odometer:'1000',liters:'40',fuel:'Gasolina',full:true}});
+ entry({subcategoria:subs[3],fuelCapture:{date:'2020-03-01',odometer:'1400',liters:'40',fuel:'Gasolina',full:true}});
+ assert.equal(view(v).summary.consumption,null);
+ completeFuel(db,v,n,{date:'2020-02-01',odometer:'1200',liters:'10',fuel:'Gasolina',full:false});
+ assert.equal(view(v).summary.consumption,8);
+});
+test('elétrico: recarga com data apenas, custo real/estimado e km por carga sem estimar pela potência',t=>{
+ const {db,make,view}=fixture(t),principal=make(),v=saveVehicle(db,{type:2,brand:'Citycoco',model:'Moto elétrica',electric:true,powerW:'1000',tariff:'0.95'});
+ assert.equal(vehiclesOverview(db).primary,principal);
+ const a=saveRecharge(db,v,{date:'2020-01-01',odometer:'100',full:true,kwh:'1.5',tariff:'0.95'});
+ const b=saveRecharge(db,v,{date:'2020-01-02'});let d=view(v);assert.equal(d.recharge.summary.count,2);assert.equal(d.recharge.summary.cost,143);assert.equal(d.recharge.summary.kmCharge,null);
+ saveRecharge(db,v,{date:'2020-01-02',odometer:'145',kwh:'1.5',tariff:'0.95',full:true},b);
+ d=view(v);assert.equal(d.recharge.summary.kmCharge,45);assert.equal(d.recharge.summary.kmKwh,30);assert.equal(d.recharge.summary.cost,286);assert.equal(d.summary.expenses,0);assert.equal(d.summary.odometer,145);
+ saveRecharge(db,v,{date:'2020-01-03',odometer:'160',kwh:'0.5',tariff:'1',full:false});
+ saveRecharge(db,v,{date:'2020-01-04',odometer:'190',kwh:'1',value:'2.00',full:true});
+ d=view(v);assert.equal(d.recharge.summary.kmCharge,45);assert.equal(d.recharge.summary.kmKwh,30);assert.equal(d.recharge.summary.cost,536);assert.equal(d.recharge.summary.estimated,3);
+ assert.throws(()=>saveRecharge(db,principal,{date:'2020-01-01'}),/elétrico/);
+ assert.throws(()=>saveRecharge(db,v,{date:'2020-01-01',kwh:'0'}),/maior que zero/);
+ assert.throws(()=>saveVehicle(db,{type:2,brand:'Citycoco',model:'Moto',electric:false},v),/recargas/);
+ deleteRecharge(db,v,a);assert.equal(view(v).recharge.summary.count,3);
+});
+test('categorias automáticas: CRUD, busca sem acentos, duplicidade, integridade dos campos e exclusão em lote sem alterar lançamentos',t=>{
+ const {db,account,card,cat,other,subs,entry}=fixture(t);
+ entry({descricao:'Lançamento original'});const before=transactions(db);
+ const a=saveAutomaticRule(db,{descricao:'Posto São João',tipo:2,categoria:cat,subcategoria:subs[3],conta:card});
+ assert.equal(findSuggestions(db,'posto sao')[0].CategoriaAutomaticaId,a);
+ assert.throws(()=>saveAutomaticRule(db,{descricao:'POSTO SÃO JOÃO',tipo:2,categoria:cat}),/Já existe/);
+ assert.throws(()=>saveAutomaticRule(db,{descricao:'Teste inválido',tipo:2,categoria:other,subcategoria:subs[3]}),/não pertence/);
+ assert.throws(()=>saveAutomaticRule(db,{descricao:'Teste inválido',tipo:3,categoria:cat,conta:account,destino:account}),/diferentes/);
+ saveAutomaticRule(db,{descricao:'Posto São João',tipo:2,categoria:cat,subcategoria:subs[3],conta:account},a);
+ assert.equal(automaticRules(db)[0].ContaId,account);
+ const b=saveAutomaticRule(db,{descricao:'Transferência teste',tipo:3,categoria:cat,conta:account,destino:card});
+ assert.throws(()=>deleteAutomaticRules(db,[a,999999]),/desatualizada/);assert.equal(automaticRules(db).length,2);
+ assert.equal(deleteAutomaticRules(db,[a,b]).count,2);assert.deepEqual(transactions(db),before);
 });
