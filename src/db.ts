@@ -598,47 +598,82 @@ export function setBudgetActive(db:DB,id:number,active:boolean){
 }
 export function financialReport(db:DB,b:any){
  const start=month(b.inicio),end=month(b.fim),basis=String(b.base||'competencia'),account=b.conta?requiredId(b.conta,'Conta'):null;
- if(!['competencia','exibicao','pagamento'].includes(basis)||end<start)throw new Error('Escolha um período e uma base válidos.');
+ if(!['competencia','exibicao','pagamento'].includes(basis)||end<start)throw Error('Escolha um período e uma base válidos.');
  const duration=(Number(end.slice(0,4))-Number(start.slice(0,4)))*12+Number(end.slice(5,7))-Number(start.slice(5,7))+1;
- if(duration>60)throw new Error('Selecione um intervalo de até 60 meses.');
+ if(duration>60)throw Error('Selecione um intervalo de até 60 meses.');
+ const category=b.categoria==='none'?'none':b.categoria?requiredId(b.categoria,'Categoria'):null;
+ const subcategory=b.subcategoria==='none'?'none':b.subcategoria?requiredId(b.subcategoria,'Subcategoria'):null;
+ const type=String(b.tipo||'all'),status=String(b.status||'all'),installment=String(b.parcelado||'all'),compare=String(b.comparacao||'previous'),scope=String(b.escopo||'all');
+ if(!['all','1','2','3'].includes(type)||!['all','effective','planned'].includes(status)||!['all','yes','no'].includes(installment)||!['previous','year'].includes(compare)||!['all','active','dashboard'].includes(scope))throw Error('Filtro de relatório inválido.');
  if(account)exists(db,'Contas','ContaId',account);
- const from=(l:any)=>basis==='pagamento'?String(l.DataPagamento||'').slice(0,7):basis==='exibicao'?(rowInput(l).exibicao||rowInput(l).competencia):rowInput(l).competencia;
- const allRows=transactions(db).filter(isOrigin);
- const previousStart=shifted(start+'-01',-duration).slice(0,7),previousEnd=shifted(start+'-01',-1).slice(0,7);
- const included=(l:any)=>!account||l.ContaId===account||(l.TipoTransacao===3&&l.ContaDestinoId===account);
- const inRange=(l:any,a:string,z:string)=>included(l)&&from(l)>=a&&from(l)<=z;
- const rows=allRows.filter(l=>inRange(l,start,end));
- function summary(list:any[]){let receitas=0,despesas=0,transferencias=0,receitasEfetivas=0,despesasEfetivas=0;
-  for(const l of list){const n=Math.abs(fromDb(l.Valor));if(l.TipoTransacao===1){receitas+=n;if(l.Pago)receitasEfetivas+=n;}else if(l.TipoTransacao===2){despesas+=n;if(l.Pago)despesasEfetivas+=n;}else if(l.TipoTransacao===3)transferencias+=n;}
-  return {receitas,despesas,resultado:receitas-despesas,transferencias,receitasEfetivas,despesasEfetivas,count:list.length};}
- const cats=new Map<string,any>(),subs=new Map<string,any>(),acc=new Map<number,any>();
- const names=all(db,'SELECT ContaId,NomeConta FROM Contas');for(const a of names)acc.set(a.ContaId,{id:a.ContaId,name:a.NomeConta,receitas:0,despesas:0,transfIn:0,transfOut:0});
- const catAdd=(map:Map<string,any>,key:string,meta:any,l:any,n:number)=>{
-  const x=map.get(key)||{...meta,receitas:0,despesas:0,count:0};
-  if(l.TipoTransacao===1)x.receitas+=n;else x.despesas+=n;
-  x.count++;map.set(key,x);
- };
- for(const l of rows){const n=Math.abs(fromDb(l.Valor));const a=acc.get(l.ContaId);
-  if(l.TipoTransacao===3){if(a)a.transfOut+=n;const dest=acc.get(l.ContaDestinoId);if(dest)dest.transfIn+=n;continue;}
-  if(a)l.TipoTransacao===1?a.receitas+=n:a.despesas+=n;
-  const categoryId=l.CategoriaId??null,subId=l.SubCategoriaId??null,categoryName=l.Categoria||'Sem categoria';
-  catAdd(cats,String(categoryId),{id:categoryId,name:categoryName,cat:'',color:l.CategoriaCor||'#64748b'},l,n);
-  catAdd(subs,categoryId+':'+subId,{id:subId,categoryId,name:l.SubCategoria||(subId==null?'Sem subcategoria':'Subcategoria #'+subId),cat:categoryName},l,n);
- }
- // Group by the stable IDs rather than labels: different categories can contain
- // identically named subcategories. Null subcategory is a genuine child bucket.
+ if(typeof category==='number')exists(db,'Categorias','CategoriaId',category);
+ if(typeof subcategory==='number'){const sub=one(db,'SELECT CategoriaId FROM SubCategorias WHERE SubCategoriaId=?',subcategory);if(!sub||category==='none'||typeof category==='number'&&sub.CategoriaId!==category)throw Error('Subcategoria não pertence à categoria selecionada.');}
+ const query=text(b.q,200),norm=(v:any)=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').replace(/\s+/g,' ').trim(),needle=norm(query);
+ const names=all(db,'SELECT ContaId,NomeConta,Cor,SaldoInicial,Ativo,MostrarNoDashBoard FROM Contas ORDER BY DisplayOrder,NomeConta');
+ const accountMap=new Map(names.map(a=>[a.ContaId,a]));
+ const eligible=(id:any)=>{const a=accountMap.get(id);return !!a&&(!account||id===account)&&(scope==='all'||!!a.Ativo&&(scope!=='dashboard'||!!a.MostrarNoDashBoard));};
+ if(account&&!eligible(account))throw Error('A conta selecionada está fora do escopo escolhido.');
+ const included=(l:any)=>eligible(l.ContaId)||l.TipoTransacao===3&&eligible(l.ContaDestinoId);
+ const from=(l:any)=>{const raw=basis==='pagamento'?String(l.DataPagamento||'').slice(0,7):basis==='exibicao'?(rowInput(l).exibicao||rowInput(l).competencia):rowInput(l).competencia;return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw)?raw:'';};
+ const allRows=transactions(db).filter(isOrigin).map(l=>({...l,period:from(l),amount:Math.abs(fromDb(l.Valor))}));
+ const match=(l:any)=>included(l)&&
+  (!category||l.TipoTransacao!==3&&(category==='none'?l.CategoriaId==null:l.CategoriaId===category))&&
+  (!subcategory||l.TipoTransacao!==3&&(subcategory==='none'?l.SubCategoriaId==null:l.SubCategoriaId===subcategory))&&
+  (type==='all'||String(l.TipoTransacao)===type)&&
+  (status==='all'||(status==='effective')===!!l.Pago)&&
+  (installment==='all'||(installment==='yes')===!!l.Parcelado)&&
+  (!needle||norm(l.Descricao).includes(needle));
+ const previousStart=shifted(start+'-01',compare==='year'?-12:-duration).slice(0,7),previousEnd=shifted(previousStart+'-01',duration-1).slice(0,7);
+ const selected=allRows.filter(match),inRange=(l:any,a:string,z:string)=>l.period>=a&&l.period<=z;
+ const rows=selected.filter(l=>inRange(l,start,end)).sort((a,b)=>b.period.localeCompare(a.period)||b.LancamentoId-a.LancamentoId),oldRows=selected.filter(l=>inRange(l,previousStart,previousEnd));
+ function summary(list:any[]){let receitas=0,despesas=0,transferencias=0,receitasEfetivas=0,despesasEfetivas=0,transferCount=0,receitaCount=0,despesaCount=0,parceladas=0,recorrentes=0,transferEffective=0,largestIncome=0,largestExpense=0;
+  for(const l of list){const n=l.amount;if(l.TipoTransacao===1){receitas+=n;receitaCount++;largestIncome=Math.max(largestIncome,n);if(l.Pago)receitasEfetivas+=n;}else if(l.TipoTransacao===2){despesas+=n;despesaCount++;largestExpense=Math.max(largestExpense,n);if(l.Pago)despesasEfetivas+=n;if(l.Parcelado)parceladas+=n;else if(l.Recorrente)recorrentes+=n;}else if(l.TipoTransacao===3){transferencias+=n;transferCount++;if(l.Pago)transferEffective+=n;}}
+  return {receitas,despesas,resultado:receitas-despesas,transferencias,receitasEfetivas,despesasEfetivas,count:list.length,transferCount,receitaCount,despesaCount,parceladas,recorrentes,outrasDespesas:despesas-parceladas-recorrentes,transferEffective,largestIncome,largestExpense};}
+ const sum=summary(rows),previous={start:previousStart,end:previousEnd,...summary(oldRows)};
  const rank=(a:any,b:any)=>b.despesas-a.despesas||b.receitas-a.receitas||String(a.name).localeCompare(String(b.name),'pt-BR');
  const withResult=(a:any)=>({...a,resultado:a.receitas-a.despesas});
- const categories=[...cats.values()].map(withResult).sort(rank);
- const subcategories=[...subs.values()].map(withResult).sort(rank);
- const children=new Map<any,any[]>();
- for(const sub of subcategories){const list=children.get(sub.categoryId)||[];list.push(sub);children.set(sub.categoryId,list);}
- const categoryTree=categories.map(category=>({...category,children:children.get(category.id)||[]}));
- const monthly=Array.from({length:duration},(_,i)=>{const period=shifted(start+'-01',i).slice(0,7);return {period,...summary(rows.filter(l=>from(l)===period))};});
- return {start,end,basis,account,summary:summary(rows),previous:{start:previousStart,end:previousEnd,...summary(allRows.filter(l=>inRange(l,previousStart,previousEnd)))},monthly,
-  categories,subcategories,categoryTree,
-  accounts:[...acc.values()].filter(a=>(!account||a.id===account)&&(a.receitas||a.despesas||a.transfIn||a.transfOut)).map(a=>({...a,net:a.receitas-a.despesas+a.transfIn-a.transfOut})),
-  rows:rows.map(l=>({...l,period:from(l)}))};
+ const group=(list:any[])=>{
+  const cats=new Map<string,any>(),subs=new Map<string,any>();
+  const add=(map:Map<string,any>,key:string,meta:any,l:any)=>{
+   const x=map.get(key)||{...meta,receitas:0,despesas:0,count:0,receitaCount:0,despesaCount:0,largestIncome:0,largestExpense:0};
+   if(l.TipoTransacao===1){x.receitas+=l.amount;x.receitaCount++;x.largestIncome=Math.max(x.largestIncome,l.amount);}else{x.despesas+=l.amount;x.despesaCount++;x.largestExpense=Math.max(x.largestExpense,l.amount);}x.count++;map.set(key,x);
+  };
+  for(const l of list){if(l.TipoTransacao===3)continue;const id=l.CategoriaId??null,subId=l.SubCategoriaId??null,name=l.Categoria||'Sem categoria';
+   add(cats,String(id),{id,name,cat:'',color:l.CategoriaCor||'#64748b'},l);
+   add(subs,id+':'+subId,{id:subId,categoryId:id,name:l.SubCategoria||(subId==null?'Sem subcategoria':'Subcategoria #'+subId),cat:name},l);
+  }
+  return {cats,subs};
+ };
+ const {cats,subs}=group(rows),prior=group(oldRows);
+ const categories=[...cats.values()].map(withResult).sort(rank),subcategories=[...subs.values()].map(withResult).sort(rank);
+ const children=new Map<any,any[]>();for(const sub of subcategories){const list=children.get(sub.categoryId)||[];list.push(sub);children.set(sub.categoryId,list);}
+ const categoryTree=categories.map(c=>({...c,children:children.get(c.id)||[]}));
+ const categoryComparison=[...new Set([...cats.keys(),...prior.cats.keys()])].map(key=>{const a=cats.get(key),p=prior.cats.get(key),meta=a||p;return {id:meta.id,name:meta.name,color:meta.color,receitas:a?.receitas||0,despesas:a?.despesas||0,previousIncome:p?.receitas||0,previousExpense:p?.despesas||0,expenseDelta:(a?.despesas||0)-(p?.despesas||0),incomeDelta:(a?.receitas||0)-(p?.receitas||0)};}).sort((a,b)=>Math.abs(b.expenseDelta)-Math.abs(a.expenseDelta)||Math.abs(b.incomeDelta)-Math.abs(a.incomeDelta)||a.name.localeCompare(b.name,'pt-BR'));
+ const monthGroups=new Map<string,any[]>();for(const l of rows){const group=monthGroups.get(l.period)||[];group.push(l);monthGroups.set(l.period,group);}
+ let cumulative=0;
+ const monthly=Array.from({length:duration},(_,i)=>{const period=shifted(start+'-01',i).slice(0,7),s=summary(monthGroups.get(period)||[]);cumulative+=s.resultado;return {period,...s,cumulative};});
+ const complete=!category&&!subcategory&&type==='all'&&status==='all'&&installment==='all'&&!needle;
+ const acc=new Map(names.filter(a=>eligible(a.ContaId)).map(a=>[a.ContaId,{id:a.ContaId,name:a.NomeConta,color:a.Cor,active:!!a.Ativo,receitas:0,despesas:0,transfIn:0,transfOut:0,count:0,opening:fromDb(a.SaldoInicial),openingEffective:fromDb(a.SaldoInicial),netEffective:0}]));
+ const netMove=(l:any,fn:(a:any,v:number)=>void)=>{const a=acc.get(l.ContaId),dest=acc.get(l.ContaDestinoId);if(a)fn(a,l.TipoTransacao===1?l.amount:-l.amount);if(l.TipoTransacao===3&&dest)fn(dest,l.amount);};
+ if(complete)for(const l of allRows)if(l.period&&l.period<start)netMove(l,(a,v)=>{a.opening+=v;if(l.Pago)a.openingEffective+=v;});
+ for(const l of rows){const a=acc.get(l.ContaId),dest=acc.get(l.ContaDestinoId);
+  if(a){a.count++;if(l.TipoTransacao===1)a.receitas+=l.amount;else if(l.TipoTransacao===2)a.despesas+=l.amount;else a.transfOut+=l.amount;}
+  if(l.TipoTransacao===3&&dest){dest.transfIn+=l.amount;if(dest!==a)dest.count++;}
+  if(l.Pago)netMove(l,(a,v)=>a.netEffective+=v);
+ }
+ const accounts=[...acc.values()].filter(a=>a.count||account===a.id||complete&&(a.opening||a.openingEffective)).map(a=>{const net=a.receitas-a.despesas+a.transfIn-a.transfOut;return {...a,net,opening:complete?a.opening:null,closing:complete?a.opening+net:null,openingEffective:complete?a.openingEffective:null,closingEffective:complete?a.openingEffective+a.netEffective:null};});
+ const accountTotals=accounts.reduce((a,x)=>{for(const k of ['receitas','despesas','transfIn','transfOut','net','netEffective'])a[k]+=x[k];if(complete){for(const k of ['opening','closing','openingEffective','closingEffective'])a[k]+=x[k];}return a;},{receitas:0,despesas:0,transfIn:0,transfOut:0,net:0,netEffective:0,opening:complete?0:null,closing:complete?0:null,openingEffective:complete?0:null,closingEffective:complete?0:null} as any);
+ const [ey,em]=end.split('-').map(Number),[sy,sm]=start.split('-').map(Number);const dayCount=Math.round((Date.UTC(ey,em,1)-Date.UTC(sy,sm-1,1))/86400000);
+ const sortedTop=(type:number)=>rows.filter(l=>l.TipoTransacao===type).sort((a,b)=>b.amount-a.amount||b.LancamentoId-a.LancamentoId).slice(0,10);
+ const descriptions=(type:number)=>{const m=new Map<string,any>();for(const l of rows)if(l.TipoTransacao===type){const name=String(l.Descricao||'Sem descrição').trim()||'Sem descrição',k=norm(name),x=m.get(k)||{name,value:0,count:0};x.value+=l.amount;x.count++;m.set(k,x);}return [...m.values()].sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name,'pt-BR'));};
+ const transferMap=new Map<string,any>();
+ for(const l of rows)if(l.TipoTransacao===3){const k=l.ContaId+':'+(l.ContaDestinoId??'none'),x=transferMap.get(k)||{originId:l.ContaId,destinationId:l.ContaDestinoId??null,origin:l.NomeConta||'Sem origem',destination:l.Destino||'Sem destino identificado',value:0,count:0,effective:0};x.value+=l.amount;x.count++;if(l.Pago)x.effective+=l.amount;transferMap.set(k,x);}
+ const transferRoutes=[...transferMap.values()].sort((a,b)=>b.value-a.value||a.origin.localeCompare(b.origin,'pt-BR'));
+ const filters={inicio:start,fim:end,base:basis,conta:account,categoria:category,subcategoria:subcategory,tipo:type,status,parcelado:installment,comparacao:compare,escopo:scope,q:query};
+ const categoryName=category==='none'?'Sem categoria':category?one(db,'SELECT Nome FROM Categorias WHERE CategoriaId=?',category)?.Nome:null;
+ const subcategoryName=subcategory==='none'?'Sem subcategoria':subcategory?one(db,'SELECT Nome FROM SubCategorias WHERE SubCategoriaId=?',subcategory)?.Nome:null;
+ const labels={account:account?accountMap.get(account)?.NomeConta:null,category:categoryName,subcategory:subcategoryName,scope:scope==='all'?'Todas as contas':scope==='active'?'Contas ativas':'Contas do painel'};
+ return {start,end,basis,account,filters,labels,complete,summary:sum,previous,monthly,categories,subcategories,categoryTree,categoryComparison,accounts,accountTotals,analytics:{days:dayCount,months:duration,averageIncomeDay:Math.round(sum.receitas/dayCount),averageExpenseDay:Math.round(sum.despesas/dayCount),averageIncomeMonth:Math.round(sum.receitas/duration),averageExpenseMonth:Math.round(sum.despesas/duration),margin:sum.receitas?sum.resultado/sum.receitas*100:null,positiveMonths:monthly.filter(x=>x.resultado>0).length,negativeMonths:monthly.filter(x=>x.resultado<0).length,uncategorized:rows.filter(l=>l.TipoTransacao!==3&&l.CategoriaId==null).length,undated:allRows.filter(l=>match(l)&&!l.period).length,topIncome:sortedTop(1),topExpense:sortedTop(2),incomeDescriptions:descriptions(1),expenseDescriptions:descriptions(2),transferRoutes},rows};
 }
 
 // v0.4 — cards are ordinary accounts, selected by the account type or legacy names.

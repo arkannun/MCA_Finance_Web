@@ -1,3 +1,5 @@
+import {reportQuery,reportCsv} from './report-export.ts';
+import {buildReportPdf} from './report-pdf.ts';
 import {householdOverview,saveHouseholdRule,deleteHouseholdRule} from './household.ts';
 import {automaticRules,findSuggestions,saveAutomaticRule,deleteAutomaticRules} from './db.ts';
 import {createServer} from 'node:http';
@@ -178,7 +180,14 @@ const handler=async(req:any,res:any)=>{
   const budgetMatch=path.match(/^\/api\/budgets\/(\d+)$/);
   if(budgetMatch&&method==='PUT')return json(res,200,{id:saveBudget(db,await body(req),Number(budgetMatch[1]))});
   if(budgetMatch&&method==='PATCH'){const b=await body(req);setBudgetActive(db,Number(budgetMatch[1]),b.ativo);return json(res,200,{ok:true});}
-  if(path==='/api/report'&&method==='GET')return json(res,200,financialReport(db,{inicio:url.searchParams.get('inicio')||period,fim:url.searchParams.get('fim')||period,base:url.searchParams.get('base'),conta:url.searchParams.get('conta')}));
+  if(path==='/api/report'&&method==='GET')return json(res,200,financialReport(db,reportQuery(url,period)));
+  if(path==='/api/report/export'&&method==='GET'){
+   const r=financialReport(db,reportQuery(url,period)),format=url.searchParams.get('format')||'csv',view=url.searchParams.get('view')||(format==='pdf'?'summary':'transactions');
+   if(format!=='pdf'&&format!=='csv')throw Error('Formato inválido.');
+   const data=format==='pdf'?buildReportPdf(r,view):Buffer.from(reportCsv(r,view),'utf8');
+   const filename='MCA-Relatorio-'+view+'-'+r.start+'-a-'+r.end+'.'+format;
+   res.writeHead(200,{'Content-Type':format==='pdf'?'application/pdf':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="'+filename+'"','Content-Length':data.length,'Cache-Control':'no-store'});res.end(data);return;
+  }
   if(path==='/api/transactions/advanced'&&method==='POST')return json(res,200,advancedTransactions(db,await body(req)));
   if(path==='/api/recurrences'&&method==='GET')return json(res,200,{items:listRecurrences(db),auto:recurrenceAuto(db),periods:recurrencePeriods()});
   if(path==='/api/recurrences'&&method==='POST'){const b=await body(req);return json(res,201,{id:createRecurrence(db,Number(b.origem),b)});}

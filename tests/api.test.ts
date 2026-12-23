@@ -31,6 +31,13 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/budgets','POST',{nome:'Teste orçamento',valor:'200',tipo:3,inicio:'2027-01-01',contas:[lk.accounts[0].ContaId],categorias:[]});assert.equal(r.status,201);
  r=await call('/budgets?reference=2027-01-15');assert.equal(r.status,200);assert.equal((await r.json() as any[])[0].current.total,10025);
  r=await call('/report?inicio=2027-01&fim=2027-01&base=competencia&conta='+lk.accounts[0].ContaId);assert.equal(r.status,200);const rp=await r.json() as any;assert.equal(rp.summary.despesas,10025);assert.equal(rp.categoryTree.length,1);assert.equal(rp.categoryTree[0].despesas,10025);assert.equal(rp.categoryTree[0].children[0].id,null);assert.equal(rp.categoryTree[0].children[0].despesas,10025);
+ r=await fetch(origin+'/api/report/export?format=pdf&view=summary&inicio=2027-01&fim=2027-01');assert.equal(r.status,401);
+ const reportParams='inicio=2027-01&fim=2027-01&base=competencia&conta='+lk.accounts[0].ContaId+'&tipo=2';
+ r=await call('/report?'+reportParams);assert.equal(r.status,200);assert.equal((await r.json() as any).summary.despesas,10025);
+ r=await call('/report/export?format=csv&view=categories&'+reportParams);assert.equal(r.status,200);assert.match(r.headers.get('content-type')!,/text\/csv/);assert.match(await r.text(),/100,25/);
+ r=await call('/report/export?format=pdf&view=detailed&'+reportParams);assert.equal(r.status,200);assert.match(r.headers.get('content-type')!,/application\/pdf/);assert.match(r.headers.get('content-disposition')!,/attachment/);assert.ok(Buffer.from(await r.arrayBuffer()).subarray(0,8).toString().startsWith('%PDF-1.4'));
+ r=await call('/report/export?format=csv&view=bad&'+reportParams);assert.equal(r.status,400);
+ 
  r=await call('/cards?months=12');assert.equal(r.status,200);const cards=await r.json() as any;assert.equal(cards.accounts.length,1);assert.equal(cards.accounts[0].months.length,12);assert.ok(cards.accounts[0].months[0].despesas>0);
  r=await call('/cards?months=37');assert.equal(r.status,400);
  const cardId=cards.accounts[0].id,currentMonth=cards.start;

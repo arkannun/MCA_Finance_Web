@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.15.0
+# Manual de recursos — MCA Finance Web v0.16.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -151,4 +151,32 @@ O acesso HTTP atual não mudou; para inscrição push e operações sensíveis n
 
 ### Validação e limitações
 Testes automatizados cobrem a API autenticada, integridade SQLite, restauração, retenção e ambiente, agendamentos, deduplicação, criptografia Web Push/VAPID e SMTP TLS com servidor local de teste. O envio ao provedor real e a confiança/instalação de certificados no Windows e nos celulares precisam ser validados pelo proprietário. O servidor não é um serviço público e não possui auditoria completa de administração.
+
+
+
+## Relatórios financeiros (v0.16)
+
+### Painel analítico de relatórios
+Menu **Relatórios**. Seis visões com os mesmos filtros e totais:
+- **Visão geral:** receitas, despesas, resultado, margem, transferências; gráficos de fluxo mensal, receitas/despesas por categoria, resultado acumulado, composição exclusiva (parceladas, recorrentes não parceladas e demais despesas) e efetivação. Indicadores de médias diárias e mensais, movimentação sem transferências, 10 maiores entradas/saídas e demonstrativo mensal com totalização. Meses sem movimento continuam no período.
+- **Categorias:** árvore com total pai e subcategorias alternadas em tons da cor registrada (temas claro e escuro), ordenação, expansão e detalhamento dos lançamentos. Gráficos por descrição de receitas e despesas (até 12 maiores; exportação completa). Textos são agrupados ignorando diferenças de acentos, maiúsculas e espaços, sem classificação automática por palavras-chave.
+- **Contas e saldos:** totais por conta, transferências recebidas/enviadas e movimento líquido. Saldos de referência iniciais/finais projetados e efetivados: saldo inicial cadastrado + movimentos anteriores ao mês inicial, considerando a base escolhida. O saldo final soma o movimento do intervalo. Saldos de referência não equivalem a extratos bancários; não aparecem quando filtros de lançamento selecionam apenas uma parte dos movimentos.
+- **Comparativos:** período anterior de mesma duração ou seleção deslocada 12 meses. Variação absoluta e percentual de receitas/despesas por categoria, inclusive categorias que aparecem apenas na comparação. Se a base comparativa for zero não se inventa percentual. Intervalos superiores a 12 meses podem sobrepor-se ao comparativo de 12 meses.
+- **Transferências:** consolidação por conta de origem e destino, totais, efetivadas, programadas e transferências individuais. Cada par vinculado é contado uma única vez pelo registro de origem; pagamento de cartão por transferência não é nova despesa. Transferências legadas sem vínculo são exibidas conforme registros existentes, sem correção automática.
+- **Lançamentos:** lista completa paginada em blocos de 40, ordenável por período e maior/menor valor; competência da análise, data de pagamento, descrição, conta, destino, classificação, parcela e situação.
+
+### Filtros e períodos
+Até 60 meses, com atalhos para mês corrente/anterior, 3/6/12 meses, ano até hoje, ano completo e ano anterior. Escolha competência contábil, competência de exibição ou data de pagamento registrada; conta, escopo (todas, ativas ou ativas que aparecem no painel), categoria, subcategoria, tipo, situação, parcelamento e busca pela descrição. Filtros são aplicados também ao período comparativo e aos arquivos exportados. Filtro por categoria/subcategoria exclui transferências. A data de pagamento inclui efetivadas e programadas; filtre situação se quiser apenas efetivadas. Lançamentos sem período válido na base selecionada são informados e ficam fora da análise.
+
+### PDF profissional e CSV
+O botão **Gerar PDF** oferece:
+1. **Analítico:** relatório financeiro A4 com identidade MCA, gráficos vetoriais, valores e texto selecionáveis, cabeçalhos de tabela repetidos, páginas numeradas, resumo, comparação, demonstrativos, saldos (quando aplicáveis), categorias/subcategorias coloridas, receitas/despesas por descrição, ranking e transferências.
+2. **Completo com lançamentos:** acrescenta todos os lançamentos lógicos da seleção, até 25 mil registros por PDF; para conjuntos maiores, reduza o intervalo ou exporte CSV.
+O PDF é gerado no servidor por código Node.js sem serviços externos e sem dependências adicionais. O formato possui texto em português/WinAnsi; caracteres fora dessa codificação, como emojis específicos, podem aparecer como interrogação. A opção **Imprimir visão** continua disponível no navegador, mas a apresentação PDF recomendada é a dedicada. Os CSVs incluem lançamentos, demonstrativo mensal, categorias/subcategorias, contas/saldos, comparação por categoria, descrições e transferências. Os subtotais de categoria NÃO devem ser somados com as linhas filhas. Valores formatados em reais, delimitador ponto e vírgula, UTF-8 com BOM; células de texto que poderiam ser interpretadas como fórmulas são protegidas.
+
+### Integridade dos cálculos
+As apurações usam centavos inteiros e o mesmo livro de lançamentos da aplicação. Não alteram lançamentos, recorrências, competência nem saldos cadastrados. Pagamentos de cartão por transferência ficam fora de receitas/despesas. Antecipação de parcelas e descontos são refletidos na base selecionada, sem duplicidade; resultados acumulados representam o resultado no intervalo, não patrimônio. Médias diárias dividem pelo total de dias corridos e médias mensais por todos os meses do intervalo. O PDF, CSV e a visão web utilizam a mesma função de apuração. Os relatórios especializados dos módulos de Obras, Veículos, Investimentos e Rateio continuam disponíveis; seus PDFs específicos ainda dependem do mecanismo de impressão.
+
+### Validação
+110 testes automatizados aprovados. Inclui filtros, comparação, abertura e fechamento de contas, CSV, PDF, paginação, autenticação, DOM simulado e antecipação individual das parcelas. Comparação independente dos totais em 74 combinações de competência/base (27 contábeis, 27 de exibição, 20 por pagamento) de uma cópia privada do banco original, sem alterar os registros ou a origem. O PDF de demonstração foi renderizado e inspecionado; a interface de computador/celular ainda requer teste visual no navegador do proprietário.
 

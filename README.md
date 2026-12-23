@@ -1,18 +1,44 @@
-# MCA Finance Web — versão 0.15.0 (notificações e backups)
+# MCA Finance Web — versão 0.16.0 (relatórios analíticos e PDF profissional)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.15.0)
+## Atualização direta (v0.16.0)
 
-Esta entrega porta lembretes por e-mail e notificação Web Push e adiciona gerenciamento de backups e restauração. A migração automática cria uma tabela de regras de notificação e importa os lembretes antigos desativados, sem reescrever lançamentos financeiros. Não é necessário reimportar o banco.
+Esta entrega moderniza os relatórios financeiros, implementa demonstrativos por conta e PDF A4 nativo. Não há migração de esquema nem alteração de lançamentos; nenhuma configuração de HTTPS, credencial de e-mail, backup ou dispositivo inscrito é substituída. Não é necessário reimportar o banco.
 
-1. Crie um **backup** em Configurações antes de atualizar, porque esta versão acrescenta tabelas auxiliares ao banco.
+1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.15.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.16.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.16 — Relatórios financeiros
+
+### Painel analítico de relatórios
+Menu **Relatórios**. Seis visões com os mesmos filtros e totais:
+- **Visão geral:** receitas, despesas, resultado, margem, transferências; gráficos de fluxo mensal, receitas/despesas por categoria, resultado acumulado, composição exclusiva (parceladas, recorrentes não parceladas e demais despesas) e efetivação. Indicadores de médias diárias e mensais, movimentação sem transferências, 10 maiores entradas/saídas e demonstrativo mensal com totalização. Meses sem movimento continuam no período.
+- **Categorias:** árvore com total pai e subcategorias alternadas em tons da cor registrada (temas claro e escuro), ordenação, expansão e detalhamento dos lançamentos. Gráficos por descrição de receitas e despesas (até 12 maiores; exportação completa). Textos são agrupados ignorando diferenças de acentos, maiúsculas e espaços, sem classificação automática por palavras-chave.
+- **Contas e saldos:** totais por conta, transferências recebidas/enviadas e movimento líquido. Saldos de referência iniciais/finais projetados e efetivados: saldo inicial cadastrado + movimentos anteriores ao mês inicial, considerando a base escolhida. O saldo final soma o movimento do intervalo. Saldos de referência não equivalem a extratos bancários; não aparecem quando filtros de lançamento selecionam apenas uma parte dos movimentos.
+- **Comparativos:** período anterior de mesma duração ou seleção deslocada 12 meses. Variação absoluta e percentual de receitas/despesas por categoria, inclusive categorias que aparecem apenas na comparação. Se a base comparativa for zero não se inventa percentual. Intervalos superiores a 12 meses podem sobrepor-se ao comparativo de 12 meses.
+- **Transferências:** consolidação por conta de origem e destino, totais, efetivadas, programadas e transferências individuais. Cada par vinculado é contado uma única vez pelo registro de origem; pagamento de cartão por transferência não é nova despesa. Transferências legadas sem vínculo são exibidas conforme registros existentes, sem correção automática.
+- **Lançamentos:** lista completa paginada em blocos de 40, ordenável por período e maior/menor valor; competência da análise, data de pagamento, descrição, conta, destino, classificação, parcela e situação.
+
+### Filtros e períodos
+Até 60 meses, com atalhos para mês corrente/anterior, 3/6/12 meses, ano até hoje, ano completo e ano anterior. Escolha competência contábil, competência de exibição ou data de pagamento registrada; conta, escopo (todas, ativas ou ativas que aparecem no painel), categoria, subcategoria, tipo, situação, parcelamento e busca pela descrição. Filtros são aplicados também ao período comparativo e aos arquivos exportados. Filtro por categoria/subcategoria exclui transferências. A data de pagamento inclui efetivadas e programadas; filtre situação se quiser apenas efetivadas. Lançamentos sem período válido na base selecionada são informados e ficam fora da análise.
+
+### PDF profissional e CSV
+O botão **Gerar PDF** oferece:
+1. **Analítico:** relatório financeiro A4 com identidade MCA, gráficos vetoriais, valores e texto selecionáveis, cabeçalhos de tabela repetidos, páginas numeradas, resumo, comparação, demonstrativos, saldos (quando aplicáveis), categorias/subcategorias coloridas, receitas/despesas por descrição, ranking e transferências.
+2. **Completo com lançamentos:** acrescenta todos os lançamentos lógicos da seleção, até 25 mil registros por PDF; para conjuntos maiores, reduza o intervalo ou exporte CSV.
+O PDF é gerado no servidor por código Node.js sem serviços externos e sem dependências adicionais. O formato possui texto em português/WinAnsi; caracteres fora dessa codificação, como emojis específicos, podem aparecer como interrogação. A opção **Imprimir visão** continua disponível no navegador, mas a apresentação PDF recomendada é a dedicada. Os CSVs incluem lançamentos, demonstrativo mensal, categorias/subcategorias, contas/saldos, comparação por categoria, descrições e transferências. Os subtotais de categoria NÃO devem ser somados com as linhas filhas. Valores formatados em reais, delimitador ponto e vírgula, UTF-8 com BOM; células de texto que poderiam ser interpretadas como fórmulas são protegidas.
+
+### Integridade dos cálculos
+As apurações usam centavos inteiros e o mesmo livro de lançamentos da aplicação. Não alteram lançamentos, recorrências, competência nem saldos cadastrados. Pagamentos de cartão por transferência ficam fora de receitas/despesas. Antecipação de parcelas e descontos são refletidos na base selecionada, sem duplicidade; resultados acumulados representam o resultado no intervalo, não patrimônio. Médias diárias dividem pelo total de dias corridos e médias mensais por todos os meses do intervalo. O PDF, CSV e a visão web utilizam a mesma função de apuração. Os relatórios especializados dos módulos de Obras, Veículos, Investimentos e Rateio continuam disponíveis; seus PDFs específicos ainda dependem do mecanismo de impressão.
+
+### Validação
+110 testes automatizados aprovados. Inclui filtros, comparação, abertura e fechamento de contas, CSV, PDF, paginação, autenticação, DOM simulado e antecipação individual das parcelas. Comparação independente dos totais em 74 combinações de competência/base (27 contábeis, 27 de exibição, 20 por pagamento) de uma cópia privada do banco original, sem alterar os registros ou a origem. O PDF de demonstração foi renderizado e inspecionado; a interface de computador/celular ainda requer teste visual no navegador do proprietário.
 
 ## Novidades da v0.15 — Notificações e backups
 
@@ -212,7 +238,7 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Exemplo: compra em doze parcelas de 08/2026 até 07/2027. Filtre 01/2027 a 07/2027, marque as sete parcelas, abra Editar seleção, escolha competência 12/2026 e pagamento 22/12/2026; ou use Antecipar para hoje. Para aplicar um desconto, escolha novo total e informe o total efetivamente pago pelas sete parcelas. Os centavos são distribuídos sem diferença, preservando IDs e vínculos.
 - Consulte a prévia com valores e datas antes/depois; confirme e aplique. A transação é atômica; se um registro mudar entre prévia e confirmação, será necessário rever a prévia. Alterações de registros já efetivados exigem confirmação extra. Transferências vinculadas são espelhadas; vínculos especiais continuam protegidos.
 - **Orçamentos**: cadastrar e editar limites, períodos, conta, categorias/subcategorias, histórico, medidores e pausa/reativação. Considera despesas pelo pagamento; quando ausente, utiliza competência. Inclui despesas programadas. Não oferece envio de alertas ainda.
-- **Relatórios**: intervalo de até 60 meses, competência contábil, de exibição ou pagamento, filtro por conta, comparação com intervalo anterior equivalente, totais por mês, conta, categoria e subcategoria. Transferências não integram receitas/despesas. Exportação CSV e impressão/salvar como PDF pelo navegador.
+- **Relatórios**: painel analítico completo com filtros, comparação por intervalo anterior ou ano anterior, demonstrativos mensais, contas, saldos, categorias e subcategorias, receitas/despesas por descrição, transferências e lançamentos, exportações CSV e PDF A4 dedicado (v0.16).
 
 ## Novidades da v0.2
 

@@ -53,6 +53,12 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal((byId.get('flow-chart').innerHTML.match(/data-flow-month=/g)||[]).length,12);
  assert.match(byId.get('flow-readout').innerHTML,/Resultado/);
  runInContext('drawFinancialReport(demoReport)',context);const reportHtml=byId.get('content').innerHTML;assert.match(reportHtml,/flow-chart-scroll/);assert.match(reportHtml,/Totais por categoria e subcategoria/);assert.match(reportHtml,/TOTAL GERAL/);assert.match(reportHtml,/Sem subcategoria/);
+ assert.match(reportHtml,/Resultado acumulado/);assert.match(reportHtml,/Saldos de referência/);assert.match(reportHtml,/Variação por categoria/);assert.match(reportHtml,/Transferências entre contas/);assert.match(reportHtml,/Gerar PDF/);
+ const reportTabs=nodes.filter(x=>x.dataset.reportTab);assert.equal(reportTabs.length,6);
+ reportTabs.find(x=>x.dataset.reportTab==='accounts').onclick();assert.ok(nodes.find(x=>x.dataset.reportView==='overview').hidden);assert.equal(nodes.find(x=>x.dataset.reportView==='accounts').hidden,false);
+ reportTabs.find(x=>x.dataset.reportTab==='overview').onclick();
+ byId.get('report-pdf').onclick();assert.match(byId.get('dialog-body').innerHTML,/Completo com lançamentos/);byId.get('dialog').close();
+ 
  // The report carries a separately derived palette for every category, including
  // neutral fallback; no classification or amount is changed to style a row.
  const palettes=Array.from(reportHtml.matchAll(/<tbody class="tree-group" style="([^"]+)"/g)).map(m=>m[1]);

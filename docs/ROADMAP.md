@@ -62,7 +62,7 @@ Oito testes automatizados: saldo, transferências, parcelamento, competência de
 | Cartões | Etapa funcional portada na v0.10, incluindo ciclo, fechamento manual, pagamento e antecipação individual; funcionamento geral confirmado pelo proprietário | Integração automática com operadoras e validação de uso real |
 | Categorias automáticas (FrmCadCategoriaAutomatica) | Portado na v0.13: criação, edição, filtros, ordenação, contas e exclusão em lote | Validar uso real; revisão/fusão de duplicatas legadas e atalhos específicos podem ser refinados |
 | Mensagens e configurações (FrmCadMensagens, FrmConfiguracoes) | Portado na v0.15: e-mail TLS e notificações Web Push opt-in, agenda, gestão de dispositivos, histórico técnico, backup/restauração pela interface | Validar entrega real no celular/e-mail e certificado Windows; auditoria administrativa completa |
-| Relatórios especializados e exportações | Relatórios web/CSV/PDF por impressão | PDF paginado dedicado, exportação de categorias/subcategorias, fluxos de revisão/exportação e demonstrativos por conta |
+| Relatórios financeiros e exportações | v0.16: seis visões analíticas, filtros avançados, comparativos, saldos de referência, rankings, CSV por visão e PDF A4 dedicado | Validar layout em uso real; PDFs específicos de investimentos, veículos, obras e rateio |
 | Rateio doméstico (FrmFeu) | Portado na v0.14: categorias/subcategorias, fixos, percentuais, vigências, gráficos, memória de cálculo e CSV/PDF | Validar seleção de classificações e parâmetros reais na instalação privada |
 | Lançamentos e recorrências | Portado em grande parte | Testar paridade de filtros, seleção, atalhos, valores legados, robustez das regras e saldos históricos |
 | Migração e segurança | Parcial | Validação final de paridade e testes reais de celular/Windows; HTTPS doméstico opcional e restauração segura implementados |
@@ -82,9 +82,9 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 72 testes automatizados aprovados, incluindo seis novos testes de obras: períodos, grupo completo de parcelas, conflito de períodos, classificação, vínculos legados, avulsos, ignorados, encerramento/reabertura, exclusão protegida, antecipação de cartão em valores individuais e reconciliação com relatórios. Testes existentes de API e DOM simulado estendidos às operações e às seis abas de Obras. Consulta em cópia do banco original com comparação de hashes das tabelas e checagem de integridade; sem alteração dos dados existentes nem da origem. Os testes de atualização direta e por atualizador preservam o banco e a autenticação. Nenhuma migração de esquema: utiliza as tabelas originais e a tabela de configuração para vínculo manual. O layout no navegador real e a validação dos totais com o proprietário continuam necessários.
 
 ## Próximas entregas sugeridas
-1. Relatórios especializados, PDF paginado dedicado, exportações por conta e categorias/subcategorias.
-2. Auditoria de paridade de lançamentos/recorrências/contas, filtros e atalhos, revisão de casos legados, validação final em Windows/celular.
-3. Alertas de orçamento por canais opt-in e auditoria administrativa completa; avaliar histórico real de cotações e integrações somente se solicitadas.
+1. Auditoria de paridade de lançamentos/recorrências/contas, filtros e atalhos, revisão de casos legados, validação final em Windows/celular.
+2. PDFs dedicados dos módulos especializados (investimentos, veículos, obras e rateio), se desejado.
+3. Alertas de orçamento por canais opt-in e auditoria administrativa; avaliar histórico real de cotações e integrações somente se solicitadas.
 
 ## Validação v0.12
 80 testes automatizados aprovados, incluindo oito novos testes de veículos: migração do esquema legado; associação retroativa e automática (IPVA, multas, impostos, seguro e demais subcategorias); principal, troca individual/em lote e parcelas, exclusões/reativações, recorrências, reclassificações, antecipação individual de valores, consumo ponderado por tanque cheio/parcial e GNV separado, consistência de históricos técnicos com os lançamentos e alertas. API autenticada e interface DOM simulada ampliadas às seis abas. A cópia privada da base original foi migrada e teve quantidade/soma elegível conferidas, sem reescrever os registros originais. O ZIP não inclui data, banco ou credenciais. A migração das tabelas auxiliares ocorre ao iniciar; exige backup prévio recomendado. Validação visual e funcional pelo proprietário no Windows e celular ainda necessária.
@@ -103,3 +103,8 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 ## Validação v0.15
 
 104 testes automatizados aprovados, incluindo DOM simulado, API, backend, SMTP TLS local e criptografia Web Push. Notificações por e-mail SMTP/TLS e Web Push, agendamento e envio opt-in apenas; nenhum Telegram ou caixa de mensagens. Regras legadas migradas inativas e preservadas; deduplicação persistente. Backups online manuais e automáticos com retenção seletiva, importação, download, conferência, restauração pela interface, backup prévio e preservação de autenticação. HTTPS local opcional, sem expor rede/internet. Testes de criptografia, SMTP local, API e cópia privada do banco original com integridade e hash da origem conferidos. Envio real, confiança do certificado Windows/celular e paridade visual ainda precisam de validação pelo proprietário. A política de backup e credenciais ficam fora do banco financeiro.
+
+
+## Validação v0.16
+
+110 testes aprovados, incluindo cálculos de períodos, categorias, saldos de referência, transferências, parcelas individuais, CSVs, PDF A4 com paginação, DOM simulado e API autenticada. Conferência em 74 combinações de competência/base numa cópia privada do SQLite original, sem reescrever registros financeiros ou modificar a origem. O PDF de demonstração foi renderizado e conferido. Não há migração adicional ou alteração de notificações/backup. A etapa de validação visual no navegador real do proprietário e paridade final dos demais módulos permanece pendente.
