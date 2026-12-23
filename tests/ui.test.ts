@@ -4,11 +4,11 @@ import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createContext,runInContext} from 'node:vm';
-import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement} from '../src/investments.ts';
+import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
 import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
 // and runtime exceptions in the actual application render functions.
-test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',t=>{
+test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
  const tmp=mkdtempSync(join(tmpdir(),'mca-ui-'));const db=openDb(join(tmp,'demo.db'));t.after(()=>{db.close();rmSync(tmp,{recursive:true,force:true});});seedDemo(db);
  const dir=resolve(import.meta.dirname,'../public'),html=readFileSync(join(dir,'index.html'),'utf8'),js=readFileSync(join(dir,'app.js'),'utf8').replace("api('/session').then(showApp).catch(showLogin);","");
  const byId=new Map<string,any>(),nodes:any[]=[];
@@ -63,7 +63,11 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  saveInvestmentMovement(db,{carteira:wallet,ativo:asset,tipo:1,quantidade:'2',valor:'20',data:'2020-01-01'});
  Object.assign(context,{demoInvestments:investmentsOverview(db)});
  runInContext('drawInvestments(demoInvestments)',context);assert.match(byId.get('content').innerHTML,/Investimentos/);assert.match(byId.get('inv-body').innerHTML,/Distribuição por tipo/);assert.match(byId.get('inv-body').innerHTML,/Proventos recebidos · 12 meses/);assert.match(byId.get('inv-body').innerHTML,/Ativo demo/);
- for(const tab of ['movements','pending','registry','market']){runInContext("invTab="+JSON.stringify(tab)+";drawInvestments(demoInvestments)",context);assert.ok(byId.get('inv-body').innerHTML.length>80);}
+ for(const tab of ['movements','pending','registry','market','results']){runInContext("invTab="+JSON.stringify(tab)+";drawInvestments(demoInvestments)",context);assert.ok(byId.get('inv-body').innerHTML.length>80);}
+ assert.match(byId.get('inv-body').innerHTML,/Retorno simples/);assert.match(byId.get('inv-body').innerHTML,/Exportar CSV/);
+ Object.assign(context,{fetch:async(path:string)=>{assert.match(path,/investments\/history/);return {ok:true,json:async()=>investmentHistory(db,{months:12})};}});
+ runInContext("invTab='history';drawInvestments(demoInvestments)",context);
+ await new Promise(r=>setTimeout(r,0));assert.match(byId.get('inv-history-data').innerHTML,/Evolução do custo em carteira/);assert.match(byId.get('inv-history-data').innerHTML,/Demonstrativo mensal/);assert.equal(byId.get('inv-hist-csv').disabled,false);
  runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);assert.match(byId.get('content').innerHTML,/card-other-key/);assert.match(byId.get('content').innerHTML,/card-installment-bar/);assert.match(byId.get('content').innerHTML,/Laranja com listras/);
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);

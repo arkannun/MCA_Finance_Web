@@ -45,7 +45,18 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/investments/assets','POST',{carteira:wallet,nome:'Ativo API',tipo:2,cotacao:'15'});assert.equal(r.status,201);const asset=(await r.json() as any).id;
  r=await call('/investments/movements','POST',{carteira:wallet,ativo:asset,tipo:1,quantidade:'2',valor:'20',data:'2020-01-01'});assert.equal(r.status,201);const movement=(await r.json() as any).id;
  r=await call('/investments');assert.equal(r.status,200);const investments=await r.json() as any;assert.equal(investments.positions.find((x:any)=>x.InvestimentoId===asset).current,3000);
+ r=await call('/investments/history?months=6&carteira='+wallet+'&ativo=a:'+asset);assert.equal(r.status,200);const hist=await r.json() as any;assert.equal(hist.rows.length,6);assert.equal(hist.rows.at(-1).cost,2000);
+ r=await call('/investments/history?months=999');assert.equal(r.status,400);
+ r=await call('/investments/assets/'+asset,'DELETE');assert.equal(r.status,400);
+ r=await call('/investments/quote-schedule','PUT',{enabled:true,hours:24});assert.equal(r.status,400); // demo does not issue background requests
+ r=await call('/investments/quote-schedule','PUT',{enabled:false,hours:12});assert.equal(r.status,200);
+ const fixed=await call('/investments/assets','POST',{carteira:wallet,nome:'CDB API',tipo:3,percentualCDI:'100'});assert.equal(fixed.status,201);const cdb=(await fixed.json() as any).id;
+ r=await call('/investments/cdi-policy/'+cdb,'PUT',{tax:'cdb',fifo:true,maturity:'2027-12-31'});assert.equal(r.status,200);
+ r=await call('/investments');assert.equal((await r.json() as any).assets.find((x:any)=>x.InvestimentoId===cdb).cdiPolicy.tax,'cdb');
  r=await call('/investments/movements/'+movement,'DELETE');assert.equal(r.status,200);
+ r=await call('/investments/assets/'+asset,'DELETE');assert.equal(r.status,200);
+ r=await call('/investments/assets/'+cdb,'DELETE');assert.equal(r.status,200);
+ r=await call('/investments/portfolios/'+wallet,'DELETE');assert.equal(r.status,200);
  r=await call('/modules');assert.equal(r.status,200);
  r=await call('/backup','POST',{});assert.equal(r.status,200);
  r=await call('/logout','POST',{});assert.equal(r.status,200);r=await call('/dashboard');assert.equal(r.status,401);

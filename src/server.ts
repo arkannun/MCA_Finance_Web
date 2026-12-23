@@ -5,8 +5,8 @@ import {randomBytes,scryptSync,timingSafeEqual,randomUUID} from 'node:crypto';
 import {networkInterfaces} from 'node:os';
 import {backup} from 'node:sqlite';
 import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
-import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement} from './investments.ts';
-import {refreshMarketQuotes,refreshCdi} from './market.ts';
+import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
+import {refreshMarketQuotes,refreshCdi,setCdiPolicy,setQuoteSchedule,scheduledQuoteTick} from './market.ts';
 const args=process.argv.slice(2);
 const lan=args.includes('--lan'),demo=args.includes('--demo');
 const data=resolve(process.env.MCA_DATA_DIR||join(root,'data'));
@@ -26,6 +26,8 @@ const sessions=new Map<string,number>();
 let attempts=new Map<string,{count:number,until:number}>();
 function recurringTick(){if(recurrenceAuto(db)){try{generateRecurrences(db);}catch{console.error('Não foi possível executar a geração automática de recorrências.');}}}
 recurringTick();setInterval(recurringTick,300000).unref();
+function marketTick(){if(!demo)scheduledQuoteTick(db).catch(()=>console.error('Não foi possível executar a consulta automática de mercado.'));}
+marketTick();setInterval(marketTick,60000).unref();
 const port=Number(process.env.MCA_PORT||8787);
 const mime:any={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.ico':'image/x-icon','.json':'application/json'};
 const staticFiles:any={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
@@ -59,13 +61,17 @@ const server=createServer(async(req,res)=>{
   const period=url.searchParams.get('period')||localDate().slice(0,7);const display=url.searchParams.get('display')==='1';
   if(path==='/api/investments/quotes'&&method==='POST'){const b=await body(req);return json(res,200,await refreshMarketQuotes(db,b.carteira));}
   if(path==='/api/investments/cdi'&&method==='POST'){const inv=investmentsOverview(db);return json(res,200,await refreshCdi(db,inv.positions,inv.movements));}
+  if(path==='/api/investments/history'&&method==='GET')return json(res,200,investmentHistory(db,{carteira:url.searchParams.get('carteira'),ativo:url.searchParams.get('ativo'),months:url.searchParams.get('months')??12}));
+  if(path==='/api/investments/quote-schedule'&&method==='PUT'){const b=await body(req);if(demo&&b.enabled)throw Error('A atualização automática não é ativada na demonstração.');return json(res,200,setQuoteSchedule(db,b));}
   if(path==='/api/investments'&&method==='GET')return json(res,200,investmentsOverview(db));
   if(path==='/api/investments/portfolios'&&method==='POST')return json(res,201,{id:savePortfolio(db,await body(req))});
   if(path==='/api/investments/assets'&&method==='POST')return json(res,201,{id:saveInvestmentAsset(db,await body(req))});
   if(path==='/api/investments/movements'&&method==='POST')return json(res,201,{id:saveInvestmentMovement(db,await body(req))});
-  const invMatch=path.match(/^\/api\/investments\/(portfolios|assets|movements|pending)\/(\d+)$/);
+  const invMatch=path.match(/^\/api\/investments\/(portfolios|assets|movements|pending|cdi-policy)\/(\d+)$/);
   if(invMatch){
    const [,kind,id]=invMatch,n=Number(id);
+   if(kind==='cdi-policy'&&method==='PUT')return json(res,200,setCdiPolicy(db,n,await body(req)));
+   if(['assets','portfolios'].includes(kind)&&method==='DELETE')return json(res,200,deleteInvestmentRegistry(db,kind,n));
    if(kind==='portfolios'&&method==='PUT')return json(res,200,{id:savePortfolio(db,await body(req),n)});
    if(kind==='assets'&&method==='PUT')return json(res,200,{id:saveInvestmentAsset(db,await body(req),n)});
    if(kind==='movements'&&method==='DELETE')return json(res,200,deleteInvestmentMovement(db,n));

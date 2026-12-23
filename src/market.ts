@@ -3,6 +3,8 @@ import {type DB,all,one,run,atomic,localDate,fromDb} from './db.ts';
 type Fetcher=typeof fetch;
 const quoteKey=(id:number)=>'investmentQuote:'+id;
 const cdiKey='investmentCdiDailyV1';
+const policyKey=(id:number)=>'investmentCdiPolicy:'+id;
+const scheduleKey='investmentQuoteScheduleV1';
 function stored(db:DB,key:string):any{
  const r=one(db,'SELECT Valor FROM McaWebConfiguracao WHERE Chave=?',key);
  try{return r?JSON.parse(r.Valor):null;}catch{return null;}
@@ -93,13 +95,54 @@ export async function refreshMarketQuotes(db:DB,wallet:unknown,fetcher:Fetcher=f
 
 type DailyRate={date:string,rate:number};
 type CdiCache={start:string,end:string,through:string,fetchedAt:string,rates:DailyRate[]};
+export function cdiPolicy(db:DB,id:number){
+ const p=stored(db,policyKey(id));
+ return {tax:['cdb','exempt'].includes(p?.tax)?p.tax:'unknown',fifo:p?.fifo===true,maturity:isDay(p?.maturity??'')?p.maturity:null};
+}
+export function setCdiPolicy(db:DB,id:number,b:any){
+ const a=one(db,'SELECT * FROM Investimentos WHERE InvestimentoId=?',id);
+ if(!a||a.TipoInvestimento!==3)throw Error('Escolha um ativo de renda fixa.');
+ if(!['unknown','cdb','exempt'].includes(b.tax)||typeof b.fifo!=='boolean'||(b.maturity&&!isDay(b.maturity)))throw Error('Configuração CDI inválida.');
+ const policy={tax:b.tax,fifo:b.fifo,maturity:b.maturity||null};store(db,policyKey(id),policy);return policy;
+}
+export function clearCdiPolicy(db:DB,id:number){run(db,'DELETE FROM McaWebConfiguracao WHERE Chave=?',policyKey(id));}
+const lotScale=1000000000000n;
+function lotQty(v:any){const n=Number(v);if(!Number.isFinite(n)||n<=0||n>1e10)return 0n;const [a,b]=n.toFixed(12).split('.');return BigInt(a)*lotScale+BigInt(b);}
 export function cdiCandidate(a:any,moves:any[],asOf:string){
  if(a.TipoInvestimento!==3||!(Number(a.PercentualCDI)>0))return null;
- const relevant=moves.filter(m=>day(m.Data)<=asOf);
- if(relevant.some(m=>[2,3,4,5,6,7,8].includes(Number(m.TipoMovimentacao))))return {reason:'Histórico com resgates, rendimentos ou outras movimentações: confira o extrato.'};
- const deposits=relevant.filter(m=>m.TipoMovimentacao===1).map(m=>({date:day(m.Data),value:fromDb(m.ValorTotal)}));
- if(!deposits.length||deposits.some(m=>!isDay(m.date)||m.value<=0))return {reason:'Cadastre os aportes com suas datas e valores.'};
- return {deposits,percentage:Number(a.PercentualCDI)};
+ const policy=a.cdiPolicy??{tax:'unknown',fifo:false,maturity:null};
+ const relevant=moves.filter(m=>day(m.Data)<=asOf).sort((x,y)=>day(x.Data).localeCompare(day(y.Data))||Number(x.MovimentacaoId??0)-Number(y.MovimentacaoId??0));
+ if(relevant.some(m=>![1,2,6,7].includes(Number(m.TipoMovimentacao))))return {reason:'Há rendimentos, cupons ou eventos sem base de principal verificável. Confira o extrato.'};
+ if(relevant.some(m=>[2,6].includes(Number(m.TipoMovimentacao)))&&!policy.fifo)return {reason:'Há resgates: confirme o controle por quantidade e FIFO nas configurações CDI.'};
+ const lots:{date:string,qty:bigint,value:bigint}[]=[];
+ for(const m of relevant){
+  const t=Number(m.TipoMovimentacao);if(t===7)continue;
+  const date=day(m.Data),q=lotQty(m.Quantidade),v=fromDb(m.ValorTotal);
+  if(!isDay(date)||!q||v<=0)return {reason:'Confira datas, valores e quantidades dos aportes e resgates.'};
+  if(t===1){
+   if(policy.maturity&&date>=policy.maturity)return {reason:'Aporte na data de vencimento ou posterior. Confira a configuração.'};
+   lots.push({date,qty:q,value:BigInt(v)});
+  }else{
+   let remaining=q;
+   for(const l of lots){if(!remaining)break;if(!l.qty)continue;const take=remaining<l.qty?remaining:l.qty;
+    const basis=(l.value*take+l.qty/2n)/l.qty;l.value-=basis;l.qty-=take;remaining-=take;
+   }
+   if(remaining)return {reason:'Resgates excedem as quantidades registradas. Confira o extrato.'};
+  }
+ }
+ const deposits=lots.filter(l=>l.qty>0n).map(l=>({date:l.date,value:Number(l.value)}));
+ if(!deposits.length)return {reason:'Sem aportes remanescentes para estimar.'};
+ if(deposits.some(m=>!Number.isSafeInteger(m.value)||m.value<=0))return {reason:'Principal remanescente inválido.'};
+ return {deposits,percentage:Number(a.PercentualCDI),policy};
+}
+// Estimates for the optional Brazilian CDB/RDB regime only. IR on gain after IOF.
+// Receita Federal IN 1585/2015 art. 46; Decreto 6.306/2007 IOF annex.
+const iofTable=[100,96,93,90,86,83,80,76,73,70,66,63,60,56,53,50,46,43,40,36,33,30,26,23,20,16,13,10,6,3,0];
+export function estimatedCdbTaxes(interest:number,days:number){
+ const age=Math.max(0,Math.floor(days)),gain=Math.max(0,interest);
+ const iof=Math.round(gain*(iofTable[Math.min(30,age)]/100));
+ const rate=age<=180?.225:age<=360?.20:age<=720?.175:.15;
+ return {iof,ir:Math.round((gain-iof)*rate)};
 }
 export function estimateCdi(candidate:any,cache:CdiCache|null,asOf:string){
  if(!candidate)return null;
@@ -107,16 +150,41 @@ export function estimateCdi(candidate:any,cache:CdiCache|null,asOf:string){
  if(!cache||!isDay(cache.through)||cache.through>=asOf)return {reason:'Atualize a série CDI para consultar a estimativa.'};
  const earliest=candidate.deposits.reduce((s:string,m:any)=>m.date<s?m.date:s,asOf);
  if(earliest<cache.start)return {reason:'Série não cobre o primeiro aporte. Atualize o CDI.'};
+ const policy=candidate.policy??{tax:'unknown',maturity:null};
  const principal=candidate.deposits.reduce((s:number,m:any)=>s+m.value,0);
- // Deposits after the published data are intentionally excluded from accrued interest.
- let gross=0;
+ const evaluation=policy.maturity&&policy.maturity<asOf?policy.maturity:asOf;
+ const cutoff=cache.through<evaluation?cache.through:shift(evaluation,-1);
+ const through=cache.rates.filter(r=>r.date<=cutoff).at(-1)?.date??null;
+ if(!through&&earliest<evaluation)return {reason:'Sem observações publicadas até a data de referência.'};
+ let gross=0,ir=0,iof=0;
  for(const m of candidate.deposits){
   let factor=1;
-  for(const r of cache.rates)if(r.date>=m.date&&r.date<=cache.through)factor*=1+r.rate/100*(candidate.percentage/100);
-  gross+=m.value*(factor-1);
+  for(const r of cache.rates)if(through&&r.date>=m.date&&r.date<=through)factor*=1+r.rate/100*(candidate.percentage/100);
+  const interest=Math.round(m.value*(factor-1));gross+=interest;
+  if(policy.tax==='cdb'){const tax=estimatedCdbTaxes(interest,gap(m.date,evaluation));ir+=tax.ir;iof+=tax.iof;}
  }
- if(!Number.isSafeInteger(principal)||!Number.isSafeInteger(Math.round(gross)))return {reason:'Estimativa fora do limite.'};
- return {principal,interest:Math.round(gross),estimated:principal+Math.round(gross),through:cache.through,fetchedAt:cache.fetchedAt};
+ const interest=Math.round(gross);
+ if(![principal,interest,principal+interest,ir,iof].every(Number.isSafeInteger))return {reason:'Estimativa fora do limite.'};
+ const knownTax=policy.tax==='cdb'||policy.tax==='exempt';
+ return {principal,interest,estimated:principal+interest,through,fetchedAt:cache.fetchedAt,evaluation,ir:knownTax?ir:null,iof:knownTax?iof:null,net:knownTax?principal+interest-ir-iof:null,maturity:policy.maturity??null,lots:candidate.deposits.length,tax:policy.tax,stale:gap(cache.through,shift(asOf,-1))>7};
+}
+export function quoteSchedule(db:DB){
+ const s=stored(db,scheduleKey);
+ return {enabled:s?.enabled===true,hours:[2,6,12,24].includes(s?.hours)?s.hours:24,lastAttempt:s?.lastAttempt??null,lastResult:s?.lastResult??null};
+}
+export function setQuoteSchedule(db:DB,b:any){
+ if(typeof b.enabled!=='boolean'||![2,6,12,24].includes(Number(b.hours)))throw Error('Intervalo de atualização inválido.');
+ const s={...quoteSchedule(db),enabled:b.enabled,hours:Number(b.hours)};store(db,scheduleKey,s);return s;
+}
+export async function scheduledQuoteTick(db:DB,fetcher:Fetcher=fetch,now=Date.now()){
+ const s=quoteSchedule(db);
+ if(!s.enabled||refreshing||(s.lastAttempt&&now-Date.parse(s.lastAttempt)<s.hours*3600000))return null;
+ const lastAttempt=new Date(now).toISOString();store(db,scheduleKey,{...s,lastAttempt});
+ let lastResult;
+ try{const r=await refreshMarketQuotes(db,null,fetcher);lastResult={updated:r.updated,failed:r.failed};}
+ catch{lastResult={error:'Consulta automática não concluída. Tente por carteira.'};}
+ // Respect settings changed by the user while the request was active.
+ store(db,scheduleKey,{...quoteSchedule(db),lastAttempt,lastResult});return lastResult;
 }
 export function getCdiCache(db:DB):CdiCache|null{return stored(db,cdiKey);}
 let cdiRefreshing=false;

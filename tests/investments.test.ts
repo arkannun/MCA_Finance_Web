@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {openDb,all,one,run,localDate,saveAccount,saveCategory,createTransaction,accountBalances,updateTransaction} from '../src/db.ts';
-import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement} from '../src/investments.ts';
+import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from '../src/investments.ts';
 function fixture(t:any){
  const dir=mkdtempSync(join(tmpdir(),'mca-inv-')),db=openDb(join(dir,'test.db'));t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
  const carteira=savePortfolio(db,{nome:'Carteira teste'}),ativo=saveInvestmentAsset(db,{carteira,nome:'Ativo teste',ticker:'TESTE',tipo:2,cotacao:'18.25'});
@@ -65,4 +65,25 @@ test('investimentos: carteira inativa preserva histórico e impede novas operaç
  const {db,carteira,mov}=fixture(t);mov(1,'1','10');
  savePortfolio(db,{nome:'Carteira teste',ativa:false},carteira);assert.equal(investmentsOverview(db).positions[0].cost,1000);
  assert.throws(()=>mov(1,'1','10'),/carteira ativa/);
+});
+
+test('evolução mensal: custo, receitas, venda e resultado, sem retroagir cotação atual ou considerar futuro',t=>{
+ const {db,carteira,ativo,mov}=fixture(t);
+ mov(1,'10','100',{data:'2020-01-31'});mov(2,'5','70',{data:'2020-02-01'});mov(3,'1','10',{data:'2020-02-15'});mov(7,'1','3',{data:'2020-03-01'});mov(1,'1','9',{data:'2020-03-25'});
+ const r=investmentHistory(db,{carteira,ativo:'a:'+ativo,months:6},'2020-03-15');
+ const [jan,feb,mar]=r.rows.slice(-3);
+ assert.deepEqual([jan.period,jan.cost,jan.bought],['2020-01',10000,10000]);
+ assert.deepEqual([feb.cost,feb.sold,feb.income,feb.realized],[5000,7000,1000,2000]);
+ assert.deepEqual([mar.cost,mar.bought,mar.fees,mar.realized,mar.cumulativeIncome],[5000,0,300,-300,1000]);
+ assert.equal('current' in mar,false);assert.throws(()=>investmentHistory(db,{months:30},'2020-03-15'),/Selecione/);
+ const other=savePortfolio(db,{nome:'Outra'});assert.throws(()=>investmentHistory(db,{carteira:other,ativo:'a:'+ativo},'2020-03-15'),/inválido/);
+});
+test('cadastros de investimentos: excluir somente vazios, preservar avulsos e históricos',t=>{
+ const {db,carteira,ativo,mov}=fixture(t);mov(1,'1','10');
+ assert.throws(()=>deleteInvestmentRegistry(db,'portfolios',carteira),/Inative/);
+ assert.throws(()=>deleteInvestmentRegistry(db,'assets',ativo),/Inative/);
+ const other=savePortfolio(db,{nome:'Outra'}),id=saveInvestmentAsset(db,{carteira:other,nome:'Sem movimento',tipo:2});
+ assert.deepEqual(deleteInvestmentRegistry(db,'assets',id),{ok:true});
+ assert.deepEqual(deleteInvestmentRegistry(db,'portfolios',other),{ok:true});
+ assert.equal(investmentsOverview(db).positions[0].cost,1000);
 });

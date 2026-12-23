@@ -1,24 +1,35 @@
-# MCA Finance Web — versão 0.8.0 (cotações, CDI e cartões)
+# MCA Finance Web — versão 0.9.0 (módulo de investimentos)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.8.0)
+## Atualização direta (v0.9.0)
 
 Esta entrega reutiliza as tabelas de investimentos e a tabela auxiliar de configuração existentes. Não exige migração de esquema nem novo importador.
 
 1. É recomendado criar um **backup** em Configurações antes de atualizar.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.8.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.9.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
 
-## Novidades da v0.8 — cartões, cotações e CDI
+## Novidades da v0.9 — investimentos
+
+- **Evolução:** filtro por carteira e ativo, períodos de 6, 12 ou 24 meses, gráficos de custo remanescente e proventos recebidos, demonstrativo mensal com compras, vendas/resgates, taxas e resultado realizado. Usa apenas movimentações até a data de referência; não usa a cotação de hoje no passado.
+- **Ganhos e perdas:** totais por tipo e ativo, aportes acumulados, vendas/resgates, custo da posição, valor atual conhecido, ganhos realizados e não realizados, proventos e retorno percentual simples sobre aportes (não anualizado). Sem cotação ou histórico confiável, o resultado é parcial e o percentual fica em branco. CSV e impressão/PDF nas abas Evolução e Ganhos e perdas. Transferências e saldo de contas não são alterados.
+- **Cotações automáticas:** desativadas inicialmente. Em Investimentos → Cotações e CDI, escolha 2, 6, 12 ou 24 horas, marque Ativar e salve. O servidor consulta os ativos ativos de todas as carteiras ativas enquanto ligado, na próxima verificação (até um minuto) se o intervalo já venceu. Falhas não apagam preços e aguardam o intervalo; a última tentativa e seu resultado são exibidos. Limite de 100 ativos por chamada; acima disso, use a consulta manual por carteira. Na demonstração, a automação permanece desativada. A consulta manual continua disponível.
+- **CDI com resgates:** cada aporte forma um lote com data, quantidade e principal. Para resgates, abra Configurar no ativo e confirme FIFO somente se as unidades forem compatíveis com o contrato e o resgate consumir os lotes mais antigos. O principal é reduzido proporcionalmente à quantidade, não pelo valor recebido; o custo médio da posição permanece independente. Rendimentos/cupom, avulsos sem base identificável, quantidade incompatível ou histórico insuficiente são sinalizados, em vez de gerar saldo fictício.
+- **Montante bruto e líquido estimados:** informe o regime CDB/RDB tributável para pessoa física se aplicável, ou ausência de IR/IOF confirmada no contrato. Se não informado, só o bruto é calculado. IR regressivo por lote sobre ganho após IOF; IOF regressivo até o 30º dia. Data de vencimento opcional limita a capitalização de taxas publicadas até o dia anterior ao vencimento e sinaliza o contrato vencido, sem gerar resgate automático. Não inclui taxas contratuais, capitalização após cupons, regimes especiais, imposto de renda variável, mudanças futuras de legislação ou liquidação real. A capitalização usa apenas dados publicados; os valores líquidos/brutos são estimativas e permanecem fora dos resultados efetivos.
+- **Cadastros:** exclusão apenas de carteiras/ativos vazios, protegendo registros vinculados e avulsos históricos. Inative os demais.
+
+Referências de cálculo (regras consultadas em dezembro de 2026): [Receita Federal, IN RFB 1.585/2015, art. 46](https://normas.receita.fazenda.gov.br/sijut2consulta/link.action?idAto=67494), [tabelas 2026](https://www.gov.br/receitafederal/pt-br/assuntos/meu-imposto-de-renda/tabelas/2026) e [CVM, livro de planejamento financeiro pessoal, IOF](https://www.gov.br/investidor/pt-br/educacional/publicacoes-educacionais/livros-cvm/livro-top-planejamento-financeiro-pessoal/).
+
+## Novidades da v0.8 — cartões, cotações e CDI (histórico)
 
 - **Cartões:** as compras não parceladas são azul-turquesa; as parcelas são laranja com listras. A legenda usa exatamente os mesmos estilos, incluindo temas claro/escuro. O gráfico e os rótulos acessíveis mostram ambos os valores.
-- **Investimentos → Cotações e CDI → Atualizar cotações:** captura preços de ações/FIIs compatíveis da B3 (brapi) e criptomoedas (CoinGecko) com ticker, na carteira selecionada ou em todas. A consulta é iniciada pelo usuário, não ocorre silenciosamente. O sistema mostra fonte, data de mercado e erros individuais; cotação anterior preservada em falha. Cotações podem estar atrasadas. Nenhum lançamento é criado.
-- **Atualizar CDI:** obtém a série diária SGS 12 do Banco Central, armazena as observações públicas no banco local e calcula capitalização bruta por cada aporte elegível com o percentual cadastrado; apenas taxas publicadas, sem estimativa futura. Não usa a série 11 (Selic), nem taxa anual arbitrária. A data de referência é a última observação publicada. O cálculo é separado do saldo, da cotação e dos proventos recebidos. Aportes com histórico de resgates, rendimentos ou outros eventos são sinalizados para conferência; não presume a base remanescente nem calcula impostos, vencimento ou liquidação oficial.
+- **Investimentos → Cotações e CDI → Atualizar cotações:** captura preços de ações/FIIs compatíveis da B3 (brapi) e criptomoedas (CoinGecko) com ticker, na carteira selecionada ou em todas. Na v0.8, a consulta era apenas manual; a v0.9 acrescenta agendamento opcional. O sistema mostra fonte, data de mercado e erros individuais; cotação anterior preservada em falha. Cotações podem estar atrasadas. Nenhum lançamento é criado.
+- **Atualizar CDI:** obtém a série diária SGS 12 do Banco Central, armazena as observações públicas no banco local e calcula capitalização bruta por cada aporte elegível com o percentual cadastrado; apenas taxas publicadas, sem estimativa futura. Não usa a série 11 (Selic), nem taxa anual arbitrária. A data de referência é a última observação publicada. O cálculo é separado do saldo, da cotação e dos proventos recebidos. Aportes com histórico de resgates, rendimentos ou outros eventos são sinalizados para conferência; na v0.8, não estimava base remanescente, impostos ou vencimento; veja as novidades da v0.9. Nenhuma versão calcula liquidação oficial.
 - Gráfico de proventos **recebidos** nos últimos 12 meses na aba Posição. Respeita o filtro de carteira; não mistura rendimentos estimados.
 
 ### Configurar chaves externas (se exigidas pelos provedores)
@@ -44,7 +55,7 @@ Documentação das fontes: [brapi](https://brapi.dev/docs/acoes), [CoinGecko Dem
 - Registro manual de compras/aportes, vendas, dividendos, JCP, rendimentos, resgates e taxas, inclusive operações avulsas. Compra/venda/resgate têm quantidade de até 12 casas decimais; total monetário em centavos e preço unitário calculado automaticamente.
 - Posição por ativo, custo remanescente, preço médio ponderado, valor conhecido pela cotação, resultados realizados/não realizados e proventos; gráfico de composição por tipo, filtros por carteira e pesquisa por nome/ticker. Históricos sem cotação não são tratados como valor de mercado zero. Posições inconsistentes são sinalizadas.
 - Lançamentos de receita/despesa classificados em categorias com “investimento” no nome podem ser vinculados a um ativo ou a uma movimentação avulsa (após a data de pagamento). Também podem ser ignorados e restaurados. O vínculo usa o valor do lançamento, impede duplicação e não altera o caixa. Excluir a movimentação vinculada libera o lançamento para novo vínculo, sem excluí-lo do financeiro.
-- O programa não deve calcular valorização fictícia: cotação manual, histórico incompleto e estimativas são distinguidos. CDI, aplicações e data são mantidos no cadastro; veja a v0.8 para atualização por consulta e estimativa bruta. Rendimento líquido e tributos ainda não migrados. Não é uma ferramenta de declaração fiscal.
+- O programa não deve calcular valorização fictícia: cotação manual, histórico incompleto e estimativas são distinguidos. CDI, aplicações e data são mantidos no cadastro; veja as v0.8 e v0.9 para consulta e estimativas bruta/líquida quando elegíveis. Não é uma ferramenta de declaração fiscal.
 - Cadastro inativo permanece na posição histórica. Para editar valores de lançamentos vinculados, desvincule a movimentação primeiro. Transferências não entram na seleção para vínculos novos, evitando duplicação das duas pontas.
 
 O detalhamento das funcionalidades, fluxos e limites está no [manual de recursos](docs/RECURSOS.md). Para o roteiro de evolução, veja [ROADMAP](docs/ROADMAP.md).

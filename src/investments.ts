@@ -1,6 +1,6 @@
 import {type DB,all,one,run,atomic,tableExists,localDate,localTimestamp,fromDb,moneyCents,decimal} from './db.ts';
 
-import {quoteMetadata,clearQuoteMetadata,cdiCandidate,estimateCdi,getCdiCache} from './market.ts';
+import {quoteMetadata,clearQuoteMetadata,cdiCandidate,estimateCdi,getCdiCache,cdiPolicy,clearCdiPolicy,quoteSchedule} from './market.ts';
 
 export const investmentTypes:Record<number,string>={1:'FII',2:'Ação',3:'Renda fixa',4:'Tesouro',5:'Criptomoeda',6:'Outro'};
 export const movementTypes:Record<number,string>={1:'Compra / aporte',2:'Venda',3:'Dividendo',4:'JCP',5:'Rendimento',6:'Resgate',7:'Custódia / taxa',8:'Avulso'};
@@ -53,7 +53,7 @@ export function saveInvestmentAsset(db:DB,b:any,id?:number){
   if(cdi!=null&&cdi>10000)throw new Error('Percentual CDI fora do limite.');
   const applied=day(b.dataAplicacao,true),active=b.ativo===false?0:1;
   if(all(db,'SELECT InvestimentoId,Nome,Ticker FROM Investimentos WHERE CarteiraId=?',p.CarteiraId).some(a=>a.InvestimentoId!==id&&(norm(a.Nome)===norm(nome)||(ticker&&norm(a.Ticker)===norm(ticker)))))throw new Error('Já existe um ativo com esse nome ou ticker nesta carteira.');
-  if(id){if(old&&(old.CotacaoAtual!==quote||old.Ticker!==ticker||old.TipoInvestimento!==tipo))clearQuoteMetadata(db,id);run(db,'UPDATE Investimentos SET Nome=?,Ticker=?,TipoInvestimento=?,Descricao=?,Ativo=?,CotacaoAtual=?,PercentualCDI=?,DataAplicacao=? WHERE InvestimentoId=?',nome,ticker,tipo,desc,active,quote,cdi,applied,id);return id;}
+  if(id){if(old&&old.TipoInvestimento!==tipo)clearCdiPolicy(db,id);if(old&&(old.CotacaoAtual!==quote||old.Ticker!==ticker||old.TipoInvestimento!==tipo))clearQuoteMetadata(db,id);run(db,'UPDATE Investimentos SET Nome=?,Ticker=?,TipoInvestimento=?,Descricao=?,Ativo=?,CotacaoAtual=?,PercentualCDI=?,DataAplicacao=? WHERE InvestimentoId=?',nome,ticker,tipo,desc,active,quote,cdi,applied,id);return id;}
   return Number(run(db,'INSERT INTO Investimentos(CarteiraId,Nome,Ticker,TipoInvestimento,Descricao,DataCriacao,Ativo,CotacaoAtual,PercentualCDI,DataAplicacao) VALUES (?,?,?,?,?,?,?,?,?,?)',p.CarteiraId,nome,ticker,tipo,desc,localTimestamp(),active,quote,cdi,applied).lastInsertRowid);
  });
 }
@@ -98,7 +98,7 @@ function pendingRows(db:DB){return all(db,`SELECT l.LancamentoId,l.Descricao,l.V
  AND NOT EXISTS(SELECT 1 FROM MovimentacoesInvestimento m WHERE m.LancamentoId=l.LancamentoId)
  AND l.TipoTransacao IN (1,2) ORDER BY l.DataLancamento DESC,l.LancamentoId DESC`);}
 export function investmentsOverview(db:DB,asOf=localDate()){
- ready(db);const portfolios=all(db,'SELECT * FROM CarteirasInvestimento ORDER BY Nome,CarteiraId'),assets=all(db,'SELECT * FROM Investimentos ORDER BY Nome,InvestimentoId'),moves=movementRows(db);
+ ready(db);const portfolios=all(db,'SELECT * FROM CarteirasInvestimento ORDER BY Nome,CarteiraId'),assets=all(db,'SELECT * FROM Investimentos ORDER BY Nome,InvestimentoId').map(a=>({...a,cdiPolicy:cdiPolicy(db,a.InvestimentoId)})),moves=movementRows(db);
  const groups=new Map<string,any[]>(),cdiCache=getCdiCache(db);
  for(const m of moves){const key=movementKey(m,assets);if(!groups.has(key))groups.set(key,[]);groups.get(key)!.push(m);}
  const positions:any[]=assets.map(a=>{
@@ -106,7 +106,60 @@ export function investmentsOverview(db:DB,asOf=localDate()){
   return {...a,key,carteira:portfolios.find(p=>p.CarteiraId===a.CarteiraId)?.Nome??'Carteira ausente',avulso:false,moveCount:m.length,quoteInfo:quoteMetadata(db,a),cdi:estimateCdi(cdiCandidate(a,m,asOf),cdiCache,asOf),...calculate(m,a.CotacaoAtual,asOf)};
  });
  for(const [key,m] of groups){const a=m[0],p=portfolios.find(p=>p.CarteiraId===a.CarteiraId);positions.push({key,InvestimentoId:null,CarteiraId:a.CarteiraId,Nome:a.NomeAvulso||a.AtivoNome||'Avulso',carteira:p?.Nome??'Carteira ausente',Ativo:1,avulso:true,TipoInvestimento:0,moveCount:m.length,...calculate(m,null,asOf)});}
- return {asOf,portfolios,assets,positions,cdiThrough:cdiCache?.through??null,movements:moves.map(m=>({...m,positionKey:movementKey(m,assets)})),pending:pendingRows(db),types:investmentTypes,movementTypes};
+ return {asOf,portfolios,assets,positions,quoteSchedule:quoteSchedule(db),cdiThrough:cdiCache?.through??null,movements:moves.map(m=>({...m,positionKey:movementKey(m,assets)})),pending:pendingRows(db),types:investmentTypes,movementTypes};
+}
+// Historical cost and actual cash entries, never today's quote applied to the past.
+export function investmentHistory(db:DB,filters:any={},asOf=localDate()){
+ const months=Number(filters.months??12);
+ if(![6,12,24].includes(months))throw Error('Selecione 6, 12 ou 24 meses.');
+ const d=investmentsOverview(db,asOf);
+ const wallet=filters.carteira==null||filters.carteira===''?null:idOf(filters.carteira);
+ if(wallet!==null&&!d.portfolios.some(p=>p.CarteiraId===wallet))throw Error('Carteira inválida.');
+ const positions=d.positions.filter(p=>(wallet===null||p.CarteiraId===wallet));
+ const key=String(filters.ativo??'');
+ if(key&&!positions.some(p=>p.key===key))throw Error('Ativo inválido para a carteira selecionada.');
+ const keys=new Set(positions.filter(p=>!key||p.key===key).map(p=>p.key));
+ const grouped=new Map<string,any[]>();
+ for(const m of d.movements)if(keys.has(m.positionKey)){const g=grouped.get(m.positionKey)||[];g.push(m);grouped.set(m.positionKey,g);}
+ const y=Number(asOf.slice(0,4)),m=Number(asOf.slice(5,7)),rows:any[]=[];
+ for(let i=months-1;i>=0;i--){
+  const date=new Date(Date.UTC(y,m-1-i,1)),period=date.toISOString().slice(0,7);
+  const end=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).toISOString().slice(0,10),cutoff=end<asOf?end:asOf;
+  const row={period,cutoff,cost:0,income:0,realized:0,bought:0,sold:0,fees:0,other:0,warnings:0,cumulativeIncome:0,cumulativeRealized:0};
+  for(const g of grouped.values()){
+   const value=calculate(g,null,cutoff);
+   row.cost+=value.cost;row.cumulativeIncome+=value.income;row.cumulativeRealized+=value.realized;row.warnings+=value.warnings.length;
+   for(const x of g)if(takeDay(x.Data).slice(0,7)===period&&takeDay(x.Data)<=cutoff){
+    const amount=Math.abs(fromDb(x.ValorTotal)),t=Number(x.TipoMovimentacao);
+    if(t===1)row.bought+=amount;
+    else if(t===2||t===6)row.sold+=amount;
+    else if(proceedsTypes.has(t))row.income+=amount;
+    else if(t===7)row.fees+=amount;
+    else row.other+=amount;
+   }
+  }
+  row.realized=row.cumulativeRealized-(rows.at(-1)?.cumulativeRealized??[...grouped.values()].reduce((sum,g)=>sum+calculate(g,null,new Date(Date.parse(period+'-01')-86400000).toISOString().slice(0,10)).realized,0));
+  rows.push(row);
+ }
+ return {asOf,rows};
+}
+export function deleteInvestmentRegistry(db:DB,kind:string,id:number){
+ ready(db);return atomic(db,()=>{
+  if(kind==='portfolios'){
+   portfolio(db,id);
+   if(one(db,'SELECT 1 FROM Investimentos WHERE CarteiraId=?',id)||one(db,'SELECT 1 FROM MovimentacoesInvestimento WHERE CarteiraId=?',id))throw Error('Carteira possui ativos ou movimentações. Inative-a para preservar o histórico.');
+   run(db,'DELETE FROM CarteirasInvestimento WHERE CarteiraId=?',id);
+  }else if(kind==='assets'){
+   const a=asset(db,id);
+   const aliases=[norm(a.Nome),norm(a.Ticker),a.Ticker?norm(a.Ticker+' - '+a.Nome):''].filter(Boolean);
+   if(all(db,'SELECT NomeAvulso FROM MovimentacoesInvestimento WHERE CarteiraId=? AND InvestimentoId IS NULL',a.CarteiraId).some(m=>aliases.includes(norm(m.NomeAvulso))))throw Error('Ativo possui possível vínculo avulso. Inative-o para preservar o histórico.');
+   const p=investmentsOverview(db).positions.find(a=>a.InvestimentoId===id);
+   // Protect linked AND matched legacy avulso movements; deletion must not silently reclassify them.
+   if(p?.moveCount)throw Error('Ativo possui movimentações. Inative-o para preservar o histórico.');
+   clearQuoteMetadata(db,id);clearCdiPolicy(db,id);run(db,'DELETE FROM Investimentos WHERE InvestimentoId=?',id);
+  }else throw Error('Cadastro inválido.');
+  return {ok:true};
+ });
 }
 function linkedSource(db:DB,id:number){
  const row=pendingRows(db).find(x=>x.LancamentoId===id);
