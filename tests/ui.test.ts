@@ -4,9 +4,10 @@ import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createContext,runInContext} from 'node:vm';
+import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment} from '../src/vehicles.ts';
 import {worksOverview,saveWork,saveWorkRegistry,saveWorkExpense,saveWorkLocal} from '../src/works.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
-import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,createTransaction,cardAdvancePreview} from '../src/db.ts';
+import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,cardAdvancePreview} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
 // and runtime exceptions in the actual application render functions.
 test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
@@ -101,6 +102,23 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext("workTab='materials';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Ferragens demo/);
  runInContext("workTab='local';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Pagamento direto demo/);
  runInContext("workTab='report';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Detalhamento das despesas/);assert.match(byId.get('work-body').innerHTML,/Total considerado/);assert.equal(typeof byId.get('work-csv').onclick,'function');
+ // Vehicles: six tabs and the production selection / preview controls using simulated DOM.
+ Object.assign(context,{vehEmpty:vehiclesOverview(db)});runInContext('drawVehicles(vehEmpty)',context);assert.match(byId.get('content').innerHTML,/Cadastre o primeiro veículo/);
+ const vehicleId=saveVehicle(db,{type:1,brand:'Marca',model:'Carro demo'}),vehicle2=saveVehicle(db,{type:2,brand:'Marca',model:'Moto demo'});
+ const vehicleCat=saveCategory(db,{nome:'Veículos'}),vehicleIds=createTransaction(db,{tipo:2,conta:(context.demoLookup as any).accounts[0].ContaId,categoria:vehicleCat,descricao:'IPVA demo',competencia:'2020-01',pagamento:'2020-01-01',valor:'100',parcelas:2,sugerir:false});
+ saveVehicleHistory(db,vehicleId,'fuel',{date:'2020-01-01',odometer:'1000',liters:'40',value:'120',fuel:'Etanol',full:true});
+ saveVehicleHistory(db,vehicleId,'fuel',{date:'2020-02-01',odometer:'1400',liters:'40',value:'130',fuel:'Etanol',full:true});
+ saveVehicleHistory(db,vehicleId,'maintenance',{date:'2020-02-01',service:'Óleo demo',description:'Revisão',odometer:'1400',entryId:vehicleIds[0]});
+ Object.assign(context,{vehicleDemo:vehiclesOverview(db,{id:vehicleId}),fetch:async(path:string,options:any)=>{assert.match(path,/vehicles\/assign-preview/);return {ok:true,json:async()=>previewVehicleAssignment(db,JSON.parse(options.body))};}});
+ runInContext("vehTab='summary';drawVehicles(vehicleDemo)",context);assert.match(byId.get('content').innerHTML,/Veículo principal/);assert.match(byId.get('veh-body').innerHTML,/Composição das despesas/);assert.match(byId.get('veh-body').innerHTML,/Evolução do consumo/);
+ runInContext("vehTab='expenses';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-items').innerHTML,/IPVA demo/);assert.match(byId.get('veh-body').innerHTML,/Alterar vínculo em lote/);
+ const assignButton=nodes.find(x=>x.dataset.vehAssign===String(vehicleIds[0]));assert.equal(typeof assignButton.onclick,'function');assignButton.onclick();assert.match(byId.get('dialog-body').innerHTML,/demais parcelas/);
+ byId.get('veh-assign-mode').value='manual';byId.get('veh-assign-target').value=String(vehicle2);byId.get('veh-assign-groups').checked=true;byId.get('veh-assign-groups').onchange();
+ await byId.get('veh-assign-preview').onclick();assert.match(byId.get('veh-assign-result').innerHTML,/2 lançamento\(s\)/);assert.match(byId.get('veh-assign-result').innerHTML,/registro\(s\) técnico\(s\)/);assert.equal(byId.get('save-modal').disabled,false);byId.get('dialog').close();
+ runInContext("vehTab='fuel';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Etanol/);assert.match(byId.get('veh-body').innerHTML,/Tanque/);
+ runInContext("vehTab='maintenance';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Óleo demo/);
+ runInContext("vehTab='pending';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Pendentes e excluídos/);
+ runInContext("vehTab='report';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Detalhamento dos lançamentos/);assert.equal(typeof byId.get('veh-tech-csv').onclick,'function');
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
 });

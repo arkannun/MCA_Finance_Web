@@ -1,3 +1,4 @@
+import {ensureVehicleSchema} from './vehicle-schema.ts';
 import {DatabaseSync, backup} from 'node:sqlite';
 import {mkdirSync, existsSync, readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
@@ -49,6 +50,7 @@ export function openDb(path:string) {
   FOREIGN KEY (LancamentoId) REFERENCES Lancamentos(LancamentoId) ON DELETE RESTRICT);
   CREATE TABLE IF NOT EXISTS McaWebConfiguracao (Chave TEXT PRIMARY KEY, Valor TEXT NOT NULL);
   INSERT OR IGNORE INTO McaWebConfiguracao(Chave,Valor) VALUES ('recorrenciasAutomaticas','0');`);
+ ensureVehicleSchema(db);
  return db;
 }
 export function all(db:DB,sql:string,...params:any[]): any[] {return db.prepare(sql).all(...params) as any[];}
@@ -56,7 +58,7 @@ export function one(db:DB,sql:string,...params:any[]): any {return db.prepare(sq
 export function run(db:DB,sql:string,...params:any[]):any {return db.prepare(sql).run(...params);}
 export function tableExists(db:DB,t:string){return !!one(db,'SELECT name FROM sqlite_master WHERE type=? AND name=?','table',t);}
 export function getLookups(db:DB){
- return {cardCycles:all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.Ativo=1').filter(isCreditAccount).map(a=>({id:a.ContaId,cycle:cardCycle(db,a.ContaId)})).filter(a=>a.cycle),accounts:all(db,'SELECT * FROM Contas ORDER BY DisplayOrder,NomeConta'),types:all(db,'SELECT * FROM TiposConta ORDER BY Tipo'),categories:all(db,'SELECT * FROM Categorias ORDER BY Nome'),subcategories:all(db,'SELECT * FROM SubCategorias ORDER BY Nome')};
+ return {vehiclePrimary:one(db,'SELECT v.VeiculoId id,v.Marca,v.Modelo FROM McaVeiculoPrincipal p JOIN Veiculos v ON v.VeiculoId=p.VeiculoId WHERE v.Ativo=1')??null,cardCycles:all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.Ativo=1').filter(isCreditAccount).map(a=>({id:a.ContaId,cycle:cardCycle(db,a.ContaId)})).filter(a=>a.cycle),accounts:all(db,'SELECT * FROM Contas ORDER BY DisplayOrder,NomeConta'),types:all(db,'SELECT * FROM TiposConta ORDER BY Tipo'),categories:all(db,'SELECT * FROM Categorias ORDER BY Nome'),subcategories:all(db,'SELECT * FROM SubCategorias ORDER BY Nome')};
 }
 const transactionSql=`SELECT l.*, c.NomeConta, c.Cor ContaCor, d.NomeConta Destino, cat.Nome Categoria, cat.Cor CategoriaCor, sub.Nome SubCategoria
  FROM Lancamentos l LEFT JOIN Contas c ON c.ContaId=l.ContaId LEFT JOIN Contas d ON d.ContaId=l.ContaDestinoId LEFT JOIN Categorias cat ON cat.CategoriaId=l.CategoriaId LEFT JOIN SubCategorias sub ON sub.SubCategoriaId=l.SubCategoriaId`;
@@ -153,6 +155,8 @@ export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:stri
  const count=Number(b.parcelas??1), start=Number(b.parcelaInicial??1);
  if(!Number.isInteger(count)||count<1||count>360||!Number.isInteger(start)||start<1||start>count)throw new Error('Número de parcelas inválido.');
  return atomic(db,()=>{
+  const vehicleOverride=b.vehicleId==null||b.vehicleId===''?null:requiredId(b.vehicleId,'Veículo');
+  if(vehicleOverride){if(v.type===3)throw Error('Transferência não pode ser vinculada como custo de veículo.');exists(db,'Veiculos','VeiculoId',vehicleOverride);}
   const ids:number[]=[];const group=count>1?randomUUID():null;
   const base=Math.floor(v.amount/count),rest=v.amount%count;
   if(count>1&&base<1)throw new Error('Valor insuficiente para dividir em parcelas.');
@@ -162,6 +166,7 @@ export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:stri
    const extra=count>1?{Parcelado:1,NumeroParcela:i,TotalParcelas:count,GrupoParcelamentoId:group}:{};
    ids.push(...createPair(db,value,extra));
   }
+  if(vehicleOverride)for(const n of ids)run(db,"INSERT INTO McaVeiculoLancamentos(LancamentoId,VeiculoId,Modo) VALUES(?,?,'manual') ON CONFLICT(LancamentoId) DO UPDATE SET VeiculoId=excluded.VeiculoId,Modo='manual'",n,vehicleOverride);
   if(b.sugerir!==false){
    const existing=one(db,'SELECT CategoriaAutomaticaId FROM CategoriasAutomaticas WHERE Descricao=?',v.desc);
    if(existing)run(db,'UPDATE CategoriasAutomaticas SET CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',v.cat,v.sub,v.type,v.account,v.dest,existing.CategoriaAutomaticaId);
@@ -364,7 +369,8 @@ function hasReference(db:DB,l:any,idSet:Set<number>,blockRec=true,preserveWorkLi
  if(blockRec&&l.Recorrente)throw new Error('Lançamento recorrente: pause/edite a regra em vez de alterar seu vínculo.');
  // Discover all declared FKs, including investment and construction tables in newer databases.
  for(const t of all(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")){
-  if(preserveWorkLinks&&['ObraLancamentoPedreiros','ObraLancamentosIgnorados'].includes(t.name))continue;
+  if(t.name==='McaVeiculoLancamentos')continue; // assignment follows ledger deletion
+  if(preserveWorkLinks&&['ObraLancamentoPedreiros','ObraLancamentosIgnorados','VeiculoAbastecimentos','VeiculoManutencoes'].includes(t.name))continue;
   const q='"'+String(t.name).replaceAll('"','""')+'"';
   for(const fk of all(db,'PRAGMA foreign_key_list('+q+')').filter(f=>String(f.table).toLowerCase()==='lancamentos')){
    if(fk.to&&String(fk.to).toLowerCase()!=='lancamentoid')continue;
@@ -417,7 +423,10 @@ export function advancedTransactions(db:DB,b:any){
    if(type===3){const id=insertOne(db,{...v,account:v.dest,dest:v.account},{TransferenciaGrupoId:group,LancamentoVinculadoId:l.LancamentoId});run(db,'UPDATE Lancamentos SET LancamentoVinculadoId=? WHERE LancamentoId=?',id,l.LancamentoId);newIds.push(id);}
   }else if(act==='unify'){
    if(logical.length<2||rows.some(l=>l.TipoTransacao===3||l.Parcelado||l.Recorrente))throw new Error('Unificação exige dois ou mais lançamentos simples, sem parcelas ou recorrências.');
-   const first=rows[0];const fields=['TipoTransacao','ContaId','CategoriaId','SubCategoriaId','Ano','Mes','AnoExibicao','MesExibicao','Pago','DataPagamento','Observacao','Tags'];
+   const first=rows[0];
+   const linkSignature=(l:any)=>JSON.stringify(one(db,'SELECT VeiculoId,Modo FROM McaVeiculoLancamentos WHERE LancamentoId=?',l.LancamentoId)??null);
+   if(rows.some(l=>linkSignature(l)!==linkSignature(first)))throw Error('Os lançamentos têm vínculos de veículos diferentes. Revise a atribuição antes de unificar.');
+   const fields=['TipoTransacao','ContaId','CategoriaId','SubCategoriaId','Ano','Mes','AnoExibicao','MesExibicao','Pago','DataPagamento','Observacao','Tags'];
    if(rows.some(l=>fields.some(f=>l[f]!==first[f])))throw new Error('Para unificar, conta, categoria, competência, pagamento, status, tipo, observações e tags devem ser iguais.');
    for(const l of rows)hasReference(db,l,allIds);
    const value=rows.reduce((n,l)=>n+Math.abs(fromDb(l.Valor)),0);if(!Number.isSafeInteger(value)||value>1000000000000)throw new Error('Total fora do limite.');

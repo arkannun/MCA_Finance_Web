@@ -1,18 +1,29 @@
-# MCA Finance Web — versão 0.11.0 (obras, materiais e mão de obra)
+# MCA Finance Web — versão 0.12.0 (veículos, despesas automáticas e histórico)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.11.0)
+## Atualização direta (v0.12.0)
 
-Esta entrega reutiliza as tabelas legadas de obras, materiais, funcionários, vínculos e avulsos, além da tabela auxiliar de configuração existente para atribuição manual de despesas. Não exige recriar ou reimportar o banco, nem migração de esquema. Os ciclos e fechamentos de cartões da versão anterior permanecem.
+Esta entrega adiciona o módulo de veículos. Na primeira inicialização, o servidor cria automaticamente, em uma transação SQLite, as tabelas de histórico de abastecimento/manutenção que faltavam na origem, tabelas auxiliares de atribuição e gatilhos. Nenhuma tabela financeira é recriada, nenhum lançamento existente é reescrito. Se houver exatamente um veículo ativo, ele será definido como principal; despesas e receitas elegíveis sem vínculo serão associadas. Não é necessário reimportar seu banco. Obras, investimentos e cartões permanecem disponíveis.
 
-1. É recomendado criar um **backup** em Configurações antes de atualizar.
+1. Crie um **backup** em Configurações antes de atualizar, porque esta versão acrescenta tabelas e gatilhos ao banco.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.11.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.12.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.12 — Veículos
+
+- **Cadastro:** carro, moto, caminhão ou outro; marca, modelo, versão, anos, placa, Renavam, chassi, cor, data de aquisição, odômetro e observações. Editar a qualquer momento. Inativar conserva histórico; excluir somente veículos inativos sem registros ou vínculos.
+- **Vínculo automático:** ao cadastrar o primeiro veículo ativo, ele torna-se principal. Todos os lançamentos de receita ou despesa na categoria **Veículo** ou **Veículos** (singular/plural, sem distinção de maiúsculas e acentos usuais) são vinculados por padrão ao principal, sem depender da subcategoria: IPVA, multas, impostos, seguro, licenciamento, combustível, estacionamento, pedágio, manutenção, financiamentos e demais gastos categorizados assim. Transferências entre contas não são despesas do veículo e ficam fora. O histórico existente é recuperado sem duplicar o financeiro. Se ainda não houver principal, os elegíveis ficam pendentes.
+- **Definir principal:** novos lançamentos, recorrências geradas e parcelas novas passam a usar o principal vigente. Trocar o principal não desloca despesas já atribuídas de um veículo a outro. Reativar ou cadastrar um único veículo ativo preenche pendências não excluídas.
+- **Lançamentos:** escolha qualquer período, filtre por texto, subcategoria e situação. Alterar vínculo permite selecionar outro veículo, usar o principal agora ou excluir do controle de veículos, mesmo em lançamento já efetivado. Selecione vários ou expanda para todas as parcelas. A prévia mostra valores e quantidade; a aplicação exige confirmação da versão da prévia e não altera valor, conta, data ou competência. Registros de abastecimento/manutenção associados acompanham a transferência, mantendo vínculo explícito. Para excluir um vínculo com histórico técnico, primeiro desvincule o registro técnico. A aba Pendentes / excluídos permite recuperar exclusões. Despesas de outras categorias também podem ser buscadas e vinculadas manualmente.
+- **Novo lançamento a partir de Veículos:** o veículo selecionado é atribuído explicitamente a todas as parcelas. No fluxo normal, vale o principal. Alterar categoria para fora de Veículo/Veículos remove vínculo puramente automático; vinculação manual ou exclusão explícita é preservada. Receitas/estornos são apresentados separadamente. Alterar valor/competência ou antecipar cartão recalcula o veículo sem duplicidade. A exclusão do registro financeiro elimina seu vínculo simples; se também houver histórico técnico associado, desvincule-o antes.
+- **Abastecimentos:** data, odômetro, volume, combustível, tanque cheio/parcial/não informado, preço por unidade, valor e observação. GNV utiliza m³, separado de litros. Média ponderada de tanque cheio a tanque cheio, incluindo parciais intermediários; registros antigos sem indicação permitem estimativa marcada como tal. Troca de unidade interrompe a sequência. Registros técnicos podem ser criados/alterados/excluídos e vinculados a uma despesa existente. Um mesmo lançamento não pode ser vinculado duas vezes.
+- **Manutenções:** tipo, descrição, data, odômetro, valor, próxima data ou km, observações e edição/exclusão. Avisos para prazo nos próximos 30 dias ou 1.000 km, inclusive vencidos. O último serviço realizado do mesmo tipo substitui o lembrete anterior. Uma despesa financeira vinculada fornece o valor atualizado automaticamente. Despesas técnicas sem vínculo não são adicionadas aos gastos financeiros; use o lançamento existente ou crie um e vincule.
+- **Visão geral e relatório:** despesas efetivadas/programadas, receitas, custo líquido, odômetro, distância medida e custo por quilômetro, evolução mensal e por subcategoria, gráficos de consumo e composição, CSV de lançamentos e histórico técnico, impressão/PDF do navegador. Custo por km comprometido = despesas financeiras do período / km medidos entre registros daquele período; custo efetivado/km separado. Indicador indisponível sem distância confiável. Não estima distância não registrada.
 
 ## Novidades da v0.11 — Obras
 
@@ -201,11 +212,11 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Sugestão de categoria, conta e tipo por descrição.
 - Exportação CSV dos lançamentos e relatório visual com opção de impressão/PDF do navegador.
 - Criação de backup consistente no servidor.
-- Recorrências, orçamentos, cartões de crédito, relatórios hierárquicos por categoria e subcategoria, ações em lote, obras e investimentos conforme seções acima.
-- Consulta resumida a módulos ainda não migrados (veículos e mensagens).
+- Recorrências, orçamentos, cartões de crédito, relatórios hierárquicos por categoria e subcategoria, ações em lote, obras, veículos e investimentos conforme seções acima.
+- Consulta resumida a mensagens/notificações ainda não migradas.
 
 ## Limites desta versão
-- Histórico real de preços e contratos/taxação especiais de investimentos, veículos, integração automática com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
+- Histórico real de preços e contratos/taxação especiais de investimentos, integração automática com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
 - Transferências legadas sem vínculo não são corrigidas automaticamente; entram no saldo conforme sua direção original. Edição delas bloqueada. Não há conciliação automática de grupos.
 - O cálculo de saldo usa o valor absoluto em centavos (o banco real armazena valores não negativos), classificação pelo tipo e transferências de origem. O saldo efetivo considera data de pagamento até hoje; projetado considera todos os lançamentos, inclusive futuros. Precisamos comparar com os relatórios do programa antigo. Registros antigos com frações de centavo são arredondados em cada lançamento para apresentação/cálculo; o SQLite copiado não é modificado para normalizá-los.
 - Não há compartilhamento simultâneo com o banco WinForms, nem sincronização entre versões. Não aponte o servidor para o banco original.

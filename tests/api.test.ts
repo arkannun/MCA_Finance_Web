@@ -93,6 +93,25 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/works/'+obraId,'DELETE',{confirmName:'Obra API'});assert.equal(r.status,200);
  r=await call('/works?id='+obraId);assert.equal(r.status,400);
  r=await call('/works/search?q='+encodeURIComponent('Teste três parcelas API'));assert.equal((await r.json() as any[])[0].value,58400);
+ // Vehicles: new and historical ledger entries auto assigned, API preview/apply and technical ownership.
+ r=await fetch(origin+'/api/vehicles');assert.equal(r.status,401);
+ r=await call('/categories','POST',{nome:'Veículos'});assert.equal(r.status,201);const vehCat=(await r.json() as any).id;
+ r=await call('/transactions','POST',{tipo:2,conta:lk.accounts[0].ContaId,categoria:vehCat,descricao:'IPVA teste API',competencia:'2020-01',pagamento:'2020-01-01',valor:'300',parcelas:3,sugerir:false});assert.equal(r.status,201);const vehicleIds=(await r.json() as any).ids;
+ r=await call('/vehicles');assert.equal((await r.json() as any).pendingCount,3);
+ r=await call('/vehicles','POST',{type:1,brand:'Marca teste',model:'Principal API'});assert.equal(r.status,201);const v1=(await r.json() as any).id;
+ r=await call('/vehicles','POST',{type:1,brand:'Marca teste',model:'Segundo API'});assert.equal(r.status,201);const v2=(await r.json() as any).id;
+ r=await call('/vehicles?id='+v1);let veh=(await r.json() as any);assert.equal(veh.primary,v1);assert.equal(veh.detail.summary.expenses,30000);assert.equal(veh.pendingCount,0);
+ r=await call('/vehicles/'+v2+'/primary','PUT',{});assert.equal(r.status,200);
+ r=await call('/vehicles?id='+v1);assert.equal((await r.json() as any).detail.summary.expenses,30000);
+ r=await call('/vehicles/'+v1+'/maintenance','POST',{entryId:vehicleIds[0],date:'2020-01-01',service:'Teste',description:'Histórico API',odometer:'100',nextKm:'1000'});assert.equal(r.status,201);const maintId=(await r.json() as any).id;
+ const moveVeh={ids:[vehicleIds[0]],scope:'groups',mode:'manual',vehicleId:v2};
+ r=await call('/vehicles/assign-preview','POST',moveVeh);assert.equal(r.status,200);const vehPreview=(await r.json() as any);assert.equal(vehPreview.count,3);assert.equal(vehPreview.historyMoves,1);
+ r=await call('/vehicles/assign-apply','POST',{...moveVeh,fingerprint:vehPreview.fingerprint});assert.equal(r.status,200);
+ r=await call('/vehicles?id='+v2);veh=await r.json();assert.equal(veh.detail.summary.expenses,30000);assert.equal(veh.detail.maintenance[0].id,maintId);assert.equal(veh.detail.maintenance[0].value,10000);
+ r=await fetch(origin+'/api/vehicles/'+v1+'/primary',{method:'PUT',headers:{...headers,Origin:'http://evil.invalid'},body:'{}'});assert.equal(r.status,403);
+ r=await call('/vehicles/'+v2+'/maintenance/'+maintId,'DELETE');assert.equal(r.status,200);
+ r=await call('/vehicles/search?q=IPVA%20teste%20API');assert.equal((await r.json() as any[]).length,3);
+ r=await call('/vehicles?id='+v2);assert.equal((await r.json() as any).detail.summary.expenses,30000);
  r=await call('/modules');assert.equal(r.status,200);
  r=await call('/backup','POST',{});assert.equal(r.status,200);
  r=await call('/logout','POST',{});assert.equal(r.status,200);r=await call('/dashboard');assert.equal(r.status,401);
