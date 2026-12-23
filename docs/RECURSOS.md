@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.9.0
+# Manual de recursos — MCA Finance Web v0.10.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -21,7 +21,7 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 
 ## Contas, cartões e categorias
 - Contas: nome, tipo, cor, saldo inicial, visibilidade e inativação; tipos editáveis e ordem de exibição. Painel de saldos.
-- Cartões: gráfico com turquesa para não parcelados e laranja listrado para parcelados; identificação por tipo/nome de conta, faturas por competência contábil ou de exibição, histórico/projeção mensal, parcelas, transferências para pagamento da fatura. Não há conciliação automática com operadora nem fechamento real por dia de corte.
+- Cartões: gráfico com turquesa para não parcelados e laranja listrado para parcelados; identificação por tipo/nome de conta, faturas por competência contábil ou de exibição, histórico/projeção mensal, parcelas, transferências para pagamento da fatura. A v0.10 implementa calendário de fechamento/vencimento por cartão e conferência manual do valor da operadora; sem integração automática.
 - Categorias e subcategorias: cadastro, edição, pesquisa sem acentos, mesclagem e movimentação, prévia e backup antes da aplicação. IDs e referências são protegidos; duplicatas não são fundidas implicitamente.
 
 ## Orçamentos e relatórios
@@ -29,6 +29,17 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 - Relatório com intervalo, base de competência contábil/exibição/pagamento e conta; comparação de períodos, gráfico mensal, receitas, despesas e resultado.
 - Árvore expandível de categorias/subcategorias, subtotal de cada categoria, total geral sem dupla contagem; fundo escuro no pai e duas tonalidades alternadas nas filhas, derivadas da cor cadastrada.
 - Ordenar por despesa, receita, resultado ou nome. Clique na contagem de lançamentos para detalhe e CSV. Impressão/PDF pelo navegador inclui todos os filhos; não duplicar transferências nos totais.
+
+## Cartões e fechamentos (v0.10)
+
+1. **Configurar ciclo:** dias distintos de fechamento e vencimento; corte inclusivo, anterior ao vencimento (se o dia de corte for maior, fica no mês anterior). Meses curtos são limitados ao último dia; datas reais/feriados podem ser confirmados manualmente. Nenhuma alteração retroativa em registros antigos.
+2. **Compra:** use a data da compra para calcular a primeira fatura e os vencimentos de todas as parcelas. A primeira fatura pode ser informada manualmente. No lançamento normal, o ciclo do cartão é opt-in para compra de hoje; os demais lançamentos continuam com as regras de datas já existentes.
+3. Base Fatura = competência de exibição quando preenchida, senão contábil. A análise contábil não permite mutações de fatura. Selecione o mês no gráfico ou tabela.
+4. **Fechar / conferir:** informe fechamento e vencimento reais, valor da operadora e se ele representa o total antes dos pagamentos ou saldo a pagar na ocasião. A divergência é exibida, sem gerar lançamento de ajuste. Opcionalmente, alinha datas de pagamento das compras programadas, preservando competências e transferências. Mudanças relevantes após o fechamento são sinalizadas; reabrir remove somente a conferência.
+5. **Pagar fatura:** cria uma transferência vinculada entre conta bancária e cartão, na competência escolhida e data real/prevista. Suporta adiantamento, parcial, saldo credor confirmado e pagamentos programados. Para adiantamento de pagamento já agendado, use **Efetivar / antecipar** na linha existente; a data de ambas as pontas muda sem duplicar. **Mover fatura** realoca uma transferência existente para a competência correta, sem alterar data ou valor. O saldo a pagar acumula o saldo anterior; não some saldos de diferentes meses. Se pagar fatura passada, registre o pagamento nela.
+6. **Antecipar parcelas:** selecione a fatura de destino, marque as parcelas futuras e informe um valor individual para cada uma. Três parcelas de R$ 200,00 podem ser antecipadas por R$ 190,00, R$ 195,00 e R$ 199,00 (R$ 584,00; desconto R$ 16,00). É possível manter valores ou ratear um total com desconto. A prévia lista cada valor e mês anterior/novo e revalida a seleção na gravação. As competências contábil e de exibição ficam alinhadas à fatura de destino (exibição alternativa limpa), data de pagamento independente; IDs e grupo preservados. Faturas fechadas ou de origem com transferências recebidas exigem revisão antes de antecipar. A antecipação não debita conta bancária.
+7. Gráficos: compras comuns turquesa, parcelas laranja listrado; pagos verde e programados roxo listrado. Pagamentos são agrupados pela fatura de destino, enquanto relatórios de pagamento usam data real/prevista do débito bancário. CSV por fatura e projeção, impressão/PDF do navegador.
+8. Sem API da operadora ou conciliação automática do extrato. Datas de pagamento futuras passam a efetivadas ao chegar o dia conforme a regra do programa; confira o extrato. Créditos (inclusive estornos lançados como receitas) seguem a classificação real do lançamento, não são transferências de pagamento.
 
 ## Investimentos (v0.7–v0.9)
 1. Crie uma carteira e seus ativos. Tipos: FII, ação, renda fixa, Tesouro, criptomoeda ou outro. Ticker opcional, cotação atual manual, percentual CDI e data de aplicação. Editar e inativar conserva o histórico. Exclua somente cadastros vazios; a exclusão é bloqueada se houver vínculo direto ou possível correspondência avulsa.
@@ -50,7 +61,7 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 - Node.js 24+, TypeScript/JavaScript e SQLite local sem dependências externas. A senha inicial aleatória é exibida apenas na primeira execução. Controles de sessão, origem e tentativas de login.
 - Backup consistente pelo menu Configurações; restauração manual com servidor parado. Auth e bancos permanecem no diretório data; nenhum deles deve entrar no Git ou em ZIP de distribuição.
 - Acesso por Wi-Fi privado: iniciar servidor em rede, acessar a URL local indicada, permitir rede privada quando necessário. HTTP não criptografa dados; não publicar o servidor na internet.
-- Atualização v0.9: backup recomendado, fechar servidor, descompactar código sobre a pasta existente, reiniciar. Não reimportar dados. Se quiser backup automático do código e banco, usar o atualizador opcional em pasta separada.
+- Atualização v0.10: backup recomendado, fechar servidor, descompactar código sobre a pasta existente, reiniciar. Não reimportar dados. Se quiser backup automático do código e banco, usar o atualizador opcional em pasta separada.
 - Importação única de banco SQLite original em arquivo novo, sem sobrescrever. Importação Excel removida por decisão de projeto.
 
 Para requisitos ainda não concluídos, veja [ROADMAP.md](ROADMAP.md). Para instalação, atualização e segurança, veja [README.md](../README.md).

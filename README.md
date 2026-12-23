@@ -1,18 +1,51 @@
-# MCA Finance Web — versão 0.9.0 (módulo de investimentos)
+# MCA Finance Web — versão 0.10.0 (cartões, fechamentos e antecipações)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.9.0)
+## Atualização direta (v0.10.0)
 
-Esta entrega reutiliza as tabelas de investimentos e a tabela auxiliar de configuração existentes. Não exige migração de esquema nem novo importador.
+Esta entrega reutiliza as tabelas de lançamentos, contas e a tabela auxiliar de configuração existentes. Ciclos, conferências e datas das compras feitas pelo novo fluxo são metadados locais; não exige recriar ou reimportar o banco. Não exige migração de esquema nem novo importador.
 
 1. É recomendado criar um **backup** em Configurações antes de atualizar.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.9.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.10.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.10 — cartões e fechamentos
+
+### Configuração do ciclo de cada cartão
+
+- Em **Cartões → Configurar ciclo**, informe os dias distintos de fechamento e vencimento. Se o corte for maior que o dia do vencimento, o corte pertence ao mês anterior. O dia do corte é incluído; compras posteriores vão à próxima fatura. No caso de meses curtos, a data é limitada ao último dia disponível. Não há inferência de feriados ou da regra específica da operadora.
+- Em **Cartões → Compra**, informe o valor total, quantidade de parcelas, categoria e data da compra. A primeira fatura é calculada pelo ciclo, ou pode ser informada manualmente. As parcelas usam o dia nominal do vencimento em cada mês (fevereiro não desloca os meses posteriores). A data de lançamento continua automática. Também é possível usar a opção de ciclo do cartão no formulário normal de lançamento de uma nova despesa (compra de hoje).
+- Os registros antigos não são reclassificados ao configurar ou alterar o ciclo. A base oficial de trabalho do módulo é **Fatura (exibição, se houver)**: competência de exibição, com fallback na contábil. A base contábil continua disponível para análise e relatórios, mas fechar/pagar/antecipar é permitido somente na base Fatura.
+
+### Fechamento, conferência e pagamentos
+
+- Selecione uma coluna do gráfico ou **Detalhar** e use **Fechar / conferir**. Informe as datas reais e o valor observado na operadora. Compare com o saldo restante no momento do fechamento ou o total antes dos pagamentos da própria competência (incluindo saldo anterior, compras, encargos e créditos). Uma diferença fica sinalizada, sem criar ajuste fictício.
+- É opcional alinhar o pagamento das compras ainda programadas ao vencimento real, sem alterar a competência nem a data das transferências bancárias. O vencimento real pode estar em outro mês. A conferência guarda o valor e a base usados naquela hora; mudanças nas compras, saldo anterior ou pagamentos já considerados podem exigir nova conferência. Reabrir remove apenas o registro do fechamento, não o financeiro.
+- Use **Pagar fatura** na competência de destino. O pagamento é uma transferência em par entre a conta bancária e o cartão, com a data real ou prevista. Essa transferência nunca se transforma em despesa/receita. Pagamentos parciais, programados e créditos excedentes são discriminados; excedentes exigem confirmação e passam às competências seguintes. O sistema alerta se já houver transferência prevista para evitar pagamentos duplicados.
+- Se o pagamento **já foi programado** e você o antecipou, use **Efetivar / antecipar** no próprio pagamento da fatura: apenas a data das duas pontas muda; nenhuma transferência adicional é criada. Se uma transferência existente foi lançada na fatura errada, **Mover fatura** corrige somente as competências das duas pontas e mantém data e valor bancários. Transferências antigas sem par precisam de revisão; não são duplicadas.
+- Saldo a pagar por competência é acumulado até aquele mês: compras/transferências de saída e outros créditos do ciclo, menos pagamentos efetivados. O saldo após programados considera também pagamentos previstos. Saldo inicial e créditos anteriores são carregados; não some os saldos de diferentes meses. Para pagar uma fatura anterior, selecione aquela competência, mesmo se a data efetiva for posterior. Um pagamento atribuído a uma fatura posterior reduz o saldo carregado nela, não reescreve a competência das anteriores.
+
+### Antecipação de parcelas
+
+1. Selecione a fatura que receberá as parcelas e clique em **Antecipar parcelas**. A projeção de 6, 12, 24 ou 36 meses limita as parcelas oferecidas pela tela.
+2. Marque as parcelas futuras desejadas. O modo inicial **Valor de cada parcela (individual)** permite editar separadamente cada valor. Exemplo: três parcelas de R$ 200,00 podem sair por R$ 190,00, R$ 195,00 e R$ 199,00, total R$ 584,00, desconto R$ 16,00. O total e a diferença atualizam enquanto você preenche. Valores individuais positivos diferentes do original são aceitos, inclusive acréscimos efetivamente informados; os outros modos são manter valores originais ou informar total com desconto e rateá-lo proporcionalmente, com centavos exatos.
+3. Informe a nova data das parcelas (independente da competência). Clique em **Calcular prévia**. Confira cada valor antes/depois, o mês de origem e destino, o total final e o desconto/acréscimo.
+4. Confirme. Os registros existentes, IDs, número da parcela e grupo são preservados; a competência contábil é alterada e a exibição alternativa é limpa para que as duas bases mostrem as parcelas na nova fatura. A data de pagamento do cartão acompanha a informada. O banco não é debitado por essa operação: use um pagamento de fatura separado, se necessário.
+
+Proteções: antecipação exige parcelas não efetivadas do mesmo cartão, de competência posterior; bloqueia faturas fechadas ou com pagamentos na origem (revise/reabra/mova os pagamentos antes de alterar). A prévia é revalidada antes da aplicação. A fatura fechada não recebe novas compras pelo ciclo sem revisão. Se um lançamento comum for alterado após o fechamento, a conferência é sinalizada para revisão; o sistema não bloqueia todas as correções do histórico.
+
+### Gráficos e relatórios
+
+- Compras não parceladas em turquesa, parcelas em laranja listrado; pagamentos efetivados em verde e programados em roxo listrado em gráfico separado por fatura de destino.
+- Tabela de projeção com total da fatura, pagamentos, saldo em aberto, saldo após programados e situação do fechamento; detalhes das movimentações e créditos. Exportações CSV de uma fatura e da projeção, impressão/PDF.
+- Os relatórios gerais preservam competência contábil, exibição e pagamento como bases independentes. O pagamento antecipado muda o caixa bancário no dia efetivo, sem mudar a competência da compra ou duplicar despesas. A antecipação de parcelas altera os valores e meses dos registros originais, repercutindo nos relatórios, gráficos e orçamentos.
+
+**Limites:** conferência manual com a operadora, sem Open Finance/API de cartões nem calendário automático de feriados. A efetivação por data segue a regra do usuário; não comprova que o dinheiro foi realmente debitado. As telas/controles e a API foram testados automaticamente; verificação visual nos dispositivos reais ainda necessária.
 
 ## Novidades da v0.9 — investimentos
 
@@ -100,7 +133,7 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Menu **Cartões**: identifica contas do tipo Crédito/Cartão de crédito e, para compatibilidade, nomes tradicionais Visa/Master/Cartão/Crédito. Tipos explicitamente de débito, alimentação, refeição, benefícios e pré-pagos não entram. Cadastre o cartão como conta de tipo Crédito.
 - A partir da competência do cabeçalho, escolha uma projeção de 6, 12, 24 ou 36 meses. Consulte compras totais, parcelas, créditos efetivados e programados, saldo acumulado de cada mês e detalhes. Por padrão, usa a competência de exibição alternativa quando existe, ou a contábil. Pode mudar a base no painel.
 - Em **Registrar pagamento**, o formulário de transferência já abre com o cartão como destino. Escolha a conta bancária de origem, valor e data; confirme antes de gravar. O pagamento não é uma nova despesa, nem uma receita; a transferência abate a dívida da conta cartão e movimenta o saldo da conta de origem.
-- O painel não gera cobranças, pagamentos ou faturas automaticamente e não consulta a operadora. Os saldos acumulados incluem o saldo inicial e os lançamentos anteriores; créditos programados entram apenas na projeção. Compras futuras incluem todas as competências depois da escolhida (mesmo além da janela de exibição). Competência de exibição é opcional. Em antecipações, remova a exibição alternativa se ela não fizer mais sentido.
+- Na v0.4 o painel era apenas uma projeção; a v0.10 acrescenta fechamento, compra pelo ciclo e operações dedicadas. Nenhuma versão consulta automaticamente a operadora. Os saldos acumulados incluem o saldo inicial e os lançamentos anteriores; créditos programados entram apenas na projeção. Compras futuras incluem todas as competências depois da escolhida (mesmo além da janela de exibição). Competência de exibição é opcional. Em antecipações, remova a exibição alternativa se ela não fizer mais sentido.
 - O banco de demonstração novo contém uma conta de cartão e exemplos de compras parceladas. Se você já criou um banco de demonstração, ele não é alterado pelo atualizador.
 
 ## Novidades da v0.3 — edição em lote, antecipação e relatórios
@@ -161,7 +194,7 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Consulta resumida a módulos ainda não migrados (obras, veículos e mensagens).
 
 ## Limites desta versão
-- Estimação de CDI após resgates, tributos, cotações agendadas, histórico de valorização completo, obras, veículos, fechamento de faturas por data de corte, conciliação com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
+- Histórico real de preços e contratos/taxação especiais de investimentos, obras, veículos, integração automática com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
 - Transferências legadas sem vínculo não são corrigidas automaticamente; entram no saldo conforme sua direção original. Edição delas bloqueada. Não há conciliação automática de grupos.
 - O cálculo de saldo usa o valor absoluto em centavos (o banco real armazena valores não negativos), classificação pelo tipo e transferências de origem. O saldo efetivo considera data de pagamento até hoje; projetado considera todos os lançamentos, inclusive futuros. Precisamos comparar com os relatórios do programa antigo. Registros antigos com frações de centavo são arredondados em cada lançamento para apresentação/cálculo; o SQLite copiado não é modificado para normalizá-los.
 - Não há compartilhamento simultâneo com o banco WinForms, nem sincronização entre versões. Não aponte o servidor para o banco original.

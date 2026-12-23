@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createContext,runInContext} from 'node:vm';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
-import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate} from '../src/db.ts';
+import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,createTransaction,cardAdvancePreview} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
 // and runtime exceptions in the actual application render functions.
 test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
@@ -68,7 +68,24 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  Object.assign(context,{fetch:async(path:string)=>{assert.match(path,/investments\/history/);return {ok:true,json:async()=>investmentHistory(db,{months:12})};}});
  runInContext("invTab='history';drawInvestments(demoInvestments)",context);
  await new Promise(r=>setTimeout(r,0));assert.match(byId.get('inv-history-data').innerHTML,/Evolução do custo em carteira/);assert.match(byId.get('inv-history-data').innerHTML,/Demonstrativo mensal/);assert.equal(byId.get('inv-hist-csv').disabled,false);
- runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);assert.match(byId.get('content').innerHTML,/card-other-key/);assert.match(byId.get('content').innerHTML,/card-installment-bar/);assert.match(byId.get('content').innerHTML,/Laranja com listras/);
+ runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);assert.match(byId.get('content').innerHTML,/card-other-key/);assert.match(byId.get('content').innerHTML,/card-installment-bar/);assert.match(byId.get('content').innerHTML,/Laranja com listras/);assert.match(byId.get('content').innerHTML,/Pagamentos por fatura/);assert.match(byId.get('content').innerHTML,/card-scheduled-bar/);assert.match(byId.get('card-detail').innerHTML,/Fechar \/ conferir/);assert.match(byId.get('card-detail').innerHTML,/Antecipar parcelas/);assert.match(byId.get('card-detail').innerHTML,/Pagar fatura/);assert.equal(typeof byId.get('card-cycle').onclick,'function');assert.equal(typeof byId.get('card-close').onclick,'function');
+ assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:25,due:5},'2026-12-26'))",context)),{period:'2027-02',due:'2027-02-05'});
+ assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:5,due:31},'2024-01-06'))",context)),{period:'2024-02',due:'2024-02-29'});
+ // Exercise the actual per-installment controls and API preview binding.
+ const advCard=saveAccount(db,{nome:'Cartão teste individual',tipo:2,saldoInicial:'0'});
+ const next=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),1)).toISOString().slice(0,7);
+ const advIds=createTransaction(db,{tipo:2,conta:advCard,categoria:(context.demoLookup as any).categories[0].CategoriaId,descricao:'Teste 3 parcelas',competencia:next,pagamento:next+'-15',valor:'600',parcelas:3});
+ const advView=cardStatements(db,{period,months:6}).accounts.find(a=>a.id===advCard)!;
+ Object.assign(context,{advView,fetch:async(path:string,options:any)=>{assert.match(path,/advance-preview/);return {ok:true,json:async()=>cardAdvancePreview(db,advCard,JSON.parse(options.body))};}});
+ runInContext('cardAdvanceDialog(advView,advView.months[0])',context);
+ assert.match(byId.get('dialog-body').innerHTML,/Valor de cada parcela/);
+ byId.get('card-adv-mode').value='individual';byId.get('card-adv-mode').onchange();
+ for(const [i,id] of advIds.entries()){const check=byId.get('card-adv-check-'+id),value=byId.get('card-adv-value-'+id);assert.equal(value.value,'200,00');check.checked=true;check.onchange();assert.equal(value.disabled,false);value.value=['190','195','199'][i];value.oninput();}
+ assert.match(byId.get('card-adv-live').innerHTML,/584,00/);assert.match(byId.get('card-adv-live').innerHTML,/16,00/);
+ await byId.get('card-adv-preview').onclick();
+ assert.match(byId.get('card-adv-result').innerHTML,/584,00/);assert.match(byId.get('card-adv-result').innerHTML,/190,00/);assert.match(byId.get('card-adv-result').innerHTML,/195,00/);assert.match(byId.get('card-adv-result').innerHTML,/199,00/);assert.equal(byId.get('save-modal').disabled,false);
+ byId.get('card-adv-value-'+advIds[0]).value='189';byId.get('card-adv-value-'+advIds[0]).oninput();assert.equal(byId.get('save-modal').disabled,true);
+ byId.get('dialog').close();
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
 });

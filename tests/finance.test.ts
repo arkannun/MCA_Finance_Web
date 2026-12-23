@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openDb,saveAccount,saveCategory,createTransaction,transactions,dashboard,accountBalances,markPaid,deleteTransaction,updateTransaction,all,saveSubcategory,moneyCents,copyDatabase,advancedTransactions,localDate,effectivePaid,createRecurrence,listRecurrences,updateRecurrence,setRecurrenceActive,generateRecurrences,selectionPreview,recurrenceAuto,setRecurrenceAuto,one,bulkEditPreview,bulkEditApply,budgetPeriod,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,isCreditAccount,run,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from '../src/db.ts';
+import {openDb,saveAccount,saveCategory,createTransaction,transactions,dashboard,accountBalances,markPaid,deleteTransaction,updateTransaction,all,saveSubcategory,moneyCents,copyDatabase,advancedTransactions,localDate,effectivePaid,createRecurrence,listRecurrences,updateRecurrence,setRecurrenceActive,generateRecurrences,selectionPreview,recurrenceAuto,setRecurrenceAuto,one,bulkEditPreview,bulkEditApply,budgetPeriod,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,cardCycleDates,cardPurchasePeriod,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,isCreditAccount,run,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from '../src/db.ts';
 function fixture(t:any){
  const dir=mkdtempSync(join(tmpdir(),'mca-test-'));const db=openDb(join(dir,'f.db'));t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});
  const a=saveAccount(db,{nome:'A',tipo:1,cor:'#2468c9',saldoInicial:'1000.00'}),b=saveAccount(db,{nome:'B',tipo:1,cor:'#2468c9',saldoInicial:'500.00'}),c=saveCategory(db,{nome:'Teste',cor:'#2468c9'});
@@ -374,4 +374,168 @@ test('árvore respeita filtros de conta e bases de datas, inclusive período sem
   assert.equal(r.categoryTree[0].children[0].count,1);
  }
  const empty=financialReport(db,{inicio:'2028-01',fim:'2028-02',base:'competencia'});assert.deepEqual(empty.categoryTree,[]);assert.equal(empty.summary.resultado,0);
+});
+
+const cardMonth=(period:string,offset:number)=>new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7))-1+offset,1)).toISOString().slice(0,7);
+const cardView=(db:any,id:number,period:string,count=1)=>cardStatements(db,{period,months:count,base:'exibicao'}).accounts.find(x=>x.id===id)!;
+test('ciclo: corte inclusivo, mudança de ano, fechamento anterior ou no próprio mês e fevereiro',t=>{
+ const {db,base}=fixture(t),card=saveAccount(db,{nome:'Visa ciclo',tipo:2,saldoInicial:'0'});
+ assert.throws(()=>saveCardCycle(db,card,{cutoff:5,due:5}),/distintos/);
+ const c=saveCardCycle(db,card,{cutoff:25,due:5});
+ assert.deepEqual(cardCycleDates(c,'2027-01'),{start:'2026-11-26',closing:'2026-12-25',due:'2027-01-05'});
+ assert.equal(cardPurchasePeriod(c,'2026-12-25'),'2027-01');assert.equal(cardPurchasePeriod(c,'2026-12-26'),'2027-02');
+ const same=saveCardCycle(db,card,{cutoff:5,due:31});
+ assert.equal(cardPurchasePeriod(same,'2024-01-06'),'2024-02');assert.equal(cardCycleDates(same,'2024-02').due,'2024-02-29');
+ assert.equal(cardCycleDates(same,'2025-02').due,'2025-02-28');
+ const created=createCardPurchase(db,card,{...base,compra:'2024-01-06',valor:'100.01',parcelas:3,sugerir:false});
+ assert.equal(created.first,'2024-02');const purchases=all(db,'SELECT * FROM Lancamentos WHERE ContaId=? ORDER BY NumeroParcela',card);
+ assert.deepEqual(purchases.map(l=>l.DataPagamento),['2024-02-29','2024-03-31','2024-04-30']);
+ assert.equal(purchases.reduce((n,l)=>n+Math.round(l.Valor*100),0),10001);
+ assert.equal(cardView(db,card,'2024-02').months[0].items[0].compra,'2024-01-06');
+ const before=all(db,'SELECT * FROM Lancamentos');saveCardCycle(db,card,{cutoff:12,due:22});assert.deepEqual(all(db,'SELECT * FROM Lancamentos'),before);
+});
+test('fatura antecipada: pagar mês futuro hoje não desloca compra, não duplica despesa e mantém o crédito na fatura escolhida',t=>{
+ const {db,a,c,base}=fixture(t),card=saveAccount(db,{nome:'Visa antecipada',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),future=cardMonth(now,1);
+ const [expense]=createTransaction(db,{...base,conta:card,competencia:future,pagamento:future+'-15',valor:'600'});
+ const itemBefore=one(db,'SELECT * FROM Lancamentos WHERE LancamentoId=?',expense);
+ const v=cardView(db,card,future).months[0].invoice;assert.equal(v.total,60000);assert.equal(v.remaining,60000);
+ const b={period:future,revision:v.revision,conta:a,categoria:c,valor:'600',pagamento:today};
+ const payment=registerCardPayment(db,card,b);assert.equal(payment.ids.length,2);
+ assert.throws(()=>registerCardPayment(db,card,b),/mudou/);assert.deepEqual(one(db,'SELECT * FROM Lancamentos WHERE LancamentoId=?',expense),itemBefore);
+ const view=cardView(db,card,now,2);assert.equal(view.months[0].invoice.paid,0);assert.equal(view.months[1].invoice.paid,60000);assert.equal(view.months[1].invoice.remaining,0);assert.equal(view.months[1].invoice.paymentState,'paid');assert.equal(view.months[1].despesas,60000);
+ assert.equal(accountBalances(db).find(x=>x.ContaId===a).saldo,40000);
+ const cash=financialReport(db,{inicio:now,fim:now,base:'pagamento'});assert.equal(cash.summary.despesas,0);assert.equal(cash.summary.transferencias,60000);assert.equal(cash.summary.receitas,0);
+ const report=financialReport(db,{inicio:future,fim:future,base:'competencia'});assert.equal(report.summary.despesas,60000);assert.equal(report.summary.receitas,0);assert.equal(report.summary.transferencias,60000);assert.equal(report.categoryTree[0].despesas,60000);
+ assert.equal(dashboard(db,future).despesas,60000);assert.equal(dashboard(db,future).receitas,0);
+});
+test('fatura: fechamento conciliado, pagamento parcial, programado, excedente confirmado, reabertura e divergência',t=>{
+ const {db,a,c,base}=fixture(t),card=saveAccount(db,{nome:'Visa fechamento',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7);
+ const f=()=>cardView(db,card,now).months[0].invoice;
+ createTransaction(db,{...base,conta:card,competencia:now,pagamento:today,valor:'900'});
+ createTransaction(db,{...base,tipo:1,conta:card,competencia:now,pagamento:today,valor:'100',descricao:'Estorno'});
+ const p=registerCardPayment(db,card,{period:now,revision:f().revision,conta:a,categoria:c,valor:'200',pagamento:today});
+ assert.equal(f().total,80000);assert.equal(f().remaining,60000);
+ closeCardInvoice(db,card,{period:now,revision:f().revision,closedOn:today,due:today,mode:'remaining',reported:'600'});
+ assert.equal(f().closeState,'closed');assert.equal(f().difference,0);
+ registerCardPayment(db,card,{period:now,revision:f().revision,conta:a,categoria:c,valor:'300',pagamento:cardMonth(now,1)+'-01'});
+ assert.equal(f().paid,20000);assert.equal(f().scheduled,30000);assert.equal(f().remaining,60000);assert.equal(f().projected,30000);assert.equal(f().closeState,'closed');
+ assert.throws(()=>registerCardPayment(db,card,{period:now,revision:f().revision,conta:a,categoria:c,valor:'400',pagamento:today}),/supera/);
+ registerCardPayment(db,card,{period:now,revision:f().revision,conta:a,categoria:c,valor:'650',pagamento:today,allowCredit:true});
+ assert.equal(f().remaining,0);assert.equal(f().credit,5000);assert.equal(f().projectedCredit,35000);assert.equal(f().closeState,'closed');
+ // Altering a payment included in the remaining-balance reconciliation invalidates the snapshot.
+ const old=one(db,'SELECT * FROM Lancamentos WHERE LancamentoId=?',p.ids[0]);
+ updateTransaction(db,p.ids[0],{...base,tipo:3,conta:a,destino:card,competencia:now,pagamento:today,valor:'199',descricao:old.Descricao});
+ assert.equal(f().closeState,'review');assert.equal(f().revised,true);
+ reopenCardInvoice(db,card,{period:now,revision:f().revision});assert.equal(f().closure,null);
+ closeCardInvoice(db,card,{period:now,revision:f().revision,closedOn:today,due:today,mode:'total',reported:'801'});
+ assert.equal(f().difference,100);assert.equal(f().closeState,'review');
+});
+test('antecipação de 7 parcelas das 12: desconto exato, competências e data de pagamento sincronizadas, relatórios e saldo sem duplicidade',t=>{
+ const {db,a,c,base}=fixture(t),card=saveAccount(db,{nome:'Master antecipação',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),first=cardMonth(now,-4),prior=cardMonth(now,-1),last=cardMonth(now,7);
+ const ids=createTransaction(db,{...base,conta:card,competencia:first,pagamento:first+'-15',valor:'1200',parcelas:12});
+ createTransaction(db,{...base,tipo:3,conta:a,destino:card,competencia:prior,pagamento:prior+'-15',valor:'400'});
+ let view=cardView(db,card,now,12);assert.equal(view.months[0].despesas,10000);assert.equal(view.futureInstallments,70000);
+ const request={ids:ids.slice(5),target:now,pagamento:today,total:'650.01'};
+ const preview=cardAdvancePreview(db,card,request);assert.equal(preview.beforeTotal,70000);assert.equal(preview.afterTotal,65001);assert.equal(preview.discount,4999);
+ const beforeCash=accountBalances(db).find(x=>x.ContaId===a).saldo;
+ cardAdvanceApply(db,card,{...request,fingerprint:preview.fingerprint});
+ assert.throws(()=>cardAdvanceApply(db,card,{...request,fingerprint:preview.fingerprint}),/parcelas futuras/);
+ view=cardView(db,card,now,12);assert.equal(view.futureInstallments,0);assert.equal(view.months[0].despesas,75001);assert.equal(view.months[0].parcelados,75001);assert.equal(view.months.slice(1).reduce((n,m)=>n+m.despesas,0),0);
+ assert.equal(view.months[0].invoice.remaining,75001);assert.equal(accountBalances(db).find(x=>x.ContaId===a).saldo,beforeCash);
+ const moved=all(db,'SELECT * FROM Lancamentos WHERE LancamentoId IN ('+ids.slice(5).map(()=>'?').join(',')+')',...ids.slice(5));
+ assert.equal(moved.reduce((n,l)=>n+Math.round(l.Valor*100),0),65001);assert.ok(moved.every(l=>l.Recorrente===0&&l.Parcelado===1&&l.DataPagamento===today&&l.DataCompetencia===now+'-01'&&l.AnoExibicao==null));
+ assert.equal(new Set(moved.map(l=>l.GrupoParcelamentoId)).size,1);
+ for(const base of ['competencia','exibicao']){const report=financialReport(db,{inicio:now,fim:last,base});assert.equal(report.summary.despesas,75001);assert.equal(report.monthly[0].despesas,75001);assert.equal(report.monthly.slice(1).reduce((n,x)=>n+x.despesas,0),0);}
+ const cashReport=financialReport(db,{inicio:now,fim:last,base:'pagamento'});assert.equal(cashReport.summary.despesas,75001);
+ assert.equal(dashboard(db,now,false).despesas,75001);assert.equal(dashboard(db,now,true).despesas,75001);
+ registerCardPayment(db,card,{period:now,revision:view.months[0].invoice.revision,conta:a,categoria:c,valor:'750.01',pagamento:today});
+ assert.equal(cardView(db,card,now).months[0].invoice.remaining,0);
+ assert.equal(accountBalances(db).find(x=>x.ContaId===a).saldo,beforeCash-75001);
+ const report=financialReport(db,{inicio:now,fim:now,base:'competencia'});assert.equal(report.summary.despesas,75001);assert.equal(report.summary.transferencias,75001);assert.equal(report.summary.receitas,0);
+});
+test('antecipação: desconto proporcional de parcelas diferentes, prévia desatualizada e bloqueio de origem paga',t=>{
+ const {db,a,c,base}=fixture(t),card=saveAccount(db,{nome:'Visa proporcional',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),future=cardMonth(now,1);
+ const a1=createTransaction(db,{...base,conta:card,competencia:future,pagamento:future+'-15',valor:'200',parcelas:2});
+ const a2=createTransaction(db,{...base,conta:card,competencia:future,pagamento:future+'-15',valor:'100',parcelas:2});
+ const req={ids:[a1[0],a2[0]],target:now,pagamento:today,total:'120'};
+ const p=cardAdvancePreview(db,card,req);assert.deepEqual(p.items.map(x=>x.after.valor),[8000,4000]);
+ const orig=cardView(db,card,future).months[0].invoice;
+ registerCardPayment(db,card,{period:future,revision:orig.revision,conta:a,categoria:c,valor:'10',pagamento:today});
+ assert.throws(()=>cardAdvanceApply(db,card,{...req,fingerprint:p.fingerprint}),/pagamento registrado/);
+ assert.equal(cardView(db,card,future).months[0].despesas,15000);assert.equal(cardView(db,card,now).months[0].despesas,0);
+});
+test('mover pagamento existente de fatura preserva ambos vínculos e caixa; saldo credor passa ao próximo mês',t=>{
+ const {db,a,c,base}=fixture(t),card=saveAccount(db,{nome:'Visa crédito',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),next=cardMonth(now,1);
+ createTransaction(db,{...base,conta:card,competencia:next,pagamento:next+'-15',valor:'80'});
+ const ids=registerCardPayment(db,card,{period:now,revision:cardView(db,card,now).months[0].invoice.revision,conta:a,categoria:c,valor:'100',pagamento:today,allowCredit:true}).ids;
+ let view=cardView(db,card,now,2);assert.equal(view.months[0].invoice.credit,10000);assert.equal(view.months[1].invoice.credit,2000);
+ const balances=accountBalances(db);moveCardPayment(db,card,{period:now,target:next,lancamento:ids[0],revision:view.months[0].invoice.revision});
+ view=cardView(db,card,now,2);assert.equal(view.months[0].invoice.credit,0);assert.equal(view.months[1].invoice.credit,2000);assert.equal(view.months[1].invoice.paid,10000);
+ assert.deepEqual(accountBalances(db),balances);assert.ok(all(db,'SELECT * FROM Lancamentos WHERE LancamentoId IN (?,?)',...ids).every(l=>l.DataPagamento===today&&l.DataCompetencia===next+'-01'));
+ assert.equal(all(db,'PRAGMA foreign_key_check').length,0);
+});
+test('fechamento: vencimento real em outro mês e alinhamento opcional só de compras programadas, não de pagamentos bancários',t=>{
+ const {db,a,c,base}=fixture(t),card=saveAccount(db,{nome:'Visa virada',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),next=cardMonth(now,1),due=next+'-03';
+ const [expense]=createTransaction(db,{...base,conta:card,competencia:now,pagamento:next+'-01',valor:'100'});
+ const [old]=createTransaction(db,{...base,conta:card,competencia:now,pagamento:today,valor:'20'});
+ const payment=registerCardPayment(db,card,{period:now,revision:cardView(db,card,now).months[0].invoice.revision,conta:a,categoria:c,valor:'10',pagamento:next+'-01'});
+ const v=cardView(db,card,now).months[0].invoice;
+ const result=closeCardInvoice(db,card,{period:now,revision:v.revision,closedOn:today,due,mode:'total',reported:'120',alignDue:true});
+ assert.equal(result.aligned,1);assert.equal(one(db,'SELECT DataPagamento FROM Lancamentos WHERE LancamentoId=?',expense).DataPagamento,due);
+ assert.equal(one(db,'SELECT DataPagamento FROM Lancamentos WHERE LancamentoId=?',old).DataPagamento,today);
+ assert.ok(all(db,'SELECT * FROM Lancamentos WHERE LancamentoId IN (?,?)',...payment.ids).every(l=>l.DataPagamento===next+'-01'));
+ const m=cardView(db,card,now).months[0];assert.equal(m.invoice.due,due);assert.equal(m.invoice.closeState,'closed');assert.equal(m.despesas,12000);assert.equal(m.invoice.scheduled,1000);
+});
+test('compra que cruza uma fatura já fechada não insere parcelas nem metadados; antecipação com destino fechado bloqueada',t=>{
+ const {db,base}=fixture(t),card=saveAccount(db,{nome:'Visa bloqueio',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),next=cardMonth(now,1);
+ saveCardCycle(db,card,{cutoff:5,due:20});
+ const historical=cardView(db,card,'2020-02').months[0].invoice;
+ closeCardInvoice(db,card,{period:'2020-02',revision:historical.revision,closedOn:'2020-02-05',due:'2020-02-20',reported:'0'});
+ assert.throws(()=>createCardPurchase(db,card,{...base,compra:'2020-01-01',fatura:'2020-01',valor:'100',parcelas:2}),/2020-02 já está fechada/);
+ assert.equal(all(db,'SELECT * FROM Lancamentos').length,0);assert.equal(all(db,"SELECT * FROM McaWebConfiguracao WHERE Chave LIKE 'cardPurchase:%'").length,0);
+ const v=cardView(db,card,now).months[0].invoice;
+ closeCardInvoice(db,card,{period:now,revision:v.revision,closedOn:today,due:today,reported:'0'});
+ const ids=createTransaction(db,{...base,conta:card,competencia:next,pagamento:next+'-15',valor:'100',parcelas:2});
+ assert.throws(()=>cardAdvancePreview(db,card,{ids,target:now,pagamento:today}),/destino está fechada/);
+ assert.equal(all(db,'SELECT * FROM Lancamentos').length,2);
+});
+
+test('adiantar pagamento programado: altera as duas datas sem criar novo lançamento, fatura futura quitada e relatórios preservados',t=>{
+ const {db,a,c,base}=fixture(t),card=saveAccount(db,{nome:'Visa já programada',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),next=cardMonth(now,1);
+ createTransaction(db,{...base,conta:card,competencia:next,pagamento:next+'-15',valor:'400'});
+ const ids=registerCardPayment(db,card,{period:next,revision:cardView(db,card,next).months[0].invoice.revision,conta:a,categoria:c,valor:'400',pagamento:next+'-15'}).ids;
+ let v=cardView(db,card,next).months[0].invoice;assert.equal(v.remaining,40000);assert.equal(v.projected,0);assert.equal(v.scheduled,40000);
+ const n=all(db,'SELECT * FROM Lancamentos').length;
+ const s=accountBalances(db).find(x=>x.ContaId===a).saldo;
+ changeCardPaymentDate(db,card,{period:next,lancamento:ids[0],revision:v.revision,pagamento:today});
+ assert.equal(all(db,'SELECT * FROM Lancamentos').length,n);
+ assert.ok(all(db,'SELECT * FROM Lancamentos WHERE LancamentoId IN (?,?)',...ids).every(l=>l.DataCompetencia===next+'-01'&&l.DataPagamento===today&&l.Pago===1));
+ v=cardView(db,card,next).months[0].invoice;assert.equal(v.remaining,0);assert.equal(v.paid,40000);assert.equal(v.scheduled,0);
+ assert.equal(accountBalances(db).find(x=>x.ContaId===a).saldo,s-40000);assert.equal(dashboard(db,next).despesas,40000);
+ assert.equal(financialReport(db,{inicio:now,fim:now,base:'pagamento'}).summary.transferencias,40000);
+ assert.equal(financialReport(db,{inicio:next,fim:next,base:'competencia'}).summary.despesas,40000);
+});
+test('antecipação individual: três parcelas de 200 saem por 190, 195 e 199 exatamente, desconto 16, relatórios 584',t=>{
+ const {db,base}=fixture(t),card=saveAccount(db,{nome:'Visa valores individuais',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),next=cardMonth(now,1);
+ const ids=createTransaction(db,{...base,conta:card,competencia:next,pagamento:next+'-15',valor:'600',parcelas:3});
+ const req={ids,target:now,pagamento:today,values:ids.map((id,i)=>({id,valor:['190','195','199'][i]}))};
+ assert.throws(()=>cardAdvancePreview(db,card,{...req,values:req.values.slice(0,2)}),/cada parcela/);
+ assert.throws(()=>cardAdvancePreview(db,card,{...req,values:[req.values[0],req.values[0],req.values[2]]}),/repetida/);
+ assert.throws(()=>cardAdvancePreview(db,card,{...req,total:'584'}),/não os dois/);
+ const p=cardAdvancePreview(db,card,req);assert.equal(p.beforeTotal,60000);assert.equal(p.afterTotal,58400);assert.equal(p.discount,1600);
+ assert.deepEqual(p.items.map(x=>x.after.valor),[19000,19500,19900]);
+ cardAdvanceApply(db,card,{...req,fingerprint:p.fingerprint});
+ const entries=all(db,'SELECT * FROM Lancamentos WHERE ContaId=? ORDER BY NumeroParcela',card);
+ assert.deepEqual(entries.map(l=>Number(l.Valor)),[190,195,199]);
+ assert.ok(entries.every(l=>l.DataCompetencia===now+'-01'&&l.DataPagamento===today));
+ const view=cardView(db,card,now,6);assert.equal(view.months[0].parcelados,58400);assert.equal(view.futureInstallments,0);
+ assert.equal(dashboard(db,now).despesas,58400);
+ for(const base of ['competencia','exibicao','pagamento'])assert.equal(financialReport(db,{inicio:now,fim:now,base}).summary.despesas,58400);
+});
+test('antecipação individual: alterações distintas mesmo quando total não muda e acréscimo explícito',t=>{
+ const {db,base}=fixture(t),card=saveAccount(db,{nome:'Visa individuais 2',tipo:2,saldoInicial:'0'}),today=localDate(),now=today.slice(0,7),next=cardMonth(now,1);
+ const ids=createTransaction(db,{...base,conta:card,competencia:next,pagamento:next+'-15',valor:'400',parcelas:2});
+ const req={ids,target:now,pagamento:today,values:[{id:ids[0],valor:'190'},{id:ids[1],valor:'210'}]};
+ const p=cardAdvancePreview(db,card,req);assert.equal(p.discount,0);assert.deepEqual(p.items.map(x=>x.after.valor),[19000,21000]);
+ cardAdvanceApply(db,card,{...req,fingerprint:p.fingerprint});assert.deepEqual(all(db,'SELECT Valor FROM Lancamentos WHERE ContaId=? ORDER BY NumeroParcela',card).map(l=>Number(l.Valor)),[190,210]);
 });

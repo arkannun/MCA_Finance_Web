@@ -33,6 +33,18 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/report?inicio=2027-01&fim=2027-01&base=competencia&conta='+lk.accounts[0].ContaId);assert.equal(r.status,200);const rp=await r.json() as any;assert.equal(rp.summary.despesas,10025);assert.equal(rp.categoryTree.length,1);assert.equal(rp.categoryTree[0].despesas,10025);assert.equal(rp.categoryTree[0].children[0].id,null);assert.equal(rp.categoryTree[0].children[0].despesas,10025);
  r=await call('/cards?months=12');assert.equal(r.status,200);const cards=await r.json() as any;assert.equal(cards.accounts.length,1);assert.equal(cards.accounts[0].months.length,12);assert.ok(cards.accounts[0].months[0].despesas>0);
  r=await call('/cards?months=37');assert.equal(r.status,400);
+ const cardId=cards.accounts[0].id,currentMonth=cards.start;
+ r=await call('/cards/'+cardId+'/cycle','PUT',{cutoff:25,due:5});assert.equal(r.status,200);
+ r=await call('/cards/'+cardId+'/purchase','POST',{compra:'2020-01-25',descricao:'Compra API ciclo',valor:'20',parcelas:2,categoria:lk.categories[0].CategoriaId,sugerir:false});assert.equal(r.status,201);const newPurchase=await r.json() as any;assert.equal(newPurchase.first,'2020-02');
+ r=await call('/cards?period='+currentMonth+'&months=1');const currentInvoice=(await r.json() as any).accounts.find((a:any)=>a.id===cardId).months[0].invoice;
+ const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+ r=await call('/cards/'+cardId+'/close','POST',{period:currentMonth,revision:currentInvoice.revision,closedOn:today,due:today,reported:'0'});assert.equal(r.status,200);
+ r=await call('/cards?period='+currentMonth+'&months=1');const closed=(await r.json() as any).accounts[0].months[0].invoice;assert.ok(closed.closure);
+ r=await call('/cards/'+cardId+'/reopen','POST',{period:currentMonth,revision:closed.revision});assert.equal(r.status,200);
+ r=await call('/cards?period='+currentMonth+'&months=1');const opened=(await r.json() as any).accounts[0].months[0].invoice;
+ r=await call('/cards/'+cardId+'/payment','POST',{period:currentMonth,revision:opened.revision,conta:lk.accounts.find((x:any)=>x.ContaId!==cardId).ContaId,categoria:lk.categories[0].CategoriaId,valor:'1',pagamento:today,allowCredit:true});assert.equal(r.status,201);
+ r=await fetch(origin+'/api/cards/'+cardId+'/cycle',{method:'PUT',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({cutoff:3,due:15})});assert.equal(r.status,403);
+
  r=await call('/categories','POST',{nome:'API origem'});assert.equal(r.status,201);const source=(await r.json() as any).id;
  r=await call('/categories','POST',{nome:'API destino'});assert.equal(r.status,201);const target=(await r.json() as any).id;
  const merge={kind:'category',sources:[source],target};
@@ -41,6 +53,14 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/types','POST',{nome:'API tipo'});assert.equal(r.status,201);const tid=(await r.json() as any).id;
  r=await call('/types/'+tid,'PUT',{nome:'API renomeado'});assert.equal(r.status,200);
  r=await call('/accounts/order','POST',{ids:lk.accounts.map(x=>x.ContaId).reverse()});assert.equal(r.status,200);
+ r=await call('/accounts','POST',{nome:'Cartão individual API',tipo:lk.accounts.find(x=>x.ContaId===cardId).TipoContaId,saldoInicial:'0'});assert.equal(r.status,201);const apiCard=(await r.json() as any).id;
+ const nextMonth=new Date(Date.UTC(Number(currentMonth.slice(0,4)),Number(currentMonth.slice(5,7)),1)).toISOString().slice(0,7);
+ r=await call('/transactions','POST',{tipo:2,conta:apiCard,categoria:lk.categories[0].CategoriaId,descricao:'Teste três parcelas API',competencia:nextMonth,pagamento:nextMonth+'-15',valor:'600',parcelas:3});assert.equal(r.status,201);const apiIds=(await r.json() as any).ids;
+ const adv={ids:apiIds,target:currentMonth,pagamento:today,values:apiIds.map((id:number,i:number)=>({id,valor:['190','195','199'][i]}))};
+ r=await call('/cards/'+apiCard+'/advance-preview','POST',adv);assert.equal(r.status,200);const ap=await r.json() as any;assert.equal(ap.afterTotal,58400);
+ r=await call('/cards/'+apiCard+'/advance-apply','POST',{...adv,fingerprint:ap.fingerprint});assert.equal(r.status,200);
+ r=await call('/cards?period='+currentMonth+'&months=6');let advanceView=(await r.json() as any).accounts.find((a:any)=>a.id===apiCard);assert.equal(advanceView.months[0].parcelados,58400);assert.equal(advanceView.futureInstallments,0);
+
  r=await call('/investments/portfolios','POST',{nome:'Carteira API'});assert.equal(r.status,201);const wallet=(await r.json() as any).id;
  r=await call('/investments/assets','POST',{carteira:wallet,nome:'Ativo API',tipo:2,cotacao:'15'});assert.equal(r.status,201);const asset=(await r.json() as any).id;
  r=await call('/investments/movements','POST',{carteira:wallet,ativo:asset,tipo:1,quantidade:'2',valor:'20',data:'2020-01-01'});assert.equal(r.status,201);const movement=(await r.json() as any).id;

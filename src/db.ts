@@ -56,7 +56,7 @@ export function one(db:DB,sql:string,...params:any[]): any {return db.prepare(sq
 export function run(db:DB,sql:string,...params:any[]):any {return db.prepare(sql).run(...params);}
 export function tableExists(db:DB,t:string){return !!one(db,'SELECT name FROM sqlite_master WHERE type=? AND name=?','table',t);}
 export function getLookups(db:DB){
- return {accounts:all(db,'SELECT * FROM Contas ORDER BY DisplayOrder,NomeConta'),types:all(db,'SELECT * FROM TiposConta ORDER BY Tipo'),categories:all(db,'SELECT * FROM Categorias ORDER BY Nome'),subcategories:all(db,'SELECT * FROM SubCategorias ORDER BY Nome')};
+ return {cardCycles:all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.Ativo=1').filter(isCreditAccount).map(a=>({id:a.ContaId,cycle:cardCycle(db,a.ContaId)})).filter(a=>a.cycle),accounts:all(db,'SELECT * FROM Contas ORDER BY DisplayOrder,NomeConta'),types:all(db,'SELECT * FROM TiposConta ORDER BY Tipo'),categories:all(db,'SELECT * FROM Categorias ORDER BY Nome'),subcategories:all(db,'SELECT * FROM SubCategorias ORDER BY Nome')};
 }
 const transactionSql=`SELECT l.*, c.NomeConta, c.Cor ContaCor, d.NomeConta Destino, cat.Nome Categoria, cat.Cor CategoriaCor, sub.Nome SubCategoria
  FROM Lancamentos l LEFT JOIN Contas c ON c.ContaId=l.ContaId LEFT JOIN Contas d ON d.ContaId=l.ContaDestinoId LEFT JOIN Categorias cat ON cat.CategoriaId=l.CategoriaId LEFT JOIN SubCategorias sub ON sub.SubCategoriaId=l.SubCategoriaId`;
@@ -148,7 +148,7 @@ function shifted(s:string,offset:number){
  const [y,m,d]=s.split('-').map(Number);const a=new Date(Date.UTC(y,m-1+offset,1));const last=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+1,0)).getUTCDate();
  a.setUTCDate(Math.min(d,last));return a.toISOString().slice(0,10);
 }
-export function createTransaction(db:DB,b:any){
+export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:string)=>string,onCreated:(ids:number[])=>void}){
  const v=validateTransaction(db,b);
  const count=Number(b.parcelas??1), start=Number(b.parcelaInicial??1);
  if(!Number.isInteger(count)||count<1||count>360||!Number.isInteger(start)||start<1||start>count)throw new Error('Número de parcelas inválido.');
@@ -157,7 +157,7 @@ export function createTransaction(db:DB,b:any){
   const base=Math.floor(v.amount/count),rest=v.amount%count;
   if(count>1&&base<1)throw new Error('Valor insuficiente para dividir em parcelas.');
   for(let i=start;i<=count;i++){
-   const p=i-start;const pay=v.pagamento?shifted(v.pagamento,p):null; const display=v.display?shifted(v.display+'-01',p).slice(0,7):null;
+   const p=i-start;const pay=cardOptions?cardOptions.payDate(shifted(v.competencia,p).slice(0,7)):v.pagamento?shifted(v.pagamento,p):null; const display=v.display?shifted(v.display+'-01',p).slice(0,7):null;
    const value={...v,amount:base+(i<=rest?1:0),desc:count>1?v.desc.slice(0,175)+` - Parcela ${i}/${count}`:v.desc,competencia:shifted(v.competencia,p),display,paid:!!pay&&pay<=localDate(),pagamento:pay};
    const extra=count>1?{Parcelado:1,NumeroParcela:i,TotalParcelas:count,GrupoParcelamentoId:group}:{};
    ids.push(...createPair(db,value,extra));
@@ -167,6 +167,7 @@ export function createTransaction(db:DB,b:any){
    if(existing)run(db,'UPDATE CategoriasAutomaticas SET CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',v.cat,v.sub,v.type,v.account,v.dest,existing.CategoriaAutomaticaId);
    else run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES (?,?,?,?,?,?)',v.desc,v.cat,v.sub,v.type,v.account,v.dest);
   }
+  cardOptions?.onCreated(ids);
   return ids;
  });
 }
@@ -588,40 +589,221 @@ export function isCreditAccount(a:any){
  if(/credito|cartao/.test(type))return true;
  return /\bvisa\b|\bmaster(?:card)?\b|cartao|credito/.test(name);
 }
-export function cardStatements(db:DB,b:any){
- const start=month(b.period||localDate().slice(0,7)),count=Number(b.months??12),basis=String(b.base||'exibicao');
+// Card invoices use the existing ledger. Configuration and reconciliations are
+// stored separately; no invoice, closing or payment creates a second expense.
+const cardConfigKey=(id:number)=>'cardCycle:'+id;
+const cardClosingKey=(id:number,period:string)=>'cardClosing:'+id+':'+period;
+const cardPurchaseKey=(id:number)=>'cardPurchase:'+id;
+function cardRead(db:DB,key:string){const r=one(db,'SELECT Valor FROM McaWebConfiguracao WHERE Chave=?',key);try{return r?JSON.parse(r.Valor):null;}catch{return null;}}
+function cardStore(db:DB,key:string,value:any){run(db,'INSERT INTO McaWebConfiguracao(Chave,Valor) VALUES (?,?) ON CONFLICT(Chave) DO UPDATE SET Valor=excluded.Valor',key,JSON.stringify(value));}
+function cardAccount(db:DB,id:unknown,active=false){
+ const a=one(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.ContaId=?',requiredId(id,'Cartão'));
+ if(!a||!isCreditAccount(a)||(active&&!a.Ativo))throw Error('Selecione um cartão de crédito válido e ativo.');
+ return a;
+}
+export function cardCycle(db:DB,id:number){const c=cardRead(db,cardConfigKey(id));return c&&Number.isInteger(c.cutoff)&&c.cutoff>=1&&c.cutoff<=31&&Number.isInteger(c.due)&&c.due>=1&&c.due<=31?c:null;}
+export function saveCardCycle(db:DB,id:number,b:any){
+ cardAccount(db,id);const cutoff=Number(b.cutoff),due=Number(b.due);
+ if(!Number.isInteger(cutoff)||!Number.isInteger(due)||cutoff<1||cutoff>31||due<1||due>31||cutoff===due)throw Error('Informe dias distintos de fechamento e vencimento, entre 1 e 31.');
+ const c={cutoff,due};cardStore(db,cardConfigKey(id),c);return c;
+}
+function cycleDay(period:string,day:number){const last=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).getUTCDate();return period+'-'+String(Math.min(day,last)).padStart(2,'0');}
+export function cardCycleDates(c:any,period:string){
+ period=month(period);
+ if(!c)return {closing:null,due:null,start:null};
+ const closeMonth=c.cutoff<c.due?period:shifted(period+'-01',-1).slice(0,7);
+ const closing=cycleDay(closeMonth,c.cutoff),due=cycleDay(period,c.due);
+ const previousClose=cycleDay(shifted(closeMonth+'-01',-1).slice(0,7),c.cutoff);
+ return {closing,due,start:dayShift(previousClose,1)};
+}
+export function cardPurchasePeriod(c:any,purchase:string){
+ if(!c)throw Error('Configure os dias do ciclo primeiro.');
+ const d=date(purchase)!,p=d.slice(0,7);
+ let closeMonth=d<=cycleDay(p,c.cutoff)?p:shifted(p+'-01',1).slice(0,7);
+ return c.cutoff<c.due?closeMonth:shifted(closeMonth+'-01',1).slice(0,7);
+}
+const invoicePeriod=(l:any)=>rowInput(l).exibicao||rowInput(l).competencia;
+export function createCardPurchase(db:DB,id:number,b:any){
+ cardAccount(db,id,true);const c=cardCycle(db,id);
+ if(!c)throw Error('Configure os dias de fechamento e vencimento antes de lançar pelo ciclo.');
+ const bought=date(b.compra)!;if(bought>localDate())throw Error('Informe uma data de compra já ocorrida.');
+ const first=b.fatura?month(b.fatura):cardPurchasePeriod(c,bought);
+ const due=cardCycleDates(c,first).due!;
+ if(due<bought)throw Error('O vencimento não pode anteceder a compra.');
+ const payDate=(p:string)=>{if(cardRead(db,cardClosingKey(id,p)))throw Error('A fatura '+p+' já está fechada. Reabra ou escolha outra competência.');return cardCycleDates(c,p).due!;};
+ const count=Number(b.parcelas??1),start=Number(b.parcelaInicial??1);
+ if(start!==1)throw Error('Para compras pelo ciclo, inicie na primeira parcela. Use o lançamento normal para importar parcelas restantes.');
+ const ids=createTransaction(db,{...b,tipo:2,conta:id,destino:null,competencia:first,exibicao:null,pagamento:due,parcelas:count,parcelaInicial:1},{
+  payDate,onCreated:ids=>{for(const l of ids)cardStore(db,cardPurchaseKey(l),{card:id,date:bought});}
+ });
+ return {ids,first,due};
+}
+export function cardStatements(db:DB,b:any,today=localDate()){
+ const start=month(b.period||today.slice(0,7)),count=Number(b.months??12),basis=String(b.base||'exibicao');
  if(!Number.isInteger(count)||count<1||count>36||!['competencia','exibicao'].includes(basis))throw new Error('Informe de 1 a 36 meses e uma base válida.');
  const end=shifted(start+'-01',count-1).slice(0,7);
  const accounts=all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId ORDER BY c.Ativo DESC,c.DisplayOrder,c.NomeConta').filter(isCreditAccount);
- const today=localDate(),logical=transactions(db).filter(isOrigin);
- const periodOf=(l:any)=>basis==='exibicao'?(rowInput(l).exibicao||rowInput(l).competencia):rowInput(l).competencia;
+ const logical=transactions(db).filter(isOrigin);
+ const purchaseMeta=new Map(all(db,"SELECT Chave,Valor FROM McaWebConfiguracao WHERE Chave LIKE 'cardPurchase:%'").map(r=>{let v=null;try{v=JSON.parse(r.Valor);}catch{}return [r.Chave,v];}));
+ const periodOf=(l:any)=>basis==='exibicao'?invoicePeriod(l):rowInput(l).competencia;
  const toCard=(a:any)=>{
-  const id=a.ContaId;
+  const id=a.ContaId,cycle=cardCycle(db,id);
   const movements=logical.filter(l=>l.ContaId===id||(l.TipoTransacao===3&&l.ContaDestinoId===id)).map(l=>{
    const valor=Math.abs(fromDb(l.Valor)),entrada=l.TipoTransacao===1||(l.TipoTransacao===3&&l.ContaDestinoId===id&&l.ContaId!==id);
-   return {id:l.LancamentoId,period:periodOf(l),valor,entrada,tipo:l.TipoTransacao,descricao:l.Descricao,categoria:l.Categoria,subcategoria:l.SubCategoria,contaOrigem:l.NomeConta,contaDestino:l.Destino,pagamento:l.DataPagamento?String(l.DataPagamento).slice(0,10):null,efetivado:effectivePaid(l,today),parcela:l.Parcelado?l.NumeroParcela:null,totalParcelas:l.TotalParcelas,legacy:l.TipoTransacao===3&&!l.LancamentoVinculadoId};
+   const originalPurchase=purchaseMeta.get(cardPurchaseKey(l.LancamentoId));
+   return {id:l.LancamentoId,period:periodOf(l),competencia:rowInput(l).competencia,exibicao:rowInput(l).exibicao,valor,entrada,tipo:l.TipoTransacao,descricao:l.Descricao,categoria:l.Categoria,subcategoria:l.SubCategoria,contaOrigem:l.NomeConta,contaDestino:l.Destino,pagamento:l.DataPagamento?String(l.DataPagamento).slice(0,10):null,efetivado:effectivePaid(l,today),parcela:l.Parcelado?l.NumeroParcela:null,totalParcelas:l.TotalParcelas,compra:originalPurchase?.card===id&&l.TipoTransacao===2?originalPurchase.date:null,legacy:l.TipoTransacao===3&&!l.LancamentoVinculadoId};
   });
   const saldoInicial=fromDb(a.SaldoInicial);
-  let openingProjected=saldoInicial,openingEffective=saldoInicial;
-  for(const l of movements.filter(x=>x.period<start)){const sign=l.entrada?1:-1;openingProjected+=l.valor*sign;if(l.efetivado)openingEffective+=l.valor*sign;}
-  let accumulatedProjected=openingProjected,accumulatedEffective=openingEffective;
+  let openingProjected=saldoInicial,openingEffective=saldoInicial,openingInvoice=saldoInicial;
+  // A purchase belongs to its invoice even if the card's payment date is future.
+  // Only incoming transfers require actual cash settlement to reduce invoice debt.
+  const invoiceDelta=(l:any)=>l.entrada?(l.tipo===3?(l.efetivado?l.valor:0):l.valor):-l.valor;
+  for(const l of movements.filter(x=>x.period<start)){const sign=l.entrada?1:-1;openingProjected+=l.valor*sign;if(l.efetivado)openingEffective+=l.valor*sign;openingInvoice+=invoiceDelta(l);}
+  let accumulatedProjected=openingProjected,accumulatedEffective=openingEffective,accumulatedInvoice=openingInvoice;
   const months=Array.from({length:count},(_,i)=>{
    const period=shifted(start+'-01',i).slice(0,7),items=movements.filter(x=>x.period===period).sort((a,b)=>String(a.pagamento||'').localeCompare(String(b.pagamento||''))||a.id-b.id);
-   let despesas=0,parcelados=0,transferenciasSaida=0,creditosEfetivos=0,creditosProgramados=0,saidasEfetivas=0,saidasProgramadas=0;
+   let despesas=0,parcelados=0,transferenciasSaida=0,creditosEfetivos=0,creditosProgramados=0,saidasEfetivas=0,saidasProgramadas=0,estornos=0,pagamentosEfetivos=0,pagamentosProgramados=0;
    for(const l of items){
-    if(l.entrada){if(l.efetivado)creditosEfetivos+=l.valor;else creditosProgramados+=l.valor;}
-    else {if(l.tipo===2){despesas+=l.valor;if(l.parcela!=null)parcelados+=l.valor;}else transferenciasSaida+=l.valor;if(l.efetivado)saidasEfetivas+=l.valor;else saidasProgramadas+=l.valor;}
+    if(l.entrada){
+     if(l.efetivado)creditosEfetivos+=l.valor;else creditosProgramados+=l.valor;
+     if(l.tipo===3){if(l.efetivado)pagamentosEfetivos+=l.valor;else pagamentosProgramados+=l.valor;}else estornos+=l.valor;
+    }else {if(l.tipo===2){despesas+=l.valor;if(l.parcela!=null)parcelados+=l.valor;}else transferenciasSaida+=l.valor;if(l.efetivado)saidasEfetivas+=l.valor;else saidasProgramadas+=l.valor;}
    }
-   const before=accumulatedProjected;
+   const before=accumulatedProjected,priorInvoice=accumulatedInvoice;
+   const invoiceGrossSigned=-priorInvoice+despesas+transferenciasSaida-estornos;
    accumulatedProjected+=creditosEfetivos+creditosProgramados-saidasEfetivas-saidasProgramadas;
    accumulatedEffective+=creditosEfetivos-saidasEfetivas;
-   return {period,despesas,parcelados,transferenciasSaida,creditosEfetivos,creditosProgramados,saidasEfetivas,saidasProgramadas,openingProjected:before,saldoProjetado:accumulatedProjected,saldoEfetivo:accumulatedEffective,items};
+   accumulatedInvoice=-invoiceGrossSigned+pagamentosEfetivos;
+   // Ignore bank transfers in content signature: payments made afterwards are not a change in the closed purchase list.
+   const contentHash=createHash('sha256').update(JSON.stringify(items.filter(l=>!(l.entrada&&l.tipo===3)).map(l=>[l.id,l.tipo,l.valor,l.entrada,l.period]).sort((a,b)=>Number(a[0])-Number(b[0])))).digest('hex');
+   const dates=cardCycleDates(cycle,period);
+   const closure=basis==='exibicao'?cardRead(db,cardClosingKey(id,period)):null;
+   const gross=Math.max(0,invoiceGrossSigned),remaining=Math.max(0,-accumulatedInvoice);
+   // Scheduled card credits/refunds already count as statement lines. Only scheduled transfers reduce the projected amount due.
+   const projected=Math.max(0,-accumulatedProjected);
+   const difference=closure?closure.reported-closure.systemTotal:null;
+   const paidSnapshot=items.filter(l=>l.entrada&&l.tipo===3&&l.efetivado).map(l=>[l.id,l.valor,l.pagamento]);
+   const paidChanged=closure?.mode==='remaining'&&Array.isArray(closure.paidSnapshot)&&closure.paidSnapshot.some((p:any)=>!paidSnapshot.some(x=>JSON.stringify(x)===JSON.stringify(p)));
+   const revised=!!closure&&(closure.contentHash!==contentHash||closure.systemSigned!==invoiceGrossSigned||paidChanged);
+   const closeState=closure?(difference!==0||revised?'review':'closed'):dates.closing&&dates.closing<=today?'awaiting':'open';
+   const due=closure?.due||dates.due;
+   const paymentState=remaining===0?(accumulatedInvoice>0?'credit':gross||pagamentosEfetivos||despesas||transferenciasSaida?'paid':'none'):due&&due<today?'overdue':pagamentosEfetivos?'partial':'unpaid';
+   const revision=createHash('sha256').update(JSON.stringify({id,period,basis,cycle,closure,priorInvoice,before,items,today})).digest('hex');
+   return {period,despesas,parcelados,transferenciasSaida,creditosEfetivos,creditosProgramados,saidasEfetivas,saidasProgramadas,openingProjected:before,saldoProjetado:accumulatedProjected,saldoEfetivo:accumulatedEffective,items,
+    invoice:{...dates,due,closing:closure?.closedOn||dates.closing,priorBalance:priorInvoice,total:gross,totalSigned:invoiceGrossSigned,refunds:estornos,paid:pagamentosEfetivos,scheduled:pagamentosProgramados,remaining,projected,credit:Math.max(0,accumulatedInvoice),projectedCredit:Math.max(0,accumulatedProjected),closure,closeState,paymentState,difference,revised,revision,contentHash,paidSnapshot}};
   });
   const future=movements.filter(x=>x.period>start&&x.tipo===2&&!x.entrada);
-  return {id,nome:a.NomeConta,tipo:a.Tipo,cor:a.Cor,ativo:!!a.Ativo,openingProjected,openingEffective,months,futureExpenses:future.reduce((n,l)=>n+l.valor,0),futureInstallments:future.filter(l=>l.parcela!=null).reduce((n,l)=>n+l.valor,0),futureBeyondRange:future.filter(l=>l.period>end).reduce((n,l)=>n+l.valor,0),legacyCount:movements.filter(l=>l.legacy).length};
+  return {id,nome:a.NomeConta,tipo:a.Tipo,cor:a.Cor,ativo:!!a.Ativo,cycle,openingProjected,openingEffective,months,futureExpenses:future.reduce((n,l)=>n+l.valor,0),futureInstallments:future.filter(l=>l.parcela!=null).reduce((n,l)=>n+l.valor,0),futureBeyondRange:future.filter(l=>l.period>end).reduce((n,l)=>n+l.valor,0),legacyCount:movements.filter(l=>l.legacy).length};
  };
  return {start,end,basis,today,accounts:accounts.map(toCard)};
 }
+function invoiceMonth(db:DB,id:number,period:string){const p=month(period);const row=cardStatements(db,{period:p,months:1,base:'exibicao'}).accounts.find(a=>a.id===id);if(!row)throw Error('Cartão não encontrado.');return row.months[0];}
+function verifyInvoiceRevision(m:any,b:any){if(typeof b.revision!=='string'||b.revision!==m.invoice.revision)throw Error('A fatura mudou desde que foi aberta. Atualize a tela e revise os valores.');}
+export function closeCardInvoice(db:DB,id:number,b:any){
+ return atomic(db,()=>{
+  cardAccount(db,id);const period=month(b.period),m=invoiceMonth(db,id,period),v=m.invoice;
+  verifyInvoiceRevision(m,b);
+  if(v.closure)throw Error('A fatura já está fechada. Reabra para corrigir o fechamento.');
+  const closedOn=date(b.closedOn)!,due=date(b.due)!;
+  if(closedOn>localDate()||due<closedOn)throw Error('Informe fechamento já ocorrido e vencimento igual ou posterior ao fechamento.');
+  const reported=moneyCents(b.reported),mode=b.mode??'total';if(!['total','remaining'].includes(mode))throw Error('Selecione a base do valor da operadora.');
+  const systemTotal=mode==='remaining'?v.remaining:v.total;
+  const recorded={closedOn,due,reported,mode,systemTotal,systemSigned:v.totalSigned,contentHash:v.contentHash,paidSnapshot:v.paidSnapshot,recordedAt:localTimestamp()};
+  let aligned=0;
+  if(b.alignDue===true){
+   for(const l of m.items.filter(x=>x.tipo===2&&!x.entrada&&!x.efetivado&&x.pagamento!==due)){
+    run(db,'UPDATE Lancamentos SET DataPagamento=?,Pago=?,DataModificacao=? WHERE LancamentoId=?',due,due<=localDate()?1:0,iso(),l.id);aligned++;
+   }
+  }
+  cardStore(db,cardClosingKey(id,period),{...recorded,aligned});
+  return {period,...recorded,aligned,difference:reported-systemTotal};
+ });
+}
+export function reopenCardInvoice(db:DB,id:number,b:any){
+ return atomic(db,()=>{cardAccount(db,id);const period=month(b.period),m=invoiceMonth(db,id,period);verifyInvoiceRevision(m,b);if(!m.invoice.closure)throw Error('Fatura não está fechada.');run(db,'DELETE FROM McaWebConfiguracao WHERE Chave=?',cardClosingKey(id,period));return {ok:true};});
+}
+export function registerCardPayment(db:DB,id:number,b:any){
+ return atomic(db,()=>{
+  const card=cardAccount(db,id,true),period=month(b.period),m=invoiceMonth(db,id,period);verifyInvoiceRevision(m,b);
+  const source=one(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.ContaId=?',requiredId(b.conta,'Conta de origem'));
+  if(!source||!source.Ativo||source.ContaId===id||isCreditAccount(source))throw Error('Selecione uma conta de origem ativa que não seja outro cartão.');
+  const amount=moneyCents(b.valor);
+  if(!amount)throw Error('Informe valor maior que zero.');
+  if(amount>m.invoice.projected&&b.allowCredit!==true)throw Error('O valor supera o saldo após pagamentos já programados. Confirme o crédito/adiantamento excedente ou revise os pagamentos.');
+  const v=validateTransaction(db,{tipo:3,conta:source.ContaId,destino:id,categoria:b.categoria,valor:decimal(amount),descricao:'Pagamento de fatura '+period+' — '+card.NomeConta,competencia:period,exibicao:null,pagamento:date(b.pagamento)!,observacao:b.observacao});
+  return {ids:createPair(db,v),period,amount};
+ });
+}
+// Reassign an existing transfer to the intended invoice; keep the actual cash date and both legs.
+export function moveCardPayment(db:DB,id:number,b:any){
+ return atomic(db,()=>{
+  cardAccount(db,id);const source=month(b.period),target=month(b.target);
+  if(source===target)throw Error('Escolha outra fatura.');
+  const m=invoiceMonth(db,id,source);verifyInvoiceRevision(m,b);
+  const rows=strictPair(db,requiredId(b.lancamento,'Pagamento')),l=rows.find(isOrigin);
+  if(rows.length!==2||!l||l.TipoTransacao!==3||l.ContaDestinoId!==id||l.ContaId===id||invoicePeriod(l)!==source)throw Error('Selecione uma transferência recebida e vinculada desta fatura.');
+  const ids=new Set<number>(rows.map(x=>x.LancamentoId));for(const r of rows)hasReference(db,r,ids);
+  const [y,n]=target.split('-').map(Number),stamp=iso();
+  for(const r of rows)run(db,'UPDATE Lancamentos SET Ano=?,Mes=?,DataCompetencia=?,AnoExibicao=NULL,MesExibicao=NULL,DataModificacao=? WHERE LancamentoId=?',y,n,target+'-01',stamp,r.LancamentoId);
+  return {ids:[...ids],period:target};
+ });
+}
+export function changeCardPaymentDate(db:DB,id:number,b:any){
+ return atomic(db,()=>{
+  cardAccount(db,id);const period=month(b.period),m=invoiceMonth(db,id,period);verifyInvoiceRevision(m,b);
+  const rows=strictPair(db,requiredId(b.lancamento,'Pagamento')),l=rows.find(isOrigin);
+  if(rows.length!==2||!l||l.TipoTransacao!==3||l.ContaDestinoId!==id||l.ContaId===id||invoicePeriod(l)!==period)throw Error('Selecione uma transferência recebida e vinculada desta fatura.');
+  const pay=date(b.pagamento)!,stamp=iso();
+  for(const r of rows)run(db,'UPDATE Lancamentos SET DataPagamento=?,Pago=?,DataModificacao=? WHERE LancamentoId=?',pay,pay<=localDate()?1:0,stamp,r.LancamentoId);
+  return {ids:rows.map(x=>x.LancamentoId),period,pagamento:pay};
+ });
+}
+function cardAdvancePlan(db:DB,id:number,b:any){
+ cardAccount(db,id,true);const target=month(b.target),payment=date(b.pagamento)!;
+ const m=invoiceMonth(db,id,target);
+ if(m.invoice.closure)throw Error('A fatura de destino está fechada. Reabra antes de antecipar parcelas.');
+ if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>360)throw Error('Selecione de 1 a 360 parcelas futuras.');
+ const rows=selectedRows(db,b.ids).sort((a,b)=>invoicePeriod(a).localeCompare(invoicePeriod(b))||a.LancamentoId-b.LancamentoId);
+ if(rows.some(l=>l.TipoTransacao!==2||l.ContaId!==id||!l.Parcelado||invoicePeriod(l)<=target||effectivePaid(l)||l.Recorrente))throw Error('Selecione somente parcelas futuras, não efetivadas, do mesmo cartão.');
+ const sources=[...new Set(rows.map(invoicePeriod))];
+ const allMoves=transactions(db).filter(isOrigin);
+ for(const period of sources){
+  if(cardRead(db,cardClosingKey(id,period)))throw Error('Há parcela em fatura de origem fechada. Reabra antes de antecipar.');
+  if(allMoves.some(l=>l.TipoTransacao===3&&l.ContaDestinoId===id&&l.ContaId!==id&&invoicePeriod(l)===period))throw Error('Uma fatura de origem já tem pagamento registrado. Revise/altere a competência desse pagamento antes de antecipar a parcela.');
+ }
+ const beforeTotal=rows.reduce((n,l)=>n+Math.abs(fromDb(l.Valor)),0);
+ if(!Number.isSafeInteger(beforeTotal)||beforeTotal<rows.length)throw Error('Valores originais das parcelas inválidos.');
+ let parts:{i:number,amount:number,remainder:bigint}[],afterTotal:number;
+ if(b.values!==undefined){
+  if(b.total!=null&&b.total!=='')throw Error('Escolha valores individuais ou um total, não os dois.');
+  if(!Array.isArray(b.values)||b.values.length!==rows.length)throw Error('Informe um valor para cada parcela selecionada.');
+  const byId=new Map<number,number>();
+  for(const p of b.values){const key=requiredId(p?.id,'Parcela');if(byId.has(key))throw Error('Parcela repetida na lista de valores.');const amount=moneyCents(p.valor);if(!amount)throw Error('Cada parcela precisa valer pelo menos um centavo.');byId.set(key,amount);}
+  if(rows.some(l=>!byId.has(l.LancamentoId)))throw Error('Os valores informados não correspondem às parcelas selecionadas.');
+  parts=rows.map((l,i)=>({i,amount:byId.get(l.LancamentoId)!,remainder:0n}));
+  afterTotal=parts.reduce((n,p)=>n+p.amount,0);
+  if(!Number.isSafeInteger(afterTotal))throw Error('Total fora do limite.');
+ }else{
+  afterTotal=b.total==null||b.total===''?beforeTotal:moneyCents(b.total);
+  if(afterTotal<rows.length||afterTotal>beforeTotal)throw Error('O total antecipado deve ser positivo e não superar o valor original.');
+  // Preserve proportional values for differently priced purchases. Distribute cent remainders deterministically.
+  const denominator=BigInt(beforeTotal);
+  parts=rows.map((l,i)=>{const exact=BigInt(Math.abs(fromDb(l.Valor)))*BigInt(afterTotal);return {i,amount:Number(exact/denominator),remainder:exact%denominator};});
+  let rest=afterTotal-parts.reduce((n,p)=>n+p.amount,0);
+  for(const p of [...parts].sort((a,b)=>a.remainder===b.remainder?a.i-b.i:a.remainder>b.remainder?-1:1))if(rest>0){p.amount++;rest--;}
+  if(parts.some(p=>p.amount<1))throw Error('O desconto deixaria uma parcela abaixo de um centavo.');
+ }
+ const changes:any[]=[],items:any[]=[];
+ for(let i=0;i<rows.length;i++){
+  const patch:any={competencia:target,exibicao:null,pagamento:payment};
+  if(parts[i].amount!==Math.abs(fromDb(rows[i].Valor)))patch.valor=decimal(parts[i].amount);
+  const plan=bulkPlan(db,{ids:[rows[i].LancamentoId],patch});changes.push(...plan.changes);items.push(...plan.preview.items);
+ }
+ const fingerprint=createHash('sha256').update(JSON.stringify({id,target,payment,rows,changes,items,revision:m.invoice.revision,sources,today:localDate()})).digest('hex');
+ return {changes,preview:{fingerprint,target,payment,beforeTotal,afterTotal,discount:beforeTotal-afterTotal,items,count:rows.length}};
+}
+export function cardAdvancePreview(db:DB,id:number,b:any){return cardAdvancePlan(db,id,b).preview;}
+export function cardAdvanceApply(db:DB,id:number,b:any){return atomic(db,()=>{const p=cardAdvancePlan(db,id,b);if(p.preview.fingerprint!==b.fingerprint)throw Error('A seleção ou fatura mudou. Gere nova prévia.');const stamp=iso();for(const c of p.changes){const keys=Object.keys(c.values);run(db,'UPDATE Lancamentos SET '+keys.map(k=>k+'=?').join(',')+',DataModificacao=? WHERE LancamentoId=?',...keys.map(k=>c.values[k]),stamp,c.id);}return p.preview;});}
 
 // v0.5: catalogue maintenance. Every affected reference is previewed and moved
 // atomically before any obsolete category/subcategory row can be removed.

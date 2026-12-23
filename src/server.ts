@@ -4,7 +4,7 @@ import {resolve,join} from 'node:path';
 import {randomBytes,scryptSync,timingSafeEqual,randomUUID} from 'node:crypto';
 import {networkInterfaces} from 'node:os';
 import {backup} from 'node:sqlite';
-import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
+import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {refreshMarketQuotes,refreshCdi,setCdiPolicy,setQuoteSchedule,scheduledQuoteTick} from './market.ts';
 const args=process.argv.slice(2);
@@ -79,6 +79,22 @@ const server=createServer(async(req,res)=>{
   }
   if(path==='/api/lookups'&&method==='GET')return json(res,200,getLookups(db));
   if(path==='/api/dashboard'&&method==='GET')return json(res,200,dashboard(db,period,display));
+  const cardMatch=path.match(/^\/api\/cards\/(\d+)\/(cycle|purchase|close|reopen|payment|payment-move|payment-date|advance-preview|advance-apply)$/);
+  if(cardMatch){
+   const id=Number(cardMatch[1]),action=cardMatch[2];
+   if(action==='cycle'&&method==='PUT')return json(res,200,saveCardCycle(db,id,await body(req)));
+   if(method==='POST'){
+    const b=await body(req);
+    if(action==='purchase')return json(res,201,createCardPurchase(db,id,b));
+    if(action==='close')return json(res,200,closeCardInvoice(db,id,b));
+    if(action==='reopen')return json(res,200,reopenCardInvoice(db,id,b));
+    if(action==='payment')return json(res,201,registerCardPayment(db,id,b));
+    if(action==='payment-move')return json(res,200,moveCardPayment(db,id,b));
+    if(action==='payment-date')return json(res,200,changeCardPaymentDate(db,id,b));
+    if(action==='advance-preview')return json(res,200,cardAdvancePreview(db,id,b));
+    if(action==='advance-apply')return json(res,200,cardAdvanceApply(db,id,b));
+   }
+  }
   if(path==='/api/cards'&&method==='GET')return json(res,200,cardStatements(db,{period,months:url.searchParams.get('months')??12,base:url.searchParams.get('base')||'exibicao'}));
   if(path==='/api/transactions'&&method==='GET')return json(res,200,transactions(db,url.searchParams.get('all')==='1'?undefined:period,display));
   if(path==='/api/transactions'&&method==='POST')return json(res,201,{ids:createTransaction(db,await body(req))});
