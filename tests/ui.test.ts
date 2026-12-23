@@ -62,9 +62,9 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  const wallet=savePortfolio(db,{nome:'Carteira demo'}),asset=saveInvestmentAsset(db,{carteira:wallet,nome:'Ativo demo',tipo:1,cotacao:'12'});
  saveInvestmentMovement(db,{carteira:wallet,ativo:asset,tipo:1,quantidade:'2',valor:'20',data:'2020-01-01'});
  Object.assign(context,{demoInvestments:investmentsOverview(db)});
- runInContext('drawInvestments(demoInvestments)',context);assert.match(byId.get('content').innerHTML,/Investimentos/);assert.match(byId.get('inv-body').innerHTML,/Distribuição por tipo/);assert.match(byId.get('inv-body').innerHTML,/Ativo demo/);
- for(const tab of ['movements','pending','registry']){runInContext("invTab="+JSON.stringify(tab)+";drawInvestments(demoInvestments)",context);assert.ok(byId.get('inv-body').innerHTML.length>80);}
- runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);
+ runInContext('drawInvestments(demoInvestments)',context);assert.match(byId.get('content').innerHTML,/Investimentos/);assert.match(byId.get('inv-body').innerHTML,/Distribuição por tipo/);assert.match(byId.get('inv-body').innerHTML,/Proventos recebidos · 12 meses/);assert.match(byId.get('inv-body').innerHTML,/Ativo demo/);
+ for(const tab of ['movements','pending','registry','market']){runInContext("invTab="+JSON.stringify(tab)+";drawInvestments(demoInvestments)",context);assert.ok(byId.get('inv-body').innerHTML.length>80);}
+ runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);assert.match(byId.get('content').innerHTML,/card-other-key/);assert.match(byId.get('content').innerHTML,/card-installment-bar/);assert.match(byId.get('content').innerHTML,/Laranja com listras/);
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
 });

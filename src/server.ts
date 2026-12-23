@@ -6,6 +6,7 @@ import {networkInterfaces} from 'node:os';
 import {backup} from 'node:sqlite';
 import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement} from './investments.ts';
+import {refreshMarketQuotes,refreshCdi} from './market.ts';
 const args=process.argv.slice(2);
 const lan=args.includes('--lan'),demo=args.includes('--demo');
 const data=resolve(process.env.MCA_DATA_DIR||join(root,'data'));
@@ -56,6 +57,8 @@ const server=createServer(async(req,res)=>{
    const salt=randomBytes(16).toString('hex');auth={salt,hash:scryptSync(next,salt,64).toString('hex')};writeFileSync(authFile,JSON.stringify(auth),{mode:0o600});sessions.clear();return json(res,200,{ok:true});
   }
   const period=url.searchParams.get('period')||localDate().slice(0,7);const display=url.searchParams.get('display')==='1';
+  if(path==='/api/investments/quotes'&&method==='POST'){const b=await body(req);return json(res,200,await refreshMarketQuotes(db,b.carteira));}
+  if(path==='/api/investments/cdi'&&method==='POST'){const inv=investmentsOverview(db);return json(res,200,await refreshCdi(db,inv.positions,inv.movements));}
   if(path==='/api/investments'&&method==='GET')return json(res,200,investmentsOverview(db));
   if(path==='/api/investments/portfolios'&&method==='POST')return json(res,201,{id:savePortfolio(db,await body(req))});
   if(path==='/api/investments/assets'&&method==='POST')return json(res,201,{id:saveInvestmentAsset(db,await body(req))});

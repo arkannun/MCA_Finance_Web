@@ -5,7 +5,7 @@
 2. v0.2: competência mês/ano + lançamento automático + pagamento programado/efetivo por data, recorrência mensal/anual idempotente (automação opt-in), ações de grupo e lote, conversão, duplicação, unificação, alteração de competência e pagamentos. Pendentes: sugestões completas, equivalência de todos atalhos, filtros salvos, revisão de casos legados/integrados; testar operações da FrmCadLancamento.
 3. Cadastros: v0.5 implementa edição de tipos de conta, ordenação, pesquisa, movimentação e mesclagem de categorias/subcategorias com prévia e backup. Pendentes logos/ícones, vinculação de transferências legadas e mapeamentos especializados. Importação Excel retirada do escopo por solicitação do proprietário.
 4. Cartões, contas, orçamentos e relatórios: fechamento real por data de corte, conciliação com operadora, alertas de orçamento, PDF paginado e exportações especializadas. Na v0.3, implementados orçamentos com períodos/vínculos, relatórios de intervalo comparativo por conta/categoria/subcategoria e exportação CSV. Na v0.4, adicionados detalhes de cartões por conta/competência, projeção de parcelas e formulário de transferência para pagamento; forma de pagamento retirada do lançamento. Na v0.6, relatório em árvore por categoria e subcategoria, com detalhamento, ordenação e impressão dos grupos.
-5. Investimentos: v0.7 implementa carteiras, ativos, movimentações, avulsos, vinculação/ignorar/restaurar, cálculo de preço médio, posição, resultados e cotações manuais. Pendentes: atualização automática de cotações, CDI/CDB por aporte e histórico, impostos, exportação especializada e conferência com InvestimentoCalculos, CotacaoService e CDIService.
+5. Investimentos: v0.7 implementa carteiras, ativos, movimentações, avulsos, vinculação/ignorar/restaurar, cálculo de preço médio, posição, resultados e cotações manuais. V0.8: consulta de cotações brapi/CoinGecko com fonte/data e preservação em falhas, CDI diário SGS 12 bruto por aporte sem eventos posteriores, gráfico de proventos recebidos. Pendentes: agendamento opt-in, estimação de resgates e eventos, vencimento, tributos, histórico de valorização, gráficos por ativo e exportação especializada.
 6. Obras: cadastro, materiais, mão de obra/pedreiros, distribuição, lançamentos ignorados e avulsos, orçamento, relatório PDF, encerramento.
 7. Veículos: abastecimento, manutenção, consumo, histórico; atualizar esquema conforme migrations ausentes.
 8. Administração: notificações Telegram e e-mail opt-in, armazenamento seguro de segredos, recorrências no servidor, auditoria, restauração, HTTPS doméstico, empacotamento e atualização.
@@ -50,3 +50,24 @@ Oito testes automatizados: saldo, transferências, parcelamento, competência de
 
 ## Validação v0.7
 43 testes automatizados aprovados, incluindo cálculo de custo e preço médio, venda/resgate, frações, proventos, cotação ausente, avulsos, referências e proteção do caixa, API autenticada e DOM simulado. Consulta sobre cópia temporária do banco legado sem alteração de registros ou vínculos. Não há migração de esquema de investimentos nesta versão. A renderização visual em Windows/celular ainda precisa de conferência.
+
+
+## Inventário de funcionalidades ainda não portadas (v0.8)
+
+| Área original | Situação na web | Falta para paridade |
+|---|---|---|
+| Obras (FrmCadObra, FrmEditarObra, FrmNovaObra) | Consulta resumida | Cadastro/encerramento, materiais, mão de obra, rateio, lançamentos associados/ignorados/avulsos e relatório detalhado |
+| Veículos (FrmCadVeículos, FrmVeiculo) | Consulta resumida | Cadastro e edição, abastecimento, quilometragem, consumo, custo/km, manutenção e histórico |
+| Investimentos (FrmInvestimentos, FrmGraficoInvestimentos) | Parcialmente portado | Cotações agendadas, evolução patrimonial por ativo, CDI com movimentações complexas, cálculo líquido/tributação e exportações |
+| Cartões | Portado com projeção por competência | Conferência de ciclo real por corte/fechamento e conciliação |
+| Categorias automáticas (FrmCadCategoriaAutomatica) | Sugestões por descrição | Tela de gerenciamento completo das regras, edição/exclusão e atalhos |
+| Mensagens e configurações (FrmCadMensagens, FrmConfiguracoes) | Parcial | Alertas, e-mail/Telegram opt-in, agendamento/segredos, auditoria e restauração pela interface |
+| Relatórios especializados e exportações | Relatórios web/CSV/PDF por impressão | PDF paginado dedicado, exportação de categorias/subcategorias, fluxos de revisão/exportação e demonstrativos por conta |
+| Rateio doméstico (FrmFeu) | Não portado | Configurar despesas compartilhadas, critérios de rateio e valores fixos, sem embutir dados pessoais |
+| Lançamentos e recorrências | Portado em grande parte | Testar paridade de filtros, seleção, atalhos, valores legados, robustez das regras e saldos históricos |
+| Migração e segurança | Parcial | Validação de paridade com banco copiado e testes reais de celular/Windows; HTTPS doméstico e restauração segura |
+
+Importação Excel não será reintroduzida a pedido do proprietário. A tela antiga de cadastro de dólar examinada contém apenas inicialização do formulário; não tratada como uma função completa.
+
+## Validação v0.8
+49 testes automatizados, incluindo contratos dos provedores com respostas simuladas, validação de moeda/símbolo, falhas sem sobrescrita, concorrência, cálculo diário SGS 12 (em vez da série 11), separação de resultados de caixa, UI e cores. A API externa real depende da rede/chaves locais; validar em uso real. Sem alteração de esquema: os metadados de cotações e a série CDI usam McaWebConfiguracao existente. Confirmação visual no dispositivo do proprietário ainda necessária.

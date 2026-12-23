@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.7.0
+# Manual de recursos — MCA Finance Web v0.8.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -21,7 +21,7 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 
 ## Contas, cartões e categorias
 - Contas: nome, tipo, cor, saldo inicial, visibilidade e inativação; tipos editáveis e ordem de exibição. Painel de saldos.
-- Cartões: identificação por tipo/nome de conta, faturas por competência contábil ou de exibição, histórico/projeção mensal, parcelas, transferências para pagamento da fatura. Não há conciliação automática com operadora nem fechamento real por dia de corte.
+- Cartões: gráfico com turquesa para não parcelados e laranja listrado para parcelados; identificação por tipo/nome de conta, faturas por competência contábil ou de exibição, histórico/projeção mensal, parcelas, transferências para pagamento da fatura. Não há conciliação automática com operadora nem fechamento real por dia de corte.
 - Categorias e subcategorias: cadastro, edição, pesquisa sem acentos, mesclagem e movimentação, prévia e backup antes da aplicação. IDs e referências são protegidos; duplicatas não são fundidas implicitamente.
 
 ## Orçamentos e relatórios
@@ -30,21 +30,24 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 - Árvore expandível de categorias/subcategorias, subtotal de cada categoria, total geral sem dupla contagem; fundo escuro no pai e duas tonalidades alternadas nas filhas, derivadas da cor cadastrada.
 - Ordenar por despesa, receita, resultado ou nome. Clique na contagem de lançamentos para detalhe e CSV. Impressão/PDF pelo navegador inclui todos os filhos; não duplicar transferências nos totais.
 
-## Investimentos (v0.7)
+## Investimentos (v0.7–v0.8)
 1. Crie uma carteira e seus ativos. Tipos: FII, ação, renda fixa, Tesouro, criptomoeda ou outro. Ticker opcional, cotação atual manual, percentual CDI e data de aplicação. Editar e inativar conserva o histórico.
 2. Em **Pendentes**, o sistema identifica receitas/despesas das categorias cujo nome contém “investimento”. Escolha Vincular, selecione carteira/ativo (ou avulso), tipo, quantidade e data efetiva. O valor vem do lançamento, não é criado um segundo lançamento. A opção Ignorar permite excluir da fila e desfazer depois. Um pagamento futuro aguarda efetivação.
 3. Use **Movimentações** para registrar operações manuais sem mexer no caixa, com valor total, quantidade e observação. Compra/aporte, venda e resgate alteram quantidade; dividendos/JCP/rendimentos são proventos; custódia/taxas reduzem resultado realizado. Avulso sem classificação de compra/receita não altera a quantidade nem o resultado. Avulsos de mesmo nome/ticker são associados a um ativo somente se a correspondência na carteira for única; caso contrário, posição separada.
-4. **Posição** calcula o preço médio ponderado a partir do custo de compra. Vendas/resgates reduzem custo proporcionalmente e apuram diferença realizada. Valor atual conhecido = quantidade × cotação manual; diferença não realizada = valor atual menos custo. Proventos e taxas ficam separados. Sem cotação, o valor fica desconhecido, não zero. Custo é registrado em centavos e quantidade suporta frações. Resultados não integram o saldo das contas.
+4. **Posição** calcula o preço médio ponderado a partir do custo de compra. Vendas/resgates reduzem custo proporcionalmente e apuram diferença realizada. Valor atual conhecido = quantidade × cotação registrada; diferença não realizada = valor atual menos custo. Proventos e taxas ficam separados. Sem cotação, o valor fica desconhecido, não zero. Custo é registrado em centavos e quantidade suporta frações. Resultados não integram o saldo das contas.
 5. O gráfico distribui o custo remanescente por tipo de ativo. Filtros por carteira, pesquisa e histórico por ativo. Inativação não remove patrimônio. Se houver quantidade histórica insuficiente, a posição é sinalizada e o resultado de mercado não é avaliado. Movimentações novas não podem introduzir vendas/resgates sem quantidade suficiente.
 6. Excluir uma movimentação vinculada libera o lançamento para revisão/novo vínculo, mantendo o lançamento original. Excluir uma compra que deixaria vendas sem saldo é bloqueado. Para alterar o valor do lançamento associado, remova o vínculo antes e vincule novamente.
 
-**Limites:** cotações somente manuais; CDI e data de aplicação são cadastrais nesta etapa. Não há integração automática de preços, cálculo histórico CDI/IR/IOF, relatório fiscal ou conciliação com corretora. O saldo e resultados devem ser conferidos com extratos; a ferramenta não calcula impostos nem substitui registros oficiais. Obras, veículos e notificações continuam em consulta resumida.
+7. Em **Cotações e CDI**, atualize preços em reais para ativos de mercado compatíveis. Fonte e data da cotação são visíveis; preços anteriores ficam intactos se a fonte falhar. Consulte o README para chaves opcionais, autenticação e limites dos provedores. O gráfico de proventos recebidos usa os últimos 12 meses.
+8. Para renda fixa com percentual CDI, solicite atualização da série SGS 12. Cada aporte recebe capitalização bruta diária, do dia da aplicação até a última observação publicada anterior à data de referência. Não calcula após resgates ou outros eventos que alterem principal/rendimento; não modifica posição, receitas/despesas ou proventos recebidos.
+
+**Limites:** cotação por consulta iniciada pelo usuário; atualização agendada, conciliação, cálculo de CDI após resgates, IR/IOF, vencimentos, exportação especializada e histórico de valorização completo ainda pendentes. Estimativas não são saldo oficial da instituição. Obras, veículos e notificações continuam em consulta resumida.
 
 ## Administração, instalação e privacidade
 - Node.js 24+, TypeScript/JavaScript e SQLite local sem dependências externas. A senha inicial aleatória é exibida apenas na primeira execução. Controles de sessão, origem e tentativas de login.
 - Backup consistente pelo menu Configurações; restauração manual com servidor parado. Auth e bancos permanecem no diretório data; nenhum deles deve entrar no Git ou em ZIP de distribuição.
 - Acesso por Wi-Fi privado: iniciar servidor em rede, acessar a URL local indicada, permitir rede privada quando necessário. HTTP não criptografa dados; não publicar o servidor na internet.
-- Atualização v0.7: backup recomendado, fechar servidor, descompactar código sobre a pasta existente, reiniciar. Não reimportar dados. Se quiser backup automático do código e banco, usar o atualizador opcional em pasta separada.
+- Atualização v0.8: backup recomendado, fechar servidor, descompactar código sobre a pasta existente, reiniciar. Não reimportar dados. Se quiser backup automático do código e banco, usar o atualizador opcional em pasta separada.
 - Importação única de banco SQLite original em arquivo novo, sem sobrescrever. Importação Excel removida por decisão de projeto.
 
 Para requisitos ainda não concluídos, veja [ROADMAP.md](ROADMAP.md). Para instalação, atualização e segurança, veja [README.md](../README.md).

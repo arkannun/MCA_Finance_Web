@@ -1,27 +1,50 @@
-# MCA Finance Web — versão 0.7.0 (investimentos)
+# MCA Finance Web — versão 0.8.0 (cotações, CDI e cartões)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.7.0)
+## Atualização direta (v0.8.0)
 
-Esta entrega reutiliza as tabelas de investimentos já existentes desde a primeira versão. Não exige migração destrutiva nem novo importador.
+Esta entrega reutiliza as tabelas de investimentos e a tabela auxiliar de configuração existentes. Não exige migração de esquema nem novo importador.
 
 1. É recomendado criar um **backup** em Configurações antes de atualizar.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.7.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.8.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
 
+## Novidades da v0.8 — cartões, cotações e CDI
+
+- **Cartões:** as compras não parceladas são azul-turquesa; as parcelas são laranja com listras. A legenda usa exatamente os mesmos estilos, incluindo temas claro/escuro. O gráfico e os rótulos acessíveis mostram ambos os valores.
+- **Investimentos → Cotações e CDI → Atualizar cotações:** captura preços de ações/FIIs compatíveis da B3 (brapi) e criptomoedas (CoinGecko) com ticker, na carteira selecionada ou em todas. A consulta é iniciada pelo usuário, não ocorre silenciosamente. O sistema mostra fonte, data de mercado e erros individuais; cotação anterior preservada em falha. Cotações podem estar atrasadas. Nenhum lançamento é criado.
+- **Atualizar CDI:** obtém a série diária SGS 12 do Banco Central, armazena as observações públicas no banco local e calcula capitalização bruta por cada aporte elegível com o percentual cadastrado; apenas taxas publicadas, sem estimativa futura. Não usa a série 11 (Selic), nem taxa anual arbitrária. A data de referência é a última observação publicada. O cálculo é separado do saldo, da cotação e dos proventos recebidos. Aportes com histórico de resgates, rendimentos ou outros eventos são sinalizados para conferência; não presume a base remanescente nem calcula impostos, vencimento ou liquidação oficial.
+- Gráfico de proventos **recebidos** nos últimos 12 meses na aba Posição. Respeita o filtro de carteira; não mistura rendimentos estimados.
+
+### Configurar chaves externas (se exigidas pelos provedores)
+
+As consultas de mercado precisam de internet e podem exigir conta, chave e plano dos respectivos provedores. As demais funções do MCA Finance Web continuam locais. Nenhum token é empacotado ou enviado ao navegador. Configure as variáveis de ambiente no computador servidor, sem colocar segredos no Git. No Prompt de Comando (CMD), na pasta do MCA Finance Web:
+
+```bat
+set "BRAPI_API_KEY=SUA_CHAVE_BRAPI"
+set "COINGECKO_DEMO_API_KEY=SUA_CHAVE_DEMO_COINGECKO"
+INICIAR_LOCAL.bat
+```
+
+Para celular, substitua a última linha por INICIAR_REDE.bat. As variáveis valem para aquela janela e o processo iniciado por ela; não compartilhe as chaves. Se quiser usar apenas um provedor, configure somente a respectiva variável. A consulta sem chave é tentada, mas pode receber erro de autenticação. A série SGS pública não usa essas chaves.
+
+B3: use ticker exato (exemplo genérico PETR4, também aceita sufixo .SA). Cripto: tickers comuns como BTC e ETH têm mapeamentos fixos; para outros use o identificador inequívoco do CoinGecko precedido de CG: (até o limite do campo ticker). Não há busca por símbolo ambíguo.
+
+Documentação das fontes: [brapi](https://brapi.dev/docs/acoes), [CoinGecko Demo](https://docs.coingecko.com/demo/reference/authentication), [Banco Central — SGS](https://www3.bcb.gov.br/sgspub/consultarmetadados/consultarMetadadosSeries.do?method=consultarMetadadosSeriesInternet&hdOidSerieSelecionada=12), [metodologia CDB (B3)](https://www.b3.com.br/data/files/E9/24/20/40/0D331610D1820216790D8AA8/Manual-do-Produto-Certificado-de-Deposito-Bancario-CDB.pdf).
+
 ## Novidades da v0.7 — investimentos
 
-- Nova área **Investimentos** com quatro abas: posição, movimentações, pendentes e cadastros.
+- Área **Investimentos** inicialmente com quatro abas: posição, movimentações, pendentes e cadastros.
 - Criação/edição/inativação de carteiras e ativos; tipos originais (FII, ação, renda fixa, Tesouro, cripto e outros); ticker, descrição, cotação manual, percentual CDI e data de aplicação.
 - Registro manual de compras/aportes, vendas, dividendos, JCP, rendimentos, resgates e taxas, inclusive operações avulsas. Compra/venda/resgate têm quantidade de até 12 casas decimais; total monetário em centavos e preço unitário calculado automaticamente.
 - Posição por ativo, custo remanescente, preço médio ponderado, valor conhecido pela cotação, resultados realizados/não realizados e proventos; gráfico de composição por tipo, filtros por carteira e pesquisa por nome/ticker. Históricos sem cotação não são tratados como valor de mercado zero. Posições inconsistentes são sinalizadas.
 - Lançamentos de receita/despesa classificados em categorias com “investimento” no nome podem ser vinculados a um ativo ou a uma movimentação avulsa (após a data de pagamento). Também podem ser ignorados e restaurados. O vínculo usa o valor do lançamento, impede duplicação e não altera o caixa. Excluir a movimentação vinculada libera o lançamento para novo vínculo, sem excluí-lo do financeiro.
-- O programa não deve calcular valorização fictícia: cotação manual, histórico incompleto e estimativas são distinguidos. CDI, aplicações e data são mantidos no cadastro; atualização automática de cotações, integração histórica CDI, rendimento líquido e tributos ainda não migrados. Não é uma ferramenta de declaração fiscal.
+- O programa não deve calcular valorização fictícia: cotação manual, histórico incompleto e estimativas são distinguidos. CDI, aplicações e data são mantidos no cadastro; veja a v0.8 para atualização por consulta e estimativa bruta. Rendimento líquido e tributos ainda não migrados. Não é uma ferramenta de declaração fiscal.
 - Cadastro inativo permanece na posição histórica. Para editar valores de lançamentos vinculados, desvincule a movimentação primeiro. Transferências não entram na seleção para vínculos novos, evitando duplicação das duas pontas.
 
 O detalhamento das funcionalidades, fluxos e limites está no [manual de recursos](docs/RECURSOS.md). Para o roteiro de evolução, veja [ROADMAP](docs/ROADMAP.md).
@@ -127,7 +150,7 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Consulta resumida a módulos ainda não migrados (obras, veículos e mensagens).
 
 ## Limites desta versão
-- Integração de cotações/CDI, cálculo tributário de investimentos, obras, veículos, fechamento de faturas por data de corte, conciliação com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
+- Estimação de CDI após resgates, tributos, cotações agendadas, histórico de valorização completo, obras, veículos, fechamento de faturas por data de corte, conciliação com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
 - Transferências legadas sem vínculo não são corrigidas automaticamente; entram no saldo conforme sua direção original. Edição delas bloqueada. Não há conciliação automática de grupos.
 - O cálculo de saldo usa o valor absoluto em centavos (o banco real armazena valores não negativos), classificação pelo tipo e transferências de origem. O saldo efetivo considera data de pagamento até hoje; projetado considera todos os lançamentos, inclusive futuros. Precisamos comparar com os relatórios do programa antigo. Registros antigos com frações de centavo são arredondados em cada lançamento para apresentação/cálculo; o SQLite copiado não é modificado para normalizá-los.
 - Não há compartilhamento simultâneo com o banco WinForms, nem sincronização entre versões. Não aponte o servidor para o banco original.
@@ -137,7 +160,7 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Não há senha de recuperação na interface. Se perder a senha, pare o servidor, renomeie `data/auth.json` para `auth.old.json` e reinicie para gerar outra. Mantenha acesso administrativo aos arquivos do servidor restrito.
 
 ## Tecnologia e desenvolvimento
-A primeira base executável utiliza Node.js 24, TypeScript no servidor, API HTTP, SQLite nativo e interface modular JavaScript/CSS. Não usa CDN nem depende de internet para rodar. Escolha de implementação inicial para permitir testes completos de API e banco neste ambiente sem SDK .NET. A estrutura da API permite discutir se o backend final continuará em TypeScript ou será portado para C#.
+A primeira base executável utiliza Node.js 24, TypeScript no servidor, API HTTP, SQLite nativo e interface modular JavaScript/CSS. Não usa CDN nem depende de internet para o controle financeiro local. Consultas opcionais de preços e CDI exigem internet. Escolha de implementação inicial para permitir testes completos de API e banco neste ambiente sem SDK .NET. A estrutura da API permite discutir se o backend final continuará em TypeScript ou será portado para C#.
 
 Comandos: `npm test`, `npm start`, `npm run lan`, `node src/server.ts --demo`.
 
