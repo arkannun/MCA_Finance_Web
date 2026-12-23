@@ -1,0 +1,141 @@
+import {createServer} from 'node:http';
+import {readFileSync, writeFileSync, existsSync, mkdirSync, statSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {randomBytes,scryptSync,timingSafeEqual,randomUUID} from 'node:crypto';
+import {networkInterfaces} from 'node:os';
+import {backup} from 'node:sqlite';
+import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
+import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement} from './investments.ts';
+const args=process.argv.slice(2);
+const lan=args.includes('--lan'),demo=args.includes('--demo');
+const data=resolve(process.env.MCA_DATA_DIR||join(root,'data'));
+mkdirSync(data,{recursive:true});
+const db=openDb(join(data,demo?'demo.db':'financeiro.db'));
+if(demo)seedDemo(db);
+const authFile=join(data,'auth.json');
+let auth:any;
+if(existsSync(authFile))auth=JSON.parse(readFileSync(authFile,'utf8'));
+else {
+ const pass=randomBytes(12).toString('base64url');const salt=randomBytes(16).toString('hex');
+ auth={salt,hash:scryptSync(pass,salt,64).toString('hex')};
+ writeFileSync(authFile,JSON.stringify(auth),{mode:0o600,flag:'wx'});
+ console.log('\nSENHA INICIAL (guarde em local seguro): '+pass+'\n');
+}
+const sessions=new Map<string,number>();
+let attempts=new Map<string,{count:number,until:number}>();
+function recurringTick(){if(recurrenceAuto(db)){try{generateRecurrences(db);}catch{console.error('Não foi possível executar a geração automática de recorrências.');}}}
+recurringTick();setInterval(recurringTick,300000).unref();
+const port=Number(process.env.MCA_PORT||8787);
+const mime:any={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.ico':'image/x-icon','.json':'application/json'};
+const staticFiles:any={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
+function json(res:any,status:number,payload:any){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(payload));}
+function session(req:any){const token=(req.headers.cookie||'').match(/(?:^|; )mca_session=([a-f0-9]+)/)?.[1];return token&&((sessions.get(token)||0)>Date.now())?token:null;}
+async function body(req:any){let size=0,parts:Buffer[]=[];for await(const chunk of req){size+=chunk.length;if(size>1048576)throw new Error('Requisição muito grande.');parts.push(chunk);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
+function sameOrigin(req:any){const origin=req.headers.origin;if(!origin)return false;return origin==='http://'+req.headers.host||origin==='https://'+req.headers.host;}
+const server=createServer(async(req,res)=>{
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+ const url=new URL(req.url||'/','http://localhost');const path=url.pathname;const method=req.method;
+ try{
+  if(method==='GET'&&staticFiles[path]){const file=staticFiles[path],ext=file.slice(file.lastIndexOf('.'));res.writeHead(200,{'Content-Type':mime[ext],'Cache-Control':'no-cache'});res.end(readFileSync(join(root,'public',file)));return;}
+  if(!path.startsWith('/api/'))return json(res,404,{error:'Página não encontrada.'});
+  if(!['GET','HEAD'].includes(method!)&&!sameOrigin(req))return json(res,403,{error:'Origem não autorizada.'});
+  if(path==='/api/login'&&method==='POST'){
+   const ip=req.socket.remoteAddress||'local';const old=attempts.get(ip);if(old&&old.until>Date.now()&&old.count>=6)return json(res,429,{error:'Muitas tentativas. Tente novamente em 5 minutos.'});
+   const b=await body(req);const p=String(b.password||'');const ok=p.length<=200&&timingSafeEqual(scryptSync(p,auth.salt,64),Buffer.from(auth.hash,'hex'));
+   if(!ok){attempts.set(ip,{count:old&&old.until>Date.now()?old.count+1:1,until:Date.now()+300000});return json(res,401,{error:'Senha incorreta.'});}
+   attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,Date.now()+12*3600000);res.setHeader('Set-Cookie',`mca_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200`);return json(res,200,{ok:true,demo});
+  }
+  const token=session(req);
+  if(!token)return json(res,401,{error:'Faça login para continuar.'});
+  if(path==='/api/session')return json(res,200,{ok:true,demo});
+  if(path==='/api/logout'&&method==='POST'){sessions.delete(token);res.setHeader('Set-Cookie','mca_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return json(res,200,{ok:true});}
+  if(path==='/api/password'&&method==='POST'){
+   const b=await body(req);const old=String(b.atual||''),next=String(b.nova||'');if(old.length>200||!timingSafeEqual(scryptSync(old,auth.salt,64),Buffer.from(auth.hash,'hex')))throw new Error('Senha atual incorreta.');
+   if(next.length<12||next.length>200)throw new Error('Use uma senha entre 12 e 200 caracteres.');
+   const salt=randomBytes(16).toString('hex');auth={salt,hash:scryptSync(next,salt,64).toString('hex')};writeFileSync(authFile,JSON.stringify(auth),{mode:0o600});sessions.clear();return json(res,200,{ok:true});
+  }
+  const period=url.searchParams.get('period')||localDate().slice(0,7);const display=url.searchParams.get('display')==='1';
+  if(path==='/api/investments'&&method==='GET')return json(res,200,investmentsOverview(db));
+  if(path==='/api/investments/portfolios'&&method==='POST')return json(res,201,{id:savePortfolio(db,await body(req))});
+  if(path==='/api/investments/assets'&&method==='POST')return json(res,201,{id:saveInvestmentAsset(db,await body(req))});
+  if(path==='/api/investments/movements'&&method==='POST')return json(res,201,{id:saveInvestmentMovement(db,await body(req))});
+  const invMatch=path.match(/^\/api\/investments\/(portfolios|assets|movements|pending)\/(\d+)$/);
+  if(invMatch){
+   const [,kind,id]=invMatch,n=Number(id);
+   if(kind==='portfolios'&&method==='PUT')return json(res,200,{id:savePortfolio(db,await body(req),n)});
+   if(kind==='assets'&&method==='PUT')return json(res,200,{id:saveInvestmentAsset(db,await body(req),n)});
+   if(kind==='movements'&&method==='DELETE')return json(res,200,deleteInvestmentMovement(db,n));
+   if(kind==='pending'&&method==='PATCH'){const b=await body(req);if(typeof b.ignorado!=='boolean')throw new Error('Informe o status.');return json(res,200,setInvestmentIgnored(db,n,b.ignorado));}
+  }
+  if(path==='/api/lookups'&&method==='GET')return json(res,200,getLookups(db));
+  if(path==='/api/dashboard'&&method==='GET')return json(res,200,dashboard(db,period,display));
+  if(path==='/api/cards'&&method==='GET')return json(res,200,cardStatements(db,{period,months:url.searchParams.get('months')??12,base:url.searchParams.get('base')||'exibicao'}));
+  if(path==='/api/transactions'&&method==='GET')return json(res,200,transactions(db,url.searchParams.get('all')==='1'?undefined:period,display));
+  if(path==='/api/transactions'&&method==='POST')return json(res,201,{ids:createTransaction(db,await body(req))});
+  if(path==='/api/transactions/paid'&&method==='POST'){const b=await body(req);return json(res,200,{count:markPaid(db,b.ids,b.pago,b.pagamento)});}
+  if(path==='/api/transactions/preview'&&method==='POST'){const b=await body(req);return json(res,200,selectionPreview(db,b.ids,b.scope));}
+  if(path==='/api/transactions/bulk-preview'&&method==='POST')return json(res,200,bulkEditPreview(db,await body(req)));
+  if(path==='/api/transactions/bulk-apply'&&method==='POST')return json(res,200,bulkEditApply(db,await body(req)));
+  if(path==='/api/budgets'&&method==='GET')return json(res,200,listBudgets(db,url.searchParams.get('reference')||localDate()));
+  if(path==='/api/budgets'&&method==='POST')return json(res,201,{id:saveBudget(db,await body(req))});
+  const budgetMatch=path.match(/^\/api\/budgets\/(\d+)$/);
+  if(budgetMatch&&method==='PUT')return json(res,200,{id:saveBudget(db,await body(req),Number(budgetMatch[1]))});
+  if(budgetMatch&&method==='PATCH'){const b=await body(req);setBudgetActive(db,Number(budgetMatch[1]),b.ativo);return json(res,200,{ok:true});}
+  if(path==='/api/report'&&method==='GET')return json(res,200,financialReport(db,{inicio:url.searchParams.get('inicio')||period,fim:url.searchParams.get('fim')||period,base:url.searchParams.get('base'),conta:url.searchParams.get('conta')}));
+  if(path==='/api/transactions/advanced'&&method==='POST')return json(res,200,advancedTransactions(db,await body(req)));
+  if(path==='/api/recurrences'&&method==='GET')return json(res,200,{items:listRecurrences(db),auto:recurrenceAuto(db),periods:recurrencePeriods()});
+  if(path==='/api/recurrences'&&method==='POST'){const b=await body(req);return json(res,201,{id:createRecurrence(db,Number(b.origem),b)});}
+  if(path==='/api/recurrences/generate'&&method==='POST'){const b=await body(req);return json(res,200,generateRecurrences(db,b.periods));}
+  if(path==='/api/recurrences/auto'&&method==='POST'){const b=await body(req);setRecurrenceAuto(db,b.auto);if(b.auto)recurringTick();return json(res,200,{auto:recurrenceAuto(db)});}
+  let recMatch=path.match(/^\/api\/recurrences\/(\d+)$/);
+  if(recMatch&&method==='PUT')return json(res,200,{id:updateRecurrence(db,Number(recMatch[1]),await body(req))});
+  if(recMatch&&method==='PATCH'){const b=await body(req);setRecurrenceActive(db,Number(recMatch[1]),b.ativo);return json(res,200,{ok:true});}
+  let match=path.match(/^\/api\/transactions\/(\d+)$/);
+  if(match&&method==='PUT')return json(res,200,{ids:updateTransaction(db,Number(match[1]),await body(req))});
+  if(match&&method==='DELETE')return json(res,200,{count:deleteTransaction(db,Number(match[1]))});
+  if(path==='/api/classification/preview'&&method==='POST')return json(res,200,classificationPreview(db,await body(req)));
+  if(path==='/api/classification/apply'&&method==='POST'){
+   const b=await body(req),p=classificationPreview(db,b);
+   if(p.fingerprint!==b.fingerprint)throw new Error('A prévia mudou. Confira de novo antes de confirmar.');
+   const folder=join(data,'backups');mkdirSync(folder,{recursive:true});
+   const file='classificacao-'+new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,6)+'.db';
+   await backup(db,join(folder,file));
+   return json(res,200,{...classificationApply(db,b),backup:file});
+  }
+  if(path==='/api/accounts/order'&&method==='POST'){const b=await body(req);return json(res,200,{count:reorderAccounts(db,b.ids)});}
+  if(path==='/api/accounts'&&method==='GET')return json(res,200,accountBalances(db));
+  if(path==='/api/accounts'&&method==='POST')return json(res,201,{id:saveAccount(db,await body(req))});
+  match=path.match(/^\/api\/accounts\/(\d+)$/);
+  if(match&&method==='PUT')return json(res,200,{id:saveAccount(db,await body(req),Number(match[1]))});
+  if(path==='/api/categories'&&method==='POST')return json(res,201,{id:saveCategory(db,await body(req))});
+  match=path.match(/^\/api\/categories\/(\d+)$/);
+  if(match&&method==='PUT')return json(res,200,{id:saveCategory(db,await body(req),Number(match[1]))});
+  if(path==='/api/subcategories'&&method==='POST')return json(res,201,{id:saveSubcategory(db,await body(req))});
+  match=path.match(/^\/api\/subcategories\/(\d+)$/);
+  if(match&&method==='PUT')return json(res,200,{id:saveSubcategory(db,await body(req),Number(match[1]))});
+  if(path==='/api/types'&&method==='POST')return json(res,201,{id:saveAccountType(db,await body(req))});
+  match=path.match(/^\/api\/types\/(\d+)$/);
+  if(match&&method==='PUT')return json(res,200,{id:saveAccountType(db,await body(req),Number(match[1]))});
+  if(path==='/api/suggestions'&&method==='GET'){const q=(url.searchParams.get('q')||'').trim().slice(0,200);return json(res,200,q.length<2?[]:all(db,"SELECT Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId FROM CategoriasAutomaticas WHERE instr(lower(Descricao),lower(?))>0 ORDER BY Descricao LIMIT 10",q));}
+  if(path==='/api/backup'&&method==='POST'){const folder=join(data,'backups');mkdirSync(folder,{recursive:true});const filename='financeiro-'+new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,6)+'.db';await backup(db,join(folder,filename));return json(res,200,{filename});}
+  if(path==='/api/modules'&&method==='GET'){
+   const groups=[['Obras','Obras','ObraId','Nome',''],['Veículos','Veiculos','VeiculoId','Modelo',''],['Mensagens','MensagensAutomaticas','MensagemId','Titulo','']];
+   return json(res,200,groups.map(([name,table,id,label,amount])=>{
+    if(!tableExists(db,table))return {name,count:0,items:[],unavailable:true};
+    const fields=all(db,`PRAGMA table_info(${table})`).map(x=>x.name);
+    const count=one(db,`SELECT COUNT(*) n FROM ${table}`).n;
+    return {name,count,items:fields.includes(label)?all(db,`SELECT ${id&&fields.includes(id)?id:'rowid'} AS id,${label} AS name${amount&&fields.includes(amount)?','+amount+' AS amount':''} FROM ${table} LIMIT 100`):[]};
+   }));
+  }
+  return json(res,404,{error:'Funcionalidade não encontrada.'});
+ }catch(e:any){
+  console.error('[API]',method,path,e?.code||e?.name);
+  return json(res,400,{error:e?.code?.startsWith('ERR_SQLITE')?'Operação não permitida pelo banco. Verifique referências ou duplicatas.':String(e?.message||'Falha na operação.')});
+ }
+});
+server.listen(port,lan?'0.0.0.0':'127.0.0.1',()=>{
+ console.log('MCA Finance Web '+(demo?'[DEMONSTRAÇÃO]':''));
+ console.log('Abra http://localhost:'+port);
+ if(lan){for(const list of Object.values(networkInterfaces()))for(const n of list||[])if(n.family==='IPv4'&&!n.internal)console.log('Rede local: http://'+n.address+':'+port);console.log('Use apenas em rede doméstica confiável; HTTP não é criptografado. Não encaminhe portas no roteador.');}
+});

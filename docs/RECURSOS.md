@@ -1,0 +1,50 @@
+# Manual de recursos — MCA Finance Web v0.7.0
+
+Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
+
+## Visão geral
+- Selecione competência mês/ano e, opcionalmente, competência de exibição. Painel com saldo efetivo e projetado, receitas, despesas, resultado e comparação com mês anterior.
+- Composição das despesas, gráficos interativos de 6/12 competências, atalhos para lançamento por categoria ou conta.
+- Temas claro/escuro (preferência local), impressão em claro e layout adaptado às telas pequenas.
+
+## Lançamentos
+- Receitas/despesas/transferências com descrição, conta, categoria, subcategoria, observações e tags. A forma de pagamento é representada pela conta escolhida (não existe campo de preenchimento).
+- A data de lançamento é automática; data de pagamento padrão igual a hoje, competência inicialmente acompanha pagamento (mês/ano), independente quando editada. Competência de exibição é alternativa opcional. Até hoje = efetivado; futuro = programado; sem checkbox de pagamento.
+- Transferências em pares atômicos, sem duplicar a receita/despesa ou o saldo consolidado. Parcelas vinculadas, divisão de centavos e ajuste de vencimento ao fim do mês.
+- Busca, ordenação, filtros e seleção múltipla. Alteração em lote de competência, exibição, pagamento, valor por parcela ou total, conta, categoria/subcategoria e descrição: prévia de impacto, redistribuição de centavos, confirmação e validação.
+- Duplicação, deslocamento de competência, pagamento/adiantamento, exclusão, conversão e unificação quando compatíveis. Vínculos, legados e recorrências são protegidos. Sugestões por descrição.
+- CSV de lançamentos filtrados.
+
+## Recorrências
+- Gerenciamento de regras vinculadas a lançamentos, mensal/anual e demais opções disponíveis no formulário, com intervalo e vencimento. Gerar meses manualmente ou ativar geração automática no servidor. Controle de geração evita duplicação.
+- Editar/pausar regra sem apagar histórico. Regras com conflito são sinalizadas.
+
+## Contas, cartões e categorias
+- Contas: nome, tipo, cor, saldo inicial, visibilidade e inativação; tipos editáveis e ordem de exibição. Painel de saldos.
+- Cartões: identificação por tipo/nome de conta, faturas por competência contábil ou de exibição, histórico/projeção mensal, parcelas, transferências para pagamento da fatura. Não há conciliação automática com operadora nem fechamento real por dia de corte.
+- Categorias e subcategorias: cadastro, edição, pesquisa sem acentos, mesclagem e movimentação, prévia e backup antes da aplicação. IDs e referências são protegidos; duplicatas não são fundidas implicitamente.
+
+## Orçamentos e relatórios
+- Orçamentos por período e conta/categoria/subcategoria, despesas realizadas/programadas e comparação de limite e consumo.
+- Relatório com intervalo, base de competência contábil/exibição/pagamento e conta; comparação de períodos, gráfico mensal, receitas, despesas e resultado.
+- Árvore expandível de categorias/subcategorias, subtotal de cada categoria, total geral sem dupla contagem; fundo escuro no pai e duas tonalidades alternadas nas filhas, derivadas da cor cadastrada.
+- Ordenar por despesa, receita, resultado ou nome. Clique na contagem de lançamentos para detalhe e CSV. Impressão/PDF pelo navegador inclui todos os filhos; não duplicar transferências nos totais.
+
+## Investimentos (v0.7)
+1. Crie uma carteira e seus ativos. Tipos: FII, ação, renda fixa, Tesouro, criptomoeda ou outro. Ticker opcional, cotação atual manual, percentual CDI e data de aplicação. Editar e inativar conserva o histórico.
+2. Em **Pendentes**, o sistema identifica receitas/despesas das categorias cujo nome contém “investimento”. Escolha Vincular, selecione carteira/ativo (ou avulso), tipo, quantidade e data efetiva. O valor vem do lançamento, não é criado um segundo lançamento. A opção Ignorar permite excluir da fila e desfazer depois. Um pagamento futuro aguarda efetivação.
+3. Use **Movimentações** para registrar operações manuais sem mexer no caixa, com valor total, quantidade e observação. Compra/aporte, venda e resgate alteram quantidade; dividendos/JCP/rendimentos são proventos; custódia/taxas reduzem resultado realizado. Avulso sem classificação de compra/receita não altera a quantidade nem o resultado. Avulsos de mesmo nome/ticker são associados a um ativo somente se a correspondência na carteira for única; caso contrário, posição separada.
+4. **Posição** calcula o preço médio ponderado a partir do custo de compra. Vendas/resgates reduzem custo proporcionalmente e apuram diferença realizada. Valor atual conhecido = quantidade × cotação manual; diferença não realizada = valor atual menos custo. Proventos e taxas ficam separados. Sem cotação, o valor fica desconhecido, não zero. Custo é registrado em centavos e quantidade suporta frações. Resultados não integram o saldo das contas.
+5. O gráfico distribui o custo remanescente por tipo de ativo. Filtros por carteira, pesquisa e histórico por ativo. Inativação não remove patrimônio. Se houver quantidade histórica insuficiente, a posição é sinalizada e o resultado de mercado não é avaliado. Movimentações novas não podem introduzir vendas/resgates sem quantidade suficiente.
+6. Excluir uma movimentação vinculada libera o lançamento para revisão/novo vínculo, mantendo o lançamento original. Excluir uma compra que deixaria vendas sem saldo é bloqueado. Para alterar o valor do lançamento associado, remova o vínculo antes e vincule novamente.
+
+**Limites:** cotações somente manuais; CDI e data de aplicação são cadastrais nesta etapa. Não há integração automática de preços, cálculo histórico CDI/IR/IOF, relatório fiscal ou conciliação com corretora. O saldo e resultados devem ser conferidos com extratos; a ferramenta não calcula impostos nem substitui registros oficiais. Obras, veículos e notificações continuam em consulta resumida.
+
+## Administração, instalação e privacidade
+- Node.js 24+, TypeScript/JavaScript e SQLite local sem dependências externas. A senha inicial aleatória é exibida apenas na primeira execução. Controles de sessão, origem e tentativas de login.
+- Backup consistente pelo menu Configurações; restauração manual com servidor parado. Auth e bancos permanecem no diretório data; nenhum deles deve entrar no Git ou em ZIP de distribuição.
+- Acesso por Wi-Fi privado: iniciar servidor em rede, acessar a URL local indicada, permitir rede privada quando necessário. HTTP não criptografa dados; não publicar o servidor na internet.
+- Atualização v0.7: backup recomendado, fechar servidor, descompactar código sobre a pasta existente, reiniciar. Não reimportar dados. Se quiser backup automático do código e banco, usar o atualizador opcional em pasta separada.
+- Importação única de banco SQLite original em arquivo novo, sem sobrescrever. Importação Excel removida por decisão de projeto.
+
+Para requisitos ainda não concluídos, veja [ROADMAP.md](ROADMAP.md). Para instalação, atualização e segurança, veja [README.md](../README.md).

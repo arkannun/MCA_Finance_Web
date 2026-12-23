@@ -1,0 +1,52 @@
+# Roadmap de migração — Controle Financeiro original
+
+## Marcos
+1. Base financeira v0.1: API autenticada, cópia SQLite, dashboard, CRUD básico, transferência atômica, parcelas, filtros, pagamentos em lote, CSV, impressão e backup.
+2. v0.2: competência mês/ano + lançamento automático + pagamento programado/efetivo por data, recorrência mensal/anual idempotente (automação opt-in), ações de grupo e lote, conversão, duplicação, unificação, alteração de competência e pagamentos. Pendentes: sugestões completas, equivalência de todos atalhos, filtros salvos, revisão de casos legados/integrados; testar operações da FrmCadLancamento.
+3. Cadastros: v0.5 implementa edição de tipos de conta, ordenação, pesquisa, movimentação e mesclagem de categorias/subcategorias com prévia e backup. Pendentes logos/ícones, vinculação de transferências legadas e mapeamentos especializados. Importação Excel retirada do escopo por solicitação do proprietário.
+4. Cartões, contas, orçamentos e relatórios: fechamento real por data de corte, conciliação com operadora, alertas de orçamento, PDF paginado e exportações especializadas. Na v0.3, implementados orçamentos com períodos/vínculos, relatórios de intervalo comparativo por conta/categoria/subcategoria e exportação CSV. Na v0.4, adicionados detalhes de cartões por conta/competência, projeção de parcelas e formulário de transferência para pagamento; forma de pagamento retirada do lançamento. Na v0.6, relatório em árvore por categoria e subcategoria, com detalhamento, ordenação e impressão dos grupos.
+5. Investimentos: v0.7 implementa carteiras, ativos, movimentações, avulsos, vinculação/ignorar/restaurar, cálculo de preço médio, posição, resultados e cotações manuais. Pendentes: atualização automática de cotações, CDI/CDB por aporte e histórico, impostos, exportação especializada e conferência com InvestimentoCalculos, CotacaoService e CDIService.
+6. Obras: cadastro, materiais, mão de obra/pedreiros, distribuição, lançamentos ignorados e avulsos, orçamento, relatório PDF, encerramento.
+7. Veículos: abastecimento, manutenção, consumo, histórico; atualizar esquema conforme migrations ausentes.
+8. Administração: notificações Telegram e e-mail opt-in, armazenamento seguro de segredos, recorrências no servidor, auditoria, restauração, HTTPS doméstico, empacotamento e atualização.
+9. Validação de paridade e migração definitiva: conferir saldos por conta e data, receitas/despesas por competência e exibição, totais de categorias, pareamento das transferências, parcelas e recorrências, integrações de investimento/obra. Testar em Windows e celular real. Aceite do proprietário antes de trocar o aplicativo.
+
+## Invariantes
+- Manter identificadores e vínculos no banco copiado; não inventar registros para corrigir histórico.
+- Transferências não alteram o saldo consolidado quando ambas as contas estão incluídas, não representam receita ou despesa.
+- Usar centavos inteiros nas operações monetárias; não perder o valor restante de parcela.
+- Despesa, receita, transferência codificadas como 2, 1, 3. Magnitude positiva no armazenamento legado, sinal derivado na visualização.
+- Datas de competência, exibição, pagamento e criação são conceitos separados.
+- Operações de múltiplos registros precisam de transação e validação de vínculo.
+- Não migrar credenciais existentes para artefatos, repositório ou logs; configurar novamente.
+- Não publicar dados financeiros nem habilitar internet sem configuração de segurança e autorização.
+
+## Constatações sobre a origem
+
+- O programa Windows Forms tem estrutura e migrations legadas parcialmente divergentes do SQLite real; não reaplicar migrations antigas cegamente.
+- Transferências sem vínculo exigem auditoria antes de correção. Não inventar registros para corrigir discrepâncias.
+- Dados pessoais, bancos de produção, datas de atividade, contagens e credenciais não devem ser publicados. Testes usam dados sintéticos; a leitura de versões legadas é feita em cópia privada.
+
+## Testes desta entrega
+Oito testes automatizados: saldo, transferências, parcelamento, competência de exibição, validação, cópia não destrutiva, edição/pagamento/exclusão e API autenticada com bloqueio de origem externa, backup e logout. Teste de importação executado com o banco real: contagens preservadas, integridade OK, credenciais limpas, checksum da origem inalterado. A interface passou na checagem sintática; teste visual automatizado não foi possível porque o Chromium local não estava instalado funcionalmente. Ainda é necessário testar no Windows e celular.
+
+## Validação v0.2
+16 testes automatizados aprovados incluindo exemplo de janeiro/2027, vencimento em 31 de janeiro e 28 de fevereiro, status por data, regras de recorrência e conflitos, grupos de parcelas, conversão/unificação, backup e API autenticada. Módulos especializados ainda pendentes. A atualização preserva o banco e as credenciais; duas tabelas auxiliares são criadas no banco web para controle de recorrência e configuração.
+
+## Validação v0.3
+23 testes automatizados aprovados, incluindo sete das doze parcelas de 08/2026 a 07/2027 antecipadas para 12/2026 com desconto e distribuição exata de centavos, edição em lote de vários campos, detecção de prévia desatualizada, transferências, períodos de orçamento e relatório comparativo. Ainda é necessário testar a interface visual no Windows e celular.
+
+## Validação v0.4
+27 testes automatizados aprovados, incluindo a preservação do metadado legado de forma de pagamento, reconhecimento de cartões, transferências sem dupla contabilização, saldo acumulado, parcelas futuras e recálculo após antecipação. Interface passou na verificação sintática. O proprietário confirmou funcionamento geral da v0.3 no celular; a nova interface de cartões ainda precisa de verificação visual.
+
+## Validação v0.5
+34 testes automatizados aprovados, incluindo API, reorganização das classificações com vínculos, bloqueios, preservação do saldo e gráfico de 12 competências. Teste de execução das funções da interface com DOM simulado (não é teste visual em navegador). Tema escuro e claro, interface adaptável. Ainda será necessário conferir a renderização nos navegadores Windows/celular do proprietário.
+
+## Validação v0.6
+36 testes automatizados aprovados, incluindo soma exata por ID da categoria/subcategoria, nomes repetidos, lançamentos sem subcategoria, transferência excluída dos totais, base de datas e conta, execução simulada dos controles do relatório. A impressão e o layout responsivo ainda precisam de verificação visual no navegador do proprietário.
+
+## Validação v0.6.1
+37 testes automatizados aprovados: adicionalmente, paletas derivadas de cores extremas e inválidas, contraste dos textos e valores sobre os três fundos em ambos os temas, além do contrato HTML de cada grupo. Atualização de uma instalação temporária v0.6.0 validada com banco de demonstração e arquivo de autenticação de teste: hashes inalterados e backup SQLite íntegro. Ainda falta confirmar o resultado visual em navegador (Windows e celular).
+
+## Validação v0.7
+43 testes automatizados aprovados, incluindo cálculo de custo e preço médio, venda/resgate, frações, proventos, cotação ausente, avulsos, referências e proteção do caixa, API autenticada e DOM simulado. Consulta sobre cópia temporária do banco legado sem alteração de registros ou vínculos. Não há migração de esquema de investimentos nesta versão. A renderização visual em Windows/celular ainda precisa de conferência.

@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createContext,runInContext} from 'node:vm';
+import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement} from '../src/investments.ts';
+import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate} from '../src/db.ts';
+// This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
+// and runtime exceptions in the actual application render functions.
+test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',t=>{
+ const tmp=mkdtempSync(join(tmpdir(),'mca-ui-'));const db=openDb(join(tmp,'demo.db'));t.after(()=>{db.close();rmSync(tmp,{recursive:true,force:true});});seedDemo(db);
+ const dir=resolve(import.meta.dirname,'../public'),html=readFileSync(join(dir,'index.html'),'utf8'),js=readFileSync(join(dir,'app.js'),'utf8').replace("api('/session').then(showApp).catch(showLogin);","");
+ const byId=new Map<string,any>(),nodes:any[]=[];
+ class Element{
+  id='';value='';dataset:any={};style:any={};attrs:any={};className='';textContent='';owner:any;_html='';onclick:any;onchange:any;oninput:any;
+  classList={add:()=>{},remove:()=>{},toggle:()=>{}};
+  setAttribute(k:string,v:string){this.attrs[k]=v;}
+  addEventListener(){}
+  focus(){}
+  scrollIntoView(){}
+  open=false;hidden=false;
+  showModal(){this.open=true;}
+  close(){this.open=false;}
+  get innerHTML(){return this._html;}
+  set innerHTML(v:string){this._html=v;parse(v,this);}
+ }
+ function parse(markup:string,owner:any){
+  for(const m of markup.matchAll(/<([a-z][\w-]*)([^<>]*)>/gi)){
+   const attrs=Object.fromEntries([...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(x=>[x[1],x[2]]));
+   if(!attrs.id&&!Object.keys(attrs).some(k=>k.startsWith('data-')))continue;
+   const el=new Element();el.attrs=attrs;el.id=attrs.id||'';el.className=attrs.class||'';el.owner=owner;el.value=attrs.value||'';
+   for(const [k,v] of Object.entries(attrs))if(k.startsWith('data-'))el.dataset[k.slice(5).replace(/-([a-z])/g,(_,a)=>a.toUpperCase())]=v;
+   if(el.id)byId.set(el.id,el);nodes.push(el);
+  }
+ }
+ parse(html,null);
+ const doc={addEventListener(){},documentElement:{dataset:{}},getElementById:(id:string)=>byId.get(id)||null,querySelectorAll:(sel:string)=>{const m=/^\[([^\]]+)\]$/.exec(sel);return m?nodes.filter(x=>x.attrs[m[1]]!==undefined):[];}};
+ const storage=new Map<string,string>();
+ const context=createContext({document:doc,window:{addEventListener(){}},localStorage:{getItem:(k:string)=>storage.get(k),setItem:(k:string,v:string)=>storage.set(k,v)},console,setTimeout,clearTimeout,Intl,Date,URLSearchParams});
+ runInContext(js,context);
+ assert.equal(doc.documentElement.dataset.theme,'dark');byId.get('theme-toggle').onclick();assert.equal(doc.documentElement.dataset.theme,'light');assert.equal(storage.get('mca-theme'),'light');
+ const period=localDate().slice(0,7);
+ Object.assign(context,{demoDashboard:dashboard(db,period),demoLookup:getLookups(db),demoReport:financialReport(db,{inicio:period,fim:period}),demoCards:cardStatements(db,{period,months:6}),demoAccounts:accountBalances(db)});
+ runInContext('lookup=demoLookup;drawDashboard(demoDashboard)',context);
+ const output=byId.get('content').innerHTML;assert.match(output,/Saldo consolidado/);assert.match(output,/Distribuição das despesas/);assert.match(output,/Resultado mensal/);assert.equal((output.match(/data-flow-month=/g)||[]).length,6);
+ const twelve=nodes.find(x=>x.dataset.trendRange==='12');assert.equal(typeof twelve.onclick,'function');twelve.onclick();
+ assert.equal((byId.get('flow-chart').innerHTML.match(/data-flow-month=/g)||[]).length,12);
+ assert.match(byId.get('flow-readout').innerHTML,/Resultado/);
+ runInContext('drawFinancialReport(demoReport)',context);const reportHtml=byId.get('content').innerHTML;assert.match(reportHtml,/flow-chart-scroll/);assert.match(reportHtml,/Totais por categoria e subcategoria/);assert.match(reportHtml,/TOTAL GERAL/);assert.match(reportHtml,/Sem subcategoria/);
+ // The report carries a separately derived palette for every category, including
+ // neutral fallback; no classification or amount is changed to style a row.
+ const palettes=Array.from(reportHtml.matchAll(/<tbody class="tree-group" style="([^"]+)"/g)).map(m=>m[1]);
+ assert.equal(palettes.length,(context.demoReport as any).categoryTree.length);
+ assert.ok(palettes.every(p=>p.split(';').length===8&&p.split(';').every(v=>/^--tree-(dark|light)-(parent|child-a|child-b|accent):#[0-9a-f]{6}$/.test(v))));
+ const treeToggle=nodes.find(x=>x.dataset.treeToggle!==undefined);assert.equal(treeToggle.attrs['aria-expanded'],'true');treeToggle.onclick();assert.equal(treeToggle.attrs['aria-expanded'],'false');
+ assert.ok(nodes.filter(x=>x.dataset.treeParent===treeToggle.dataset.treeToggle).every(x=>x.hidden));byId.get('tree-expand').onclick();assert.equal(treeToggle.attrs['aria-expanded'],'true');
+ byId.get('tree-collapse').onclick();assert.ok(nodes.filter(x=>x.dataset.treeParent!==undefined).every(x=>x.hidden));byId.get('tree-expand').onclick();
+ const treeDetail=nodes.find(x=>x.dataset.treeDetail?.endsWith(':all'));treeDetail.onclick();assert.match(byId.get('dialog-title').textContent,/Lançamentos/);assert.match(byId.get('dialog-body').innerHTML,/Exportar estes lançamentos/);assert.equal(byId.get('dialog').open,true);
+ assert.match(byId.get('report-drill-rows').innerHTML,/Página 1 de/);byId.get('tree-drill-close').onclick();assert.equal(byId.get('dialog').open,false);
+ byId.get('tree-sort').value='nome';byId.get('tree-sort').onchange();assert.match(byId.get('report-tree-body').innerHTML,/TOTAL GERAL/);
+ const wallet=savePortfolio(db,{nome:'Carteira demo'}),asset=saveInvestmentAsset(db,{carteira:wallet,nome:'Ativo demo',tipo:1,cotacao:'12'});
+ saveInvestmentMovement(db,{carteira:wallet,ativo:asset,tipo:1,quantidade:'2',valor:'20',data:'2020-01-01'});
+ Object.assign(context,{demoInvestments:investmentsOverview(db)});
+ runInContext('drawInvestments(demoInvestments)',context);assert.match(byId.get('content').innerHTML,/Investimentos/);assert.match(byId.get('inv-body').innerHTML,/Distribuição por tipo/);assert.match(byId.get('inv-body').innerHTML,/Ativo demo/);
+ for(const tab of ['movements','pending','registry']){runInContext("invTab="+JSON.stringify(tab)+";drawInvestments(demoInvestments)",context);assert.ok(byId.get('inv-body').innerHTML.length>80);}
+ runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);
+ runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
+ runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
+});
+
+test('interface: category tints keep parent darker, alternate children and preserve text contrast in both themes',()=>{
+ const js=readFileSync(resolve(import.meta.dirname,'../public/app.js'),'utf8');
+ // Evaluate the production pure palette function without executing unrelated UI setup.
+ const context=createContext({});
+ runInContext(js.slice(js.indexOf('const color='),js.indexOf('const datefmt='))+js.slice(js.indexOf('function reportCategoryPalette('),js.indexOf('function reportTreeTable(')),context);
+ const luminance=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+ const contrast=(x:string,y:string)=>{const a=luminance(x),b=luminance(y);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+ const palette=(value:string)=>JSON.parse(runInContext('JSON.stringify(reportCategoryPalette('+JSON.stringify(value)+'))',context));
+ for(const v of ['#ff0000','#0000ff','#00ff00','#ffff00','#ffffff','#000000','#000080','#ea6574','#64748b','invalid','";<script>']){
+  const p=palette(v);
+  for(const theme of ['dark','light']){
+   const {parent,childA,childB,accent}=p[theme];
+   assert.ok(luminance(parent)<luminance(childA)&&luminance(childA)<luminance(childB),v+' '+theme);
+   assert.ok(contrast(parent,accent)>=4.5,v+' '+theme+' accent');
+   const text=theme==='dark'?['#f0f4fa','#bdcddd','#70edc3','#ffd096','#ffa5b6']:['#162536','#465a70','#075c43','#88440c','#95243d'];
+   for(const bg of [parent,childA,childB])for(const fg of text)assert.ok(contrast(bg,fg)>=4.5,v+' '+theme+' '+bg+' '+fg);
+  }
+ }
+ assert.deepEqual(palette('invalid'),palette('#64748b'));
+ assert.notEqual(palette('#ff0000').dark.parent,palette('#0000ff').dark.parent);
+ const css=readFileSync(resolve(import.meta.dirname,'../public/style.css'),'utf8');
+ assert.match(css,/\.tree-child:nth-child\(even\)\{background:var\(--tree-child-a\)/);
+ assert.match(css,/\.tree-child:nth-child\(odd\)\{background:var\(--tree-child-b\)/);
+});

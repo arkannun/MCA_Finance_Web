@@ -1,0 +1,144 @@
+# MCA Finance Web — versão 0.7.0 (investimentos)
+
+**Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
+
+## Atualização direta (v0.7.0)
+
+Esta entrega reutiliza as tabelas de investimentos já existentes desde a primeira versão. Não exige migração destrutiva nem novo importador.
+
+1. É recomendado criar um **backup** em Configurações antes de atualizar.
+2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
+3. Abra o ZIP da v0.7.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
+5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
+
+O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.7 — investimentos
+
+- Nova área **Investimentos** com quatro abas: posição, movimentações, pendentes e cadastros.
+- Criação/edição/inativação de carteiras e ativos; tipos originais (FII, ação, renda fixa, Tesouro, cripto e outros); ticker, descrição, cotação manual, percentual CDI e data de aplicação.
+- Registro manual de compras/aportes, vendas, dividendos, JCP, rendimentos, resgates e taxas, inclusive operações avulsas. Compra/venda/resgate têm quantidade de até 12 casas decimais; total monetário em centavos e preço unitário calculado automaticamente.
+- Posição por ativo, custo remanescente, preço médio ponderado, valor conhecido pela cotação, resultados realizados/não realizados e proventos; gráfico de composição por tipo, filtros por carteira e pesquisa por nome/ticker. Históricos sem cotação não são tratados como valor de mercado zero. Posições inconsistentes são sinalizadas.
+- Lançamentos de receita/despesa classificados em categorias com “investimento” no nome podem ser vinculados a um ativo ou a uma movimentação avulsa (após a data de pagamento). Também podem ser ignorados e restaurados. O vínculo usa o valor do lançamento, impede duplicação e não altera o caixa. Excluir a movimentação vinculada libera o lançamento para novo vínculo, sem excluí-lo do financeiro.
+- O programa não deve calcular valorização fictícia: cotação manual, histórico incompleto e estimativas são distinguidos. CDI, aplicações e data são mantidos no cadastro; atualização automática de cotações, integração histórica CDI, rendimento líquido e tributos ainda não migrados. Não é uma ferramenta de declaração fiscal.
+- Cadastro inativo permanece na posição histórica. Para editar valores de lançamentos vinculados, desvincule a movimentação primeiro. Transferências não entram na seleção para vínculos novos, evitando duplicação das duas pontas.
+
+O detalhamento das funcionalidades, fluxos e limites está no [manual de recursos](docs/RECURSOS.md). Para o roteiro de evolução, veja [ROADMAP](docs/ROADMAP.md).
+
+## As três datas (regra a partir da v0.2)
+
+- **Data de lançamento**: preenchida automaticamente com o dia atual (fuso de São Paulo), somente leitura. Em edição, mantém a data original.
+- **Data de pagamento**: começa com hoje. Pode ser futura (pagamento previsto) ou passada (pagamento efetivo). Não há mais caixa "Pago". O status é calculado pela data: até hoje = efetivado; futura = programado. Ao chegar a data, a linha fica efetivada automaticamente, sem edição manual. Isso pressupõe que todo pagamento programado realmente será honrado; não é conciliação bancária. Em caso de adiamento, ajuste a data.
+- **Competência**: apenas mês/ano. Em novo lançamento, acompanha o mês da data de pagamento até ser alterada manualmente. A edição mantém a competência anterior, salvo alteração explícita. Exemplo: lançamento em 22/12/2026, pagamento 13/01/2027, competência 01/2027. Os registros novos usam dia 01 apenas internamente para compatibilidade SQLite; nunca como data de pagamento. Registros já existentes mantêm seus valores originais (dia não aparece na competência). Registros legados sem data de pagamento preservam o status armazenado até edição.
+- Competência de exibição alternativa é opcional e fica recolhida no formulário. Ela não altera a competência contábil.
+- Listagem e CSV mostram as três datas separadamente. Os campos novos de parcela propagam o vencimento ajustando ao último dia de cada mês.
+
+## Novidades da v0.6.1 — cores da árvore de categorias
+
+- Cada categoria usa sua cor cadastrada como base da paleta. A linha de total da categoria é mais escura; as subcategorias alternam entre duas tonalidades mais claras da mesma cor.
+- As tonalidades se adaptam aos temas claro e escuro, com contraste para textos e valores financeiros. A impressão usa tonalidades claras. Sem cor válida, usa-se a cor neutra padrão.
+- Esta atualização modifica somente a apresentação do relatório, sem alterar os totais, o banco de dados ou os cadastros.
+
+## Novidades da v0.6 — relatório hierárquico
+
+- Em **Relatórios**, os dois quadros de totais por categoria e por subcategoria passam a ser um único quadro em árvore. Cada categoria apresenta receitas, despesas e resultado consolidados. Abaixo dela, as subcategorias aparecem com os valores individuais.
+- Clique na seta ou no nome da categoria para expandir/recolher. Use **Expandir tudo** ou **Recolher tudo**. A ordem inicial é por maior despesa; também é possível ordenar por receita, resultado ou nome. O mesmo critério organiza as subcategorias dentro da categoria.
+- **Sem subcategoria** agrupa lançamentos que pertencem à categoria, mas não têm uma subcategoria preenchida. Cadastros com nomes iguais são distinguidos pelos seus IDs. As transferências não entram nos totais de receitas e despesas. O total geral não duplica as linhas-filhas.
+- Clique na quantidade de lançamentos ao lado de qualquer categoria ou subcategoria para conferir os registros do intervalo, base e conta selecionados. A janela de detalhes é paginada (40 lançamentos) e permite exportar apenas os registros dessa seleção em CSV.
+- A versão para celular apresenta os três valores abaixo do nome; na impressão/PDF, todas as subcategorias ficam visíveis, mesmo que recolhidas na tela. A atualização altera apenas a apresentação e a agregação do relatório, não reclassifica lançamentos.
+- Importação Excel continua fora do escopo. Os módulos especializados ainda serão migrados nas etapas seguintes.
+
+## Novidades da v0.5 — painel visual e organização de cadastros
+
+- Painel reformulado, tema escuro por padrão e alternância sol/lua para tema claro (preferência salva no navegador). Aplicado aos cadastros, formulários, cartão, relatório e demais telas. Impressão usa tema claro.
+- Saldo efetivo e projetado destacados, receitas/despesas com comparação ao mês anterior e resultado mensal. Gráfico interativo de fluxo de 6 ou 12 competências: selecione uma coluna para conferir os valores ou abrir o mês. Gráfico de distribuição com percentuais e valores; clique na categoria para filtrar lançamentos. Resultado positivo/negativo, indicadores de efetivação da competência, e acesso aos lançamentos por conta.
+- Relatórios por intervalo incluem evolução mensal em gráfico e comparação de períodos. Gráficos e tema não dependem de serviços externos.
+- Pesquisa de categorias/subcategorias sem distinguir acentos. **Mesclar categorias:** escolha a categoria de destino (que preserva seu ID), marque as origens e opcionalmente renomeie o destino. Subcategorias são movidas preservando seus IDs. Nomes iguais não são consolidados automaticamente.
+- **Mesclar subcategorias:** escolha a categoria pai, subcategoria de destino e as origens. Para reorganizar entre categorias, use **Mover** na linha da subcategoria. Lançamentos, sugestões e regras recorrentes mantêm seus vínculos; os orçamentos específicos são redirecionados, e é preciso conferir a abrangência de orçamentos que selecionam categorias inteiras. Referências de obras avulsas também são tratadas. Valores, datas e IDs de lançamentos não são alterados. A prévia informa os vínculos afetados; mudanças concorrentes, inconsistências antigas e integrações novas não reconhecidas bloqueiam a execução.
+- A reorganização cria automaticamente um backup em data/backups antes de gravar, valida a integridade e usa transação. Após mesclar, os cadastros de origem são removidos; para desfazer, restaure o backup com o servidor desligado (cuidado: restauração também reverte alterações posteriores).
+- Contas: edição de tipos de conta e alteração da ordem usando as setas. A ordem é persistida para os painéis e seletores.
+- **Importação Excel fora do escopo por solicitação do proprietário.** O importador SQLite inicial do sistema Windows continua disponível para migração de dados. Exportação CSV permanece.
+
+## Novidades da v0.4 — lançamento simplificado e cartões
+
+- A forma de pagamento (PIX, crédito, débito etc.) foi retirada tanto do cadastro como da edição de lançamentos. Use a conta correspondente (por exemplo, Visa). O campo legado FormaPagamento permanece no SQLite porque o esquema original exige seu preenchimento: os novos registros usam Outro, sem inferir forma de pagamento, e a edição conserva valores antigos. O campo não participa das regras de negócio ou filtros.
+- Menu **Cartões**: identifica contas do tipo Crédito/Cartão de crédito e, para compatibilidade, nomes tradicionais Visa/Master/Cartão/Crédito. Tipos explicitamente de débito, alimentação, refeição, benefícios e pré-pagos não entram. Cadastre o cartão como conta de tipo Crédito.
+- A partir da competência do cabeçalho, escolha uma projeção de 6, 12, 24 ou 36 meses. Consulte compras totais, parcelas, créditos efetivados e programados, saldo acumulado de cada mês e detalhes. Por padrão, usa a competência de exibição alternativa quando existe, ou a contábil. Pode mudar a base no painel.
+- Em **Registrar pagamento**, o formulário de transferência já abre com o cartão como destino. Escolha a conta bancária de origem, valor e data; confirme antes de gravar. O pagamento não é uma nova despesa, nem uma receita; a transferência abate a dívida da conta cartão e movimenta o saldo da conta de origem.
+- O painel não gera cobranças, pagamentos ou faturas automaticamente e não consulta a operadora. Os saldos acumulados incluem o saldo inicial e os lançamentos anteriores; créditos programados entram apenas na projeção. Compras futuras incluem todas as competências depois da escolhida (mesmo além da janela de exibição). Competência de exibição é opcional. Em antecipações, remova a exibição alternativa se ela não fizer mais sentido.
+- O banco de demonstração novo contém uma conta de cartão e exemplos de compras parceladas. Se você já criou um banco de demonstração, ele não é alterado pelo atualizador.
+
+## Novidades da v0.3 — edição em lote, antecipação e relatórios
+
+- Na listagem, escolha a competência, um intervalo ou todas as competências. Marque os lançamentos desejados; a seleção permanece enquanto você troca os filtros ou o mês. Use a barra de seleção para conferir a quantidade, limpar ou selecionar o resultado filtrado (limite de 1.000 registros por operação).
+- Clique em **Editar seleção** ou nos três pontos de uma linha já selecionada. Escolha apenas os selecionados, o parcelamento completo ou a parcela de referência e seguintes. Campos sem alteração mantêm seus valores. Você pode mudar competência contábil, competência de exibição, pagamento, descrição, conta, categoria, subcategoria e valor na mesma operação.
+- Exemplo: compra em doze parcelas de 08/2026 até 07/2027. Filtre 01/2027 a 07/2027, marque as sete parcelas, abra Editar seleção, escolha competência 12/2026 e pagamento 22/12/2026; ou use Antecipar para hoje. Para aplicar um desconto, escolha novo total e informe o total efetivamente pago pelas sete parcelas. Os centavos são distribuídos sem diferença, preservando IDs e vínculos.
+- Consulte a prévia com valores e datas antes/depois; confirme e aplique. A transação é atômica; se um registro mudar entre prévia e confirmação, será necessário rever a prévia. Alterações de registros já efetivados exigem confirmação extra. Transferências vinculadas são espelhadas; vínculos especiais continuam protegidos.
+- **Orçamentos**: cadastrar e editar limites, períodos, conta, categorias/subcategorias, histórico, medidores e pausa/reativação. Considera despesas pelo pagamento; quando ausente, utiliza competência. Inclui despesas programadas. Não oferece envio de alertas ainda.
+- **Relatórios**: intervalo de até 60 meses, competência contábil, de exibição ou pagamento, filtro por conta, comparação com intervalo anterior equivalente, totais por mês, conta, categoria e subcategoria. Transferências não integram receitas/despesas. Exportação CSV e impressão/salvar como PDF pelo navegador.
+
+## Novidades da v0.2
+
+- Recorrências mensais e anuais: selecione um lançamento simples → Criar recorrência. Edite/pause/reative a regra na nova tela Recorrências. Geração manual nas competências escolhidas; automática no mês atual e seguinte, a cada 5 minutos com o servidor aberto, **desativada inicialmente**. Já existentes não são duplicados; conflitos são informados. Alteração de regra não reescreve ocorrências anteriores.
+- Ações da seleção: prévia, duplicação independente, deslocamento de competência contábil/exibição sem mudar pagamento, nova data de pagamento, alteração de valor para programados, conversão de tipo, unificação compatível e exclusão. Parcelas permitem selecionar o grupo inteiro ou esta e seguintes. Excluir parcelas não renumera as restantes. Na v0.3, a nova edição em lote permite também redistribuir um novo total.
+- Transferências são alteradas nas duas pontas; vínculos legados ambíguos, referências de outros módulos e recorrências têm bloqueios de segurança.
+- Para desprogramar/postergar pagamento, **altere a data**, não o checkbox. A geração automática de status é uma convenção do seu fluxo de trabalho e não confirma transações com bancos.
+
+## Começar no Windows 11
+
+1. Extraia todo o ZIP em uma pasta, por exemplo `G:\MCA Finance Web`. Não execute arquivos dentro do ZIP.
+2. Execute `INSTALAR.bat` para conferir o Node.js 24 ou posterior. O instalador solicita confirmação antes de tentar instalar Node.js LTS pelo winget. Caso instale, feche e abra o BAT novamente. Nenhuma dependência NPM é necessária.
+3. Execute `DEMONSTRACAO.bat`. O terminal mostrará a senha inicial gerada aleatoriamente (apenas na primeira execução). Guarde-a. No navegador, abra `http://localhost:8787`. O banco de demonstração é separado (`data/demo.db`).
+4. Teste os lançamentos, contas, categorias, dashboard e relatórios. Use Configurações para trocar a senha.
+5. Feche a janela do servidor quando terminar.
+
+## Importar seu banco
+
+1. Faça backup no aplicativo antigo. Feche o Windows Forms e todos os servidores MCA Web.
+2. Localize o arquivo **financeiro.db**, normalmente na pasta `bd` junto ao executável antigo.
+3. Execute `IMPORTAR_DADOS.bat` e informe o caminho completo do arquivo original.
+4. O importador usa a API de backup do SQLite para copiar o banco para um arquivo temporário e, após verificações, salvar em `data/financeiro.db`. Ele **recusa sobrescrever** um destino já existente. Senhas de e-mail e token do Telegram são limpos e as respectivas notificações desabilitadas apenas na cópia.
+5. Execute `INICIAR_LOCAL.bat` e acesse `http://localhost:8787`. Confira os saldos e os dados de vários meses antes de cadastrar dados reais. Não use os dois sistemas como se estivessem sincronizados: as cópias são independentes.
+6. Para começar com um banco vazio, execute INICIAR_LOCAL sem importar. Atenção: isso cria o banco e bloqueia importações posteriores até que ele seja movido manualmente.
+
+## Acessar pelo celular
+- Conecte o celular e o computador à mesma rede Wi-Fi doméstica privada.
+- Execute `INICIAR_REDE.bat`, confirme e mantenha a janela aberta.
+- Anote um endereço IP local exibido pelo servidor (normalmente começa com 192.168 ou 10). Abra **esse endereço completo**, com a porta 8787, no celular.
+- Se o Windows pedir permissão de rede, permita somente redes privadas, se confiar nessa rede; não autorize redes públicas. O script não muda firewall, antivírus nem roteador.
+- O modo de rede escuta em todas as interfaces IPv4. Use somente atrás de firewall/rede doméstica confiável, sem encaminhamento de portas, VPNs públicas ou exposição à internet. Esta versão usa HTTP (sem criptografia de transporte). A senha e dados podem ser interceptados por terceiros com acesso à rede. Para dados reais sensíveis, prefira modo local até implantarmos HTTPS, ou configure um proxy HTTPS confiável antes do acesso em rede.
+- Não publique o endereço na internet. O servidor não é multipusuário; o mesmo login acessa o mesmo banco.
+- Para desligar o servidor, pressione Ctrl+C na janela de console.
+
+## Recursos implementados
+- Login com senha aleatória, hash scrypt, cookie HttpOnly/SameSite, limite de tentativas e verificação de origem nas operações de escrita.
+- Dashboard: saldo efetivo e projetado, receitas, despesas, resultado, distribuição por categoria, evolução interativa de 6 ou 12 competências e comparação mensal.
+- Contas: cadastrar/editar, tipos de conta (criar/editar), ordenação, cor, saldo inicial, ativa/inativa, exibição no painel.
+- Categorias/subcategorias: cadastrar/editar, pesquisar, mover e mesclar com prévia de impacto e backup.
+- Lançamentos: cadastrar, editar, navegar, buscar, filtrar, ordenar e executar ações avançadas da seleção conforme limites acima.
+- Transferências: pares vinculados criados em transação SQLite e tratados em conjunto em edição, pagamento e exclusão.
+- Parcelamento: gera parcelas de um valor total, distribui centavos, ajusta dia inválido ao final do mês, permite selecionar parcela inicial; parcelas são programadas para as datas previstas e passam a efetivadas pela data. Ações de grupo disponíveis.
+- Competência contábil e competência de exibição independentes.
+- Sugestão de categoria, conta e tipo por descrição.
+- Exportação CSV dos lançamentos e relatório visual com opção de impressão/PDF do navegador.
+- Criação de backup consistente no servidor.
+- Recorrências, orçamentos, cartões de crédito, relatórios hierárquicos por categoria e subcategoria, ações em lote e investimentos conforme seções acima.
+- Consulta resumida a módulos ainda não migrados (obras, veículos e mensagens).
+
+## Limites desta versão
+- Integração de cotações/CDI, cálculo tributário de investimentos, obras, veículos, fechamento de faturas por data de corte, conciliação com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
+- Transferências legadas sem vínculo não são corrigidas automaticamente; entram no saldo conforme sua direção original. Edição delas bloqueada. Não há conciliação automática de grupos.
+- O cálculo de saldo usa o valor absoluto em centavos (o banco real armazena valores não negativos), classificação pelo tipo e transferências de origem. O saldo efetivo considera data de pagamento até hoje; projetado considera todos os lançamentos, inclusive futuros. Precisamos comparar com os relatórios do programa antigo. Registros antigos com frações de centavo são arredondados em cada lançamento para apresentação/cálculo; o SQLite copiado não é modificado para normalizá-los.
+- Não há compartilhamento simultâneo com o banco WinForms, nem sincronização entre versões. Não aponte o servidor para o banco original.
+- Imagens/logotipos originais não foram migrados nesta entrega.
+- Não há restauração pela interface ainda. Com o servidor parado, faça uma cópia adicional do diretório data e substitua manualmente o banco web por um backup verificado; não misture arquivos WAL/SHM de bancos diferentes.
+- Autenticação é básica para uso doméstico, com sessão em memória. Não é adequada à exposição pública. Nenhuma auditoria completa ou criptografia de banco em repouso.
+- Não há senha de recuperação na interface. Se perder a senha, pare o servidor, renomeie `data/auth.json` para `auth.old.json` e reinicie para gerar outra. Mantenha acesso administrativo aos arquivos do servidor restrito.
+
+## Tecnologia e desenvolvimento
+A primeira base executável utiliza Node.js 24, TypeScript no servidor, API HTTP, SQLite nativo e interface modular JavaScript/CSS. Não usa CDN nem depende de internet para rodar. Escolha de implementação inicial para permitir testes completos de API e banco neste ambiente sem SDK .NET. A estrutura da API permite discutir se o backend final continuará em TypeScript ou será portado para C#.
+
+Comandos: `npm test`, `npm start`, `npm run lan`, `node src/server.ts --demo`.
+
+Ver `docs/ROADMAP.md` para escopo restante e critérios de aceitação.
