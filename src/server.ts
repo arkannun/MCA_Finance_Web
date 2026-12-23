@@ -6,6 +6,7 @@ import {networkInterfaces} from 'node:os';
 import {backup} from 'node:sqlite';
 import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
+import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
 import {refreshMarketQuotes,refreshCdi,setCdiPolicy,setQuoteSchedule,scheduledQuoteTick} from './market.ts';
 const args=process.argv.slice(2);
 const lan=args.includes('--lan'),demo=args.includes('--demo');
@@ -59,6 +60,30 @@ const server=createServer(async(req,res)=>{
    const salt=randomBytes(16).toString('hex');auth={salt,hash:scryptSync(next,salt,64).toString('hex')};writeFileSync(authFile,JSON.stringify(auth),{mode:0o600});sessions.clear();return json(res,200,{ok:true});
   }
   const period=url.searchParams.get('period')||localDate().slice(0,7);const display=url.searchParams.get('display')==='1';
+  if(path==='/api/works'&&method==='GET')return json(res,200,worksOverview(db,url.searchParams.get('id')));
+  if(path==='/api/works/search'&&method==='GET')return json(res,200,searchWorkExpenses(db,url.searchParams.get('q')));
+  if(path==='/api/works'&&method==='POST')return json(res,201,{id:saveWork(db,await body(req))});
+  const workMatch=path.match(/^\/api\/works\/(\d+)(?:\/(workers|categories|expenses|local|worker)(?:\/(\d+))?)?$/);
+  if(workMatch){
+   const p=Number(workMatch[1]),type=workMatch[2],n=workMatch[3]?Number(workMatch[3]):undefined;
+   if(!type&&method==='PUT')return json(res,200,{id:saveWork(db,await body(req),p)});
+   if(!type&&method==='DELETE'){
+    const b=await body(req),w=one(db,'SELECT * FROM Obras WHERE ObraId=?',p);
+    if(!w||w.Ativa||b.confirmName!==w.Nome)throw Error('Encerre a obra e confirme o nome exato antes de excluir.');
+    const folder=join(data,'backups');mkdirSync(folder,{recursive:true});
+    await backup(db,join(folder,'antes-excluir-obra-'+randomUUID()+'.db'));
+    return json(res,200,deleteWork(db,p,b));
+   }
+   if(type==='expenses'&&!n&&method==='PUT')return json(res,200,saveWorkExpense(db,p,await body(req)));
+   if(type==='workers'||type==='categories'){
+    if((method==='POST'&&!n)||(method==='PUT'&&n))return json(res,n?200:201,{id:saveWorkRegistry(db,p,type,await body(req),n)});
+    if(method==='DELETE'&&n)return json(res,200,deleteWorkRegistry(db,p,type,n));
+   }
+   if(type==='local'||type==='worker'){
+    if((method==='POST'&&!n)||(method==='PUT'&&n))return json(res,n?200:201,{id:saveWorkLocal(db,p,type,await body(req),n)});
+    if(method==='DELETE'&&n)return json(res,200,deleteWorkLocal(db,p,type,n));
+   }
+  }
   if(path==='/api/investments/quotes'&&method==='POST'){const b=await body(req);return json(res,200,await refreshMarketQuotes(db,b.carteira));}
   if(path==='/api/investments/cdi'&&method==='POST'){const inv=investmentsOverview(db);return json(res,200,await refreshCdi(db,inv.positions,inv.movements));}
   if(path==='/api/investments/history'&&method==='GET')return json(res,200,investmentHistory(db,{carteira:url.searchParams.get('carteira'),ativo:url.searchParams.get('ativo'),months:url.searchParams.get('months')??12}));
@@ -145,7 +170,7 @@ const server=createServer(async(req,res)=>{
   if(path==='/api/suggestions'&&method==='GET'){const q=(url.searchParams.get('q')||'').trim().slice(0,200);return json(res,200,q.length<2?[]:all(db,"SELECT Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId FROM CategoriasAutomaticas WHERE instr(lower(Descricao),lower(?))>0 ORDER BY Descricao LIMIT 10",q));}
   if(path==='/api/backup'&&method==='POST'){const folder=join(data,'backups');mkdirSync(folder,{recursive:true});const filename='financeiro-'+new Date().toISOString().replaceAll(':','-')+'-'+randomUUID().slice(0,6)+'.db';await backup(db,join(folder,filename));return json(res,200,{filename});}
   if(path==='/api/modules'&&method==='GET'){
-   const groups=[['Obras','Obras','ObraId','Nome',''],['Veículos','Veiculos','VeiculoId','Modelo',''],['Mensagens','MensagensAutomaticas','MensagemId','Titulo','']];
+   const groups=[['Veículos','Veiculos','VeiculoId','Modelo',''],['Mensagens','MensagensAutomaticas','MensagemId','Titulo','']];
    return json(res,200,groups.map(([name,table,id,label,amount])=>{
     if(!tableExists(db,table))return {name,count:0,items:[],unavailable:true};
     const fields=all(db,`PRAGMA table_info(${table})`).map(x=>x.name);

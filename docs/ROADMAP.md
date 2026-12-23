@@ -6,7 +6,7 @@
 3. Cadastros: v0.5 implementa edição de tipos de conta, ordenação, pesquisa, movimentação e mesclagem de categorias/subcategorias com prévia e backup. Pendentes logos/ícones, vinculação de transferências legadas e mapeamentos especializados. Importação Excel retirada do escopo por solicitação do proprietário.
 4. Cartões, contas, orçamentos e relatórios: v0.10 completa a etapa funcional de cartões com configuração do ciclo, compras, fechamento e conferência manual, pagamento parcial/adiantado/programado, realocação de transferências, antecipação de parcelas individuais ou proporcional e gráficos/CSV/PDF. Integração automática com operadora, alertas de orçamento e PDF dedicado ainda fora do escopo. Na v0.3, implementados orçamentos com períodos/vínculos, relatórios de intervalo comparativo por conta/categoria/subcategoria e exportação CSV. Na v0.4, adicionados detalhes de cartões por conta/competência, projeção de parcelas e formulário de transferência para pagamento; forma de pagamento retirada do lançamento. Na v0.6, relatório em árvore por categoria e subcategoria, com detalhamento, ordenação e impressão dos grupos.
 5. Investimentos: v0.7 implementa carteiras, ativos, movimentações, avulsos, vinculação/ignorar/restaurar, cálculo de preço médio, posição, resultados e cotações manuais. V0.8: consulta de cotações brapi/CoinGecko com fonte/data e preservação em falhas, CDI diário SGS 12 bruto por aporte sem eventos posteriores, gráfico de proventos recebidos. V0.9: evolução histórica pelo custo e proventos por carteira/ativo, ganhos e perdas, relatórios CSV/PDF, agendamento opt-in, CDI por lote com FIFO confirmado, vencimentos e IR/IOF estimados para regime informado, exclusão protegida de cadastros. Etapa funcional portada; validação com o usuário e recursos avançados (conciliação, históricos de cotações e contratos especiais) ficam fora desta entrega.
-6. Obras: cadastro, materiais, mão de obra/pedreiros, distribuição, lançamentos ignorados e avulsos, orçamento, relatório PDF, encerramento.
+6. Obras: v0.11 implementa cadastro/edição/encerramento/reabertura, orçamento, associação automática/manual de despesas e parcelas, materiais, funcionários, distribuição por lançamento e por grupo, ignorados, avulsos, gráficos, relatório CSV/PDF por impressão e exclusão com backup. Validação do proprietário pendente.
 7. Veículos: abastecimento, manutenção, consumo, histórico; atualizar esquema conforme migrations ausentes.
 8. Administração: notificações Telegram e e-mail opt-in, armazenamento seguro de segredos, recorrências no servidor, auditoria, restauração, HTTPS doméstico, empacotamento e atualização.
 9. Validação de paridade e migração definitiva: conferir saldos por conta e data, receitas/despesas por competência e exibição, totais de categorias, pareamento das transferências, parcelas e recorrências, integrações de investimento/obra. Testar em Windows e celular real. Aceite do proprietário antes de trocar o aplicativo.
@@ -52,14 +52,14 @@ Oito testes automatizados: saldo, transferências, parcelamento, competência de
 43 testes automatizados aprovados, incluindo cálculo de custo e preço médio, venda/resgate, frações, proventos, cotação ausente, avulsos, referências e proteção do caixa, API autenticada e DOM simulado. Consulta sobre cópia temporária do banco legado sem alteração de registros ou vínculos. Não há migração de esquema de investimentos nesta versão. A renderização visual em Windows/celular ainda precisa de conferência.
 
 
-## Inventário de funcionalidades ainda não portadas (v0.10)
+## Inventário de funcionalidades ainda não portadas (v0.11)
 
 | Área original | Situação na web | Falta para paridade |
 |---|---|---|
-| Obras (FrmCadObra, FrmEditarObra, FrmNovaObra) | Consulta resumida | Cadastro/encerramento, materiais, mão de obra, rateio, lançamentos associados/ignorados/avulsos e relatório detalhado |
+| Obras (FrmCadObra, FrmEditarObra, FrmNovaObra) | Etapa funcional portada em v0.11 | Conferência de totais com o proprietário (regras de classificação/pendências refinadas), PDF paginado dedicado e validação visual |
 | Veículos (FrmCadVeículos, FrmVeiculo) | Consulta resumida | Cadastro e edição, abastecimento, quilometragem, consumo, custo/km, manutenção e histórico |
 | Investimentos (FrmInvestimentos, FrmGraficoInvestimentos) | Etapa funcional implementada na v0.9; a validar pelo proprietário | Histórico real de preços, conciliação, operações de renda fixa com cupons/contratos complexos e apuração fiscal oficial ficam fora desta etapa |
-| Cartões | Etapa funcional portada na v0.10, incluindo ciclo, fechamento manual, pagamento e antecipação individual | Integração automática com operadoras e validação de uso real |
+| Cartões | Etapa funcional portada na v0.10, incluindo ciclo, fechamento manual, pagamento e antecipação individual; funcionamento geral confirmado pelo proprietário | Integração automática com operadoras e validação de uso real |
 | Categorias automáticas (FrmCadCategoriaAutomatica) | Sugestões por descrição | Tela de gerenciamento completo das regras, edição/exclusão e atalhos |
 | Mensagens e configurações (FrmCadMensagens, FrmConfiguracoes) | Parcial | Alertas, e-mail/Telegram opt-in, agendamento/segredos, auditoria e restauração pela interface |
 | Relatórios especializados e exportações | Relatórios web/CSV/PDF por impressão | PDF paginado dedicado, exportação de categorias/subcategorias, fluxos de revisão/exportação e demonstrativos por conta |
@@ -77,3 +77,13 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 
 ## Validação v0.10
 66 testes automatizados aprovados, incluindo datas de corte/vencimento e meses curtos, virada do ano, compra parcelada, pagamento antecipado sem mudar despesa, alteração de pagamento já programado, fechamento parcial/divergente e reabertura, créditos, proteção de faturas fechadas, antecipação de sete parcelas de doze e valores individuais R$ 190, R$ 195, R$ 199 com total R$ 584, desconto R$ 16; verificada sincronização com gráficos, relatório e caixa. API autenticada/CSRF e DOM simulado. Sem migração de esquema: metadados de ciclo e fechamento em McaWebConfiguracao. Conferência visual no computador/celular e extrato real ainda necessárias.
+
+## Validação v0.11
+72 testes automatizados aprovados, incluindo seis novos testes de obras: períodos, grupo completo de parcelas, conflito de períodos, classificação, vínculos legados, avulsos, ignorados, encerramento/reabertura, exclusão protegida, antecipação de cartão em valores individuais e reconciliação com relatórios. Testes existentes de API e DOM simulado estendidos às operações e às seis abas de Obras. Consulta em cópia do banco original com comparação de hashes das tabelas e checagem de integridade; sem alteração dos dados existentes nem da origem. Os testes de atualização direta e por atualizador preservam o banco e a autenticação. Nenhuma migração de esquema: utiliza as tabelas originais e a tabela de configuração para vínculo manual. O layout no navegador real e a validação dos totais com o proprietário continuam necessários.
+
+## Próximas entregas sugeridas
+1. Veículos: cadastro, edição, abastecimentos, odômetro, consumo, manutenção, gráficos e custo/km; preservar as regras existentes.
+2. Categorias automáticas: manutenção das sugestões, fusão/revisão das regras, edição/exclusão.
+3. Rateio doméstico: parâmetros genéricos configuráveis, sem informações pessoais embutidas.
+4. Mensagens e administração: alertas/agenda, notificações opt-in, segredos, auditoria e restauração de backup.
+5. Relatórios especializados, auditoria de paridade de lançamentos/recorrências/contas, PDF dedicado e validação final em Windows/celular; avaliar HTTPS doméstico.

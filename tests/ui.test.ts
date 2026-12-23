@@ -4,6 +4,7 @@ import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createContext,runInContext} from 'node:vm';
+import {worksOverview,saveWork,saveWorkRegistry,saveWorkExpense,saveWorkLocal} from '../src/works.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
 import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,createTransaction,cardAdvancePreview} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
@@ -86,6 +87,20 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.match(byId.get('card-adv-result').innerHTML,/584,00/);assert.match(byId.get('card-adv-result').innerHTML,/190,00/);assert.match(byId.get('card-adv-result').innerHTML,/195,00/);assert.match(byId.get('card-adv-result').innerHTML,/199,00/);assert.equal(byId.get('save-modal').disabled,false);
  byId.get('card-adv-value-'+advIds[0]).value='189';byId.get('card-adv-value-'+advIds[0]).oninput();assert.equal(byId.get('save-modal').disabled,true);
  byId.get('dialog').close();
+ // Exercise all six works tabs, linked expense actions and forms on the existing simulated DOM.
+ const workId=saveWork(db,{name:'Obra demo',start:'2020-01-01',end:null,active:true,laborBudget:'300',materialBudget:'1000'});
+ const workCat=saveWorkRegistry(db,workId,'categories',{name:'Ferragens demo'}),workWorker=saveWorkRegistry(db,workId,'workers',{name:'Pedreiro demo',function:'Pedreiro'});
+ const workRef=String(createTransaction(db,{tipo:2,conta:(context.demoLookup as any).accounts[0].ContaId,categoria:(context.demoLookup as any).categories[0].CategoriaId,descricao:'Compra obra demo',competencia:'2020-01',pagamento:'2020-01-01',valor:'100',sugerir:false})[0]);
+ saveWorkExpense(db,workId,{ref:workRef,action:'assign',expectedOwner:null});saveWorkExpense(db,workId,{ref:workRef,action:'material',materialId:workCat});
+ saveWorkLocal(db,workId,'worker',{workerId:workWorker,description:'Pagamento direto demo',date:'2020-01-01',value:'50'});
+ Object.assign(context,{workDemo:worksOverview(db,workId)});
+ runInContext("workTab='summary';drawWorks(workDemo)",context);assert.match(byId.get('content').innerHTML,/Saldo do orçamento/);assert.match(byId.get('work-body').innerHTML,/Evolução mensal da obra/);assert.match(byId.get('work-body').innerHTML,/work-material/);
+ runInContext("workTab='expenses';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Vincular despesa/);assert.match(byId.get('work-groups').innerHTML,/Compra obra demo/);assert.equal(typeof byId.get('work-filter-worker').onchange,'function');
+ const groupSelect=nodes.find(x=>x.dataset.workAction==='material');assert.equal(typeof groupSelect.onclick,'function');groupSelect.onclick();assert.match(byId.get('dialog-body').innerHTML,/Ferragens demo/);byId.get('dialog').close();
+ runInContext("workTab='labor';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Pedreiro demo/);
+ runInContext("workTab='materials';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Ferragens demo/);
+ runInContext("workTab='local';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Pagamento direto demo/);
+ runInContext("workTab='report';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Detalhamento das despesas/);assert.match(byId.get('work-body').innerHTML,/Total considerado/);assert.equal(typeof byId.get('work-csv').onclick,'function');
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
 });

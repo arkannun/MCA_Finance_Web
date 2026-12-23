@@ -77,6 +77,22 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/investments/assets/'+asset,'DELETE');assert.equal(r.status,200);
  r=await call('/investments/assets/'+cdb,'DELETE');assert.equal(r.status,200);
  r=await call('/investments/portfolios/'+wallet,'DELETE');assert.equal(r.status,200);
+ // Obras: API authentication, explicit linkage, local expenses and protected deletion.
+ r=await fetch(origin+'/api/works');assert.equal(r.status,401);
+ const obra={name:'Obra API',start:'2020-01-01',end:'2020-02-02',active:false,laborBudget:'400',materialBudget:'700'};
+ r=await call('/works','POST',obra);assert.equal(r.status,201);const obraId=(await r.json() as any).id;
+ r=await call('/works/'+obraId+'/workers','POST',{name:'Funcionário API',function:'Pedreiro'});assert.equal(r.status,201);const obraWorker=(await r.json() as any).id;
+ r=await call('/works/'+obraId+'/categories','POST',{name:'Acabamento'});assert.equal(r.status,201);const obraMat=(await r.json() as any).id;
+ r=await call('/works/search?q='+encodeURIComponent('Teste três parcelas API'));assert.equal(r.status,200);const found=(await r.json() as any[])[0];assert.equal(found.value,58400);
+ r=await call('/works/'+obraId+'/expenses','PUT',{ref:found.ref,action:'assign',expectedOwner:found.owner});assert.equal(r.status,200);
+ r=await call('/works/'+obraId+'/expenses','PUT',{ref:found.ref,action:'material',materialId:obraMat});assert.equal(r.status,200);
+ r=await call('/works/'+obraId+'/worker','POST',{description:'Avulso API',date:'2020-01-01',value:'100.21',workerId:obraWorker});assert.equal(r.status,201);
+ r=await call('/works?id='+obraId);assert.equal(r.status,200);const work=(await r.json() as any).detail;assert.equal(work.summary.total,68421);assert.equal(work.summary.local,10021);assert.equal(work.summary.paid,68421);
+ r=await call('/works/'+obraId+'/workers/'+obraWorker,'DELETE');assert.equal(r.status,400);
+ r=await fetch(origin+'/api/works/'+obraId+'/expenses',{method:'PUT',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({ref:found.ref,action:'ignore',ignored:true})});assert.equal(r.status,403);
+ r=await call('/works/'+obraId,'DELETE',{confirmName:'Obra API'});assert.equal(r.status,200);
+ r=await call('/works?id='+obraId);assert.equal(r.status,400);
+ r=await call('/works/search?q='+encodeURIComponent('Teste três parcelas API'));assert.equal((await r.json() as any[])[0].value,58400);
  r=await call('/modules');assert.equal(r.status,200);
  r=await call('/backup','POST',{});assert.equal(r.status,200);
  r=await call('/logout','POST',{});assert.equal(r.status,200);r=await call('/dashboard');assert.equal(r.status,401);

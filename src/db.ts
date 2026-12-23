@@ -353,10 +353,18 @@ export function selectionPreview(db:DB,ids:number[],scope='selected'){
  const rows=selectedRows(db,ids,scope),logical=rows.filter(isOrigin);
  return {count:rows.length,logicalCount:logical.length,paid:logical.filter(l=>effectivePaid(l)).length,total:logical.reduce((sum,l)=>sum+Math.abs(fromDb(l.Valor)),0),items:logical.map(l=>({id:l.LancamentoId,descricao:l.Descricao,competencia:rowInput(l).competencia,pagamento:l.DataPagamento,valor:fromDb(l.Valor),pago:effectivePaid(l),parcela:l.NumeroParcela,totalParcelas:l.TotalParcelas}))};
 }
-function hasReference(db:DB,l:any,idSet:Set<number>,blockRec=true){
+function hasReference(db:DB,l:any,idSet:Set<number>,blockRec=true,preserveWorkLinks=false){
+ // Construction allocations have no copied value. In-place edits can safely recalculate,
+ // but conversions, unification and deletion must not silently destroy symbolic links.
+ if(!preserveWorkLinks){
+  const ref=String(l.GrupoParcelamentoId||l.LancamentoId).toLowerCase();
+  if((tableExists(db,'ObraLancamentosMaterial')&&one(db,'SELECT 1 FROM ObraLancamentosMaterial WHERE lower(LancamentoRef) IN (?,?)',ref,String(l.LancamentoId)))||
+     one(db,"SELECT 1 FROM McaWebConfiguracao WHERE lower(Chave)=?",'workowner:'+ref))throw Error('Lançamento vinculado a obra. Remova a classificação de material e o vínculo manual antes de alterar sua estrutura.');
+ }
  if(blockRec&&l.Recorrente)throw new Error('Lançamento recorrente: pause/edite a regra em vez de alterar seu vínculo.');
  // Discover all declared FKs, including investment and construction tables in newer databases.
  for(const t of all(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")){
+  if(preserveWorkLinks&&['ObraLancamentoPedreiros','ObraLancamentosIgnorados'].includes(t.name))continue;
   const q='"'+String(t.name).replaceAll('"','""')+'"';
   for(const fk of all(db,'PRAGMA foreign_key_list('+q+')').filter(f=>String(f.table).toLowerCase()==='lancamentos')){
    if(fk.to&&String(fk.to).toLowerCase()!=='lancamentoid')continue;
@@ -393,7 +401,7 @@ export function advancedTransactions(db:DB,b:any){
    for(const l of rows)run(db,'UPDATE Lancamentos SET DataPagamento=?,Pago=?,DataModificacao=? WHERE LancamentoId=?',pay,pay<=localDate()?1:0,iso(),l.LancamentoId);
   }else if(act==='amount'){
    const amount=moneyCents(b.valor);if(!amount)throw new Error('Valor precisa ser maior que zero.');
-   for(const l of rows){if(effectivePaid(l)||l.Recorrente)throw new Error('Alteração em lote de valor permitida somente para lançamentos pendentes e não recorrentes.');hasReference(db,l,allIds);run(db,'UPDATE Lancamentos SET Valor=?,DataModificacao=? WHERE LancamentoId=?',decimal(amount),iso(),l.LancamentoId);}
+   for(const l of rows){if(effectivePaid(l)||l.Recorrente)throw new Error('Alteração em lote de valor permitida somente para lançamentos pendentes e não recorrentes.');hasReference(db,l,allIds,true,true);run(db,'UPDATE Lancamentos SET Valor=?,DataModificacao=? WHERE LancamentoId=?',decimal(amount),iso(),l.LancamentoId);}
   }else if(act==='delete'){
    for(const l of rows)hasReference(db,l,allIds);
    for(const l of rows)run(db,'UPDATE Lancamentos SET LancamentoVinculadoId=NULL,LancamentoPaiId=NULL WHERE LancamentoId=?',l.LancamentoId);
@@ -466,7 +474,7 @@ function bulkPlan(db:DB,b:any){
    const requested:Record<string,boolean>={Ano:has('competencia'),Mes:has('competencia'),DataCompetencia:has('competencia'),AnoExibicao:has('exibicao'),MesExibicao:has('exibicao'),DataPagamento:has('pagamento'),Pago:has('pagamento'),Valor:has('valor'),ContaId:row.LancamentoId===l.LancamentoId?has('conta'):has('destino'),ContaDestinoId:row.LancamentoId===l.LancamentoId?has('destino'):has('conta'),CategoriaId:has('categoria'),SubCategoriaId:has('subcategoria')||has('categoria'),Descricao:has('descricao')};
    const values:Record<string,any>={};
    for(const k of keys)if(requested[k]&&(k==='Valor'?fromDb(row[k])!==fromDb(target[k]):row[k]!==target[k]))values[k]=target[k];
-   if(Object.keys(values).some(k=>structural.includes(k)))hasReference(db,row,ids);
+   if(Object.keys(values).some(k=>structural.includes(k)))hasReference(db,row,ids,true,true);
    if(Object.keys(values).length)changes.push({id:row.LancamentoId,values});
   }
   items.push({before:snapshot(l),after:snapshot(next)});

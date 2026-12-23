@@ -1,18 +1,29 @@
-# MCA Finance Web — versão 0.10.0 (cartões, fechamentos e antecipações)
+# MCA Finance Web — versão 0.11.0 (obras, materiais e mão de obra)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.10.0)
+## Atualização direta (v0.11.0)
 
-Esta entrega reutiliza as tabelas de lançamentos, contas e a tabela auxiliar de configuração existentes. Ciclos, conferências e datas das compras feitas pelo novo fluxo são metadados locais; não exige recriar ou reimportar o banco. Não exige migração de esquema nem novo importador.
+Esta entrega reutiliza as tabelas legadas de obras, materiais, funcionários, vínculos e avulsos, além da tabela auxiliar de configuração existente para atribuição manual de despesas. Não exige recriar ou reimportar o banco, nem migração de esquema. Os ciclos e fechamentos de cartões da versão anterior permanecem.
 
 1. É recomendado criar um **backup** em Configurações antes de atualizar.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.10.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.11.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.11 — Obras
+
+- **Obras → Nova obra:** nome, período, orçamento de materiais e mão de obra, observação, encerramento e reabertura. A exclusão exige obra encerrada e nome exato; cria backup antes de remover o cadastro e os registros exclusivos da obra, sem excluir despesas financeiras.
+- **Visão geral:** orçamento total, efetivado, programado, comprometido e saldo; barras de execução orçamentária, gráfico de composição, evolução mensal por competência e distribuição de custos por responsável e material.
+- **Lançamentos:** sugestões de despesas em Habitação e Compras pelo mês/ano de competência, incluindo o grupo inteiro de parcelas cuja primeira parcela numerada pertence ao período. Compras fora dessas categorias podem ser buscadas e vinculadas manualmente. Uma despesa pertence a uma só obra; se houver períodos sobrepostos e nenhum vínculo inequívoco, ela fica pendente de atribuição. Vínculos legados são lidos sem sobrescrita. Fixar o vínculo manual impede mudança de obra por alteração de competência da primeira parcela; desfazer volta às regras automáticas/legadas.
+- **Mão de obra:** cadastro/edição de funcionário ou prestador e função, valores efetivados e programados, distribuição por lançamento ou parcela, atribuição de todas as parcelas de um grupo. Conhecidas subcategorias de mão de obra contam mesmo sem responsável, apresentadas à parte. Uma parcela atribuída a um responsável entra só em mão de obra, mesmo se o grupo também tiver categoria de material.
+- **Materiais:** cadastro/edição de categorias próprias da obra, classificação de despesa ou grupo, totais por categoria. As subcategorias legadas de material/equipamento são classificadas automaticamente; subcategorias desconhecidas permanecem pendentes até classificação ou atribuição. É possível ignorar ou reincluir uma parcela/grupo sem alterar o lançamento financeiro. As duas marcações legadas de ignorar são consideradas em conjunto.
+- **Avulsos:** despesas da obra e pagamentos diretos a responsáveis, edição/exclusão e ignorar/reincluir; avulsos são exclusivamente locais à obra, não alteram saldos e não geram despesas financeiras. Datas futuras são programadas, como no restante do programa.
+- **Relatório:** todos os gastos classificados, pendentes, ignorados, valores registrados e considerados, totais por grupo, gráficos, CSV e impressão/PDF do navegador. Os gráficos e relatório usam a mesma apuração; antecipações, descontos e alterações de competência/valor recalculam a obra automaticamente, preservando os vínculos. Exclusão/conversão/unificação de despesa com vínculo explícito ou classificação de material exige liberar o vínculo antes.
+- Subcategorias antigas de mão de obra reconhecidas: calheiro, pedreiro, eletricista, gesseiro, manutenção, pintor, servente, serviços e limpeza; materiais: material de construção e equipamentos (aluguel). Comparação normalizada sem acentos. A regra sobre parcelamento usa número da primeira parcela existente (em vez da menor competência), para não confundir a antecipação de parcelas posteriores com uma compra de outra obra. Conflitos de atribuição ficam pendentes; transferência manual não apaga classificações históricas da obra anterior. Cadastros de responsáveis e categorias com referências não podem ser excluídos até remover/revisar os vínculos.
 
 ## Novidades da v0.10 — cartões e fechamentos
 
@@ -190,11 +201,11 @@ O detalhamento das funcionalidades, fluxos e limites está no [manual de recurso
 - Sugestão de categoria, conta e tipo por descrição.
 - Exportação CSV dos lançamentos e relatório visual com opção de impressão/PDF do navegador.
 - Criação de backup consistente no servidor.
-- Recorrências, orçamentos, cartões de crédito, relatórios hierárquicos por categoria e subcategoria, ações em lote e investimentos conforme seções acima.
-- Consulta resumida a módulos ainda não migrados (obras, veículos e mensagens).
+- Recorrências, orçamentos, cartões de crédito, relatórios hierárquicos por categoria e subcategoria, ações em lote, obras e investimentos conforme seções acima.
+- Consulta resumida a módulos ainda não migrados (veículos e mensagens).
 
 ## Limites desta versão
-- Histórico real de preços e contratos/taxação especiais de investimentos, obras, veículos, integração automática com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
+- Histórico real de preços e contratos/taxação especiais de investimentos, veículos, integração automática com operadoras, notificações, relatórios especializados e alertas de orçamento, demais operações do sistema antigo ainda não têm paridade. As tabelas e registros copiados são preservados, mas isso não equivale a implementar as telas e fluxos originais.
 - Transferências legadas sem vínculo não são corrigidas automaticamente; entram no saldo conforme sua direção original. Edição delas bloqueada. Não há conciliação automática de grupos.
 - O cálculo de saldo usa o valor absoluto em centavos (o banco real armazena valores não negativos), classificação pelo tipo e transferências de origem. O saldo efetivo considera data de pagamento até hoje; projetado considera todos os lançamentos, inclusive futuros. Precisamos comparar com os relatórios do programa antigo. Registros antigos com frações de centavo são arredondados em cada lançamento para apresentação/cálculo; o SQLite copiado não é modificado para normalizá-los.
 - Não há compartilhamento simultâneo com o banco WinForms, nem sincronização entre versões. Não aponte o servidor para o banco original.
