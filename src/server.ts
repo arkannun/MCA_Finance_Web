@@ -1,3 +1,4 @@
+import {AuditStore,auditRoute,auditSource} from './audit.ts';
 import {reportQuery,reportCsv} from './report-export.ts';
 import {buildReportPdf} from './report-pdf.ts';
 import {buildSpecializedPdf} from './specialized-pdf.ts';
@@ -25,6 +26,7 @@ const data=resolve(process.env.MCA_DATA_DIR||join(root,'data'));
 mkdirSync(data,{recursive:true});
 const livePath=join(data,demo?'demo.db':'financeiro.db');
 const db=openDb(livePath);
+const audit=new AuditStore(data,demo);
 const backups=new BackupManager(data,demo),notifier=new NotificationManager(data,demo);
 const secure=args.includes('--https');
 let restoring=false,activeRequests=0,activeJobs=0;
@@ -40,11 +42,12 @@ else {
 }
 const sessions=new Map<string,number>();
 let attempts=new Map<string,{count:number,until:number}>();
-function recurringTick(){if(!restoring&&recurrenceAuto(db)){try{generateRecurrences(db);}catch{console.error('Não foi possível executar a geração automática de recorrências.');}}}
+function autoAudit(area:'recurrences'|'backups'|'investments',result:'ok'|'failed'){try{audit.automatic(area,result);}catch{console.error('Não foi possível registrar a rotina na auditoria.');}}
+function recurringTick(){if(!restoring&&recurrenceAuto(db)){try{const r=generateRecurrences(db);if(r.generated)autoAudit('recurrences','ok');}catch{autoAudit('recurrences','failed');console.error('Não foi possível executar a geração automática de recorrências.');}}}
 recurringTick();setInterval(recurringTick,300000).unref();
 function job(fn:()=>Promise<any>){if(restoring)return;activeJobs++;Promise.resolve().then(fn).catch(()=>console.error('Falha em rotina automática.')).finally(()=>activeJobs--);}
-function marketTick(){if(!demo)job(()=>scheduledQuoteTick(db));}
-function localTick(){job(()=>backups.tick(db));job(()=>notifier.tick(db));}
+function marketTick(){if(!demo)job(async()=>{try{const r=await scheduledQuoteTick(db);if(r)autoAudit('investments','error' in r||Number(r.failed)>0?'failed':'ok');}catch(e){autoAudit('investments','failed');throw e;}});}
+function localTick(){job(async()=>{try{if(await backups.tick(db))autoAudit('backups','ok');}catch(e){autoAudit('backups','failed');throw e;}});job(()=>notifier.tick(db));}
 localTick();setInterval(localTick,60000).unref();
 marketTick();setInterval(marketTick,60000).unref();
 const port=Number(process.env.MCA_PORT||8787);
@@ -57,6 +60,15 @@ function sameOrigin(req:any){const origin=req.headers.origin;if(!origin)return f
 function protectedConnection(req:any){if(req.socket.encrypted)return true;const address=req.socket.remoteAddress;return ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(address)&&['localhost','127.0.0.1','[::1]'].includes(new URL('http://'+req.headers.host).hostname);}
 function requireProtected(req:any){if(!protectedConnection(req))throw Error('Esta operação exige HTTPS confiável ou acesso local pelo computador servidor (localhost).');}
 function verifyPassword(b:any){const p=String(b.password||'');if(p.length>200||!timingSafeEqual(scryptSync(p,auth.salt,64),Buffer.from(auth.hash,'hex')))throw Error('Senha atual incorreta.');}
+function trackAudit(req:any,res:any,method:string,path:string){
+ const info=auditRoute(method,path);if(!info)return true;
+ let id:number;
+ try{id=audit.begin(info,auditSource(req.socket.remoteAddress));}
+ catch{console.error('Não foi possível iniciar o registro de auditoria.');json(res,503,{error:'Auditoria indisponível. A operação não foi iniciada.'});return false;}
+ let settled=false;
+ const settle=(finished:boolean)=>{if(settled)return;settled=true;try{const status=res.statusCode;audit.finish(id,finished?(status<400?'ok':status<500?'rejected':'failed'):'interrupted',finished?status:null);}catch{console.error('Não foi possível finalizar o registro de auditoria.');}};
+ res.once('finish',()=>settle(true));res.once('close',()=>settle(res.writableFinished));return true;
+}
 const handler=async(req:any,res:any)=>{
  activeRequests++;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
@@ -69,12 +81,23 @@ const handler=async(req:any,res:any)=>{
   if(!['GET','HEAD'].includes(method!)&&!sameOrigin(req))return json(res,403,{error:'Origem não autorizada.'});
   if(path==='/api/login'&&method==='POST'){
    const ip=req.socket.remoteAddress||'local';const old=attempts.get(ip);if(old&&old.until>Date.now()&&old.count>=6)return json(res,429,{error:'Muitas tentativas. Tente novamente em 5 minutos.'});
+   if(!trackAudit(req,res,method,path))return;
    const b=await body(req);const p=String(b.password||'');const ok=p.length<=200&&timingSafeEqual(scryptSync(p,auth.salt,64),Buffer.from(auth.hash,'hex'));
    if(!ok){attempts.set(ip,{count:old&&old.until>Date.now()?old.count+1:1,until:Date.now()+300000});return json(res,401,{error:'Senha incorreta.'});}
    attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,Date.now()+12*3600000);res.setHeader('Set-Cookie',`mca_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${secure?'; Secure':''}`);return json(res,200,{ok:true,demo});
   }
   const token=session(req);
   if(!token)return json(res,401,{error:'Faça login para continuar.'});
+  if(path!=='/api/audit/export'&&!trackAudit(req,res,method,path))return;
+  if(path==='/api/audit'&&method==='GET'){requireProtected(req);return json(res,200,audit.query(Object.fromEntries(url.searchParams)));}
+  if(path==='/api/audit/export'&&method==='GET'){
+   // Assemble the CSV before creating its own audit entry, so the download never contains itself as pending.
+   let csv:string;
+   try{requireProtected(req);csv=audit.csv(Object.fromEntries(url.searchParams));}
+   catch(e){if(!trackAudit(req,res,method,path))return;throw e;}
+   if(!trackAudit(req,res,method,path))return;
+   const file=Buffer.from(csv,'utf8');res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="MCA-Auditoria.csv"','Content-Length':file.length,'Cache-Control':'no-store'});res.end(file);return;
+  }
   if(path==='/api/session')return json(res,200,{ok:true,demo});
   if(path==='/api/logout'&&method==='POST'){sessions.delete(token);res.setHeader('Set-Cookie','mca_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,200,{ok:true});}
   if(path==='/api/password'&&method==='POST'){

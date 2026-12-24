@@ -363,3 +363,19 @@ tbody tr:hover{background:var(--surface-raised)}.table-wrap{border-color:var(--l
 @media print{.tx-filter-panel,.tx-selection-bar,.tx-sort span{display:none!important}.tx-result-totals{grid-template-columns:repeat(4,1fr)}}
 .tx-row-extra{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tx-preset-state{font-size:11px;flex:1 0 100%;min-height:0}#tx-preset-state:empty{display:none}
+
+/* Administrative audit */
+.audit-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.audit-kpi{min-width:0;display:flex;flex-direction:column;gap:9px;border-top:3px solid #47b4e4}
+.audit-kpi strong{font-size:clamp(1.4rem,2.3vw,2.1rem);font-variant-numeric:tabular-nums}
+.audit-kpi-green{border-top-color:#31c99b}.audit-kpi-red{border-top-color:#f16c78}.audit-kpi-amber{border-top-color:#e9aa46}
+.audit-filter-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.audit-filter-grid label{min-width:0}.audit-filter-grid input,.audit-filter-grid select{width:100%;min-width:0}
+.audit-filter-actions{margin-top:12px;justify-content:flex-end}
+.audit-table{min-width:700px}.audit-table td small{display:block;margin-top:4px;color:var(--muted);font-size:.75rem}
+.audit-status{display:inline-flex;align-items:center;white-space:nowrap;border:1px solid currentColor;padding:4px 9px;border-radius:100px;line-height:1.2;font-size:.75rem}
+.audit-status-ok{color:#31c99b}.audit-status-rejected,.audit-status-failed{color:#f16c78}.audit-status-interrupted{color:#e9aa46}.audit-status-pending{color:#47b4e4}
+[data-theme="light"] .audit-status-ok{color:#147755}[data-theme="light"] .audit-status-rejected,[data-theme="light"] .audit-status-failed{color:#a8253b}[data-theme="light"] .audit-status-interrupted{color:#925b09}[data-theme="light"] .audit-status-pending{color:#106c97}
+.audit-note p{line-height:1.6}
+@media(max-width:950px){.audit-filter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.audit-kpis,.audit-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-kpis{gap:8px}.audit-kpi{padding:12px}.audit-filter-grid label:last-child{grid-column:1/-1}.audit-filter-actions{flex-wrap:wrap}}

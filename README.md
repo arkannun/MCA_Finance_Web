@@ -1,18 +1,31 @@
-# MCA Finance Web — versão 0.18.0 (filtros avançados, favoritos e atalhos)
+# MCA Finance Web — versão 0.19.0 (auditoria administrativa)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.18.0)
+## Atualização direta (v0.19.0)
 
-Esta entrega refina a lista de lançamentos, acrescenta filtros salvos compartilhados entre dispositivos e atalhos de teclado contextuais. Não há migração de esquema nem alteração de lançamentos; nenhuma configuração de HTTPS, credencial de e-mail, backup ou dispositivo inscrito é substituída. Não é necessário reimportar o banco.
+Esta entrega acrescenta a auditoria administrativa a todos os recursos da v0.18. O servidor cria automaticamente um banco separado de auditoria dentro de `data`. Não há migração do esquema financeiro nem alteração de lançamentos; a configuração de HTTPS, credenciais, backups, favoritos e dispositivos inscritos são preservados. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.18.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.19.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.19 — Auditoria administrativa
+
+- Nova opção **Auditoria**, também acessível em Configurações. Exige sessão autenticada e acesso por HTTPS (com certificado confiável no navegador) ou HTTP no próprio servidor via localhost.
+- Histórico de login (inclusive senha incorreta antes do limite de tentativas), logout, alteração de senha, lançamentos e operações em lote, contas, cadastros, recorrências, cartões (fechamento, pagamento e antecipação), investimentos, veículos, obras, rateio, orçamentos, regras de notificação, favoritos, backups e exportações de relatórios feitas pelo servidor.
+- Indicadores de quantidade; filtros por data local, área, resultado e origem (computador servidor, rede doméstica ou rotina automática). Lista de 50 por página, mais recentes primeiro, e CSV UTF-8 com até 25 mil eventos filtrados, contendo data/hora UTC, data local, área, operação, referência interna quando disponível, origem, resultado e status HTTP.
+- Operações reconhecidas são registradas antes de iniciar. Resultados são classificados pelo status HTTP: sucesso (2xx/3xx), rejeição (4xx), falha (5xx); uma interrupção da conexão ou do servidor pode deixar a operação indeterminada. Confira os dados antes de repetir. A indisponibilidade da auditoria impede o início de uma operação auditada. Rotinas automáticas registram resultados quando efetivamente geram recorrências, executam o backup ou consultam cotações; essa parte é melhor esforço e pode falhar se o disco estiver indisponível. A central de notificações mantém seu histórico próprio de entregas.
+- Não registra corpos de requisição, descrições, valores, senhas, e-mails, tokens, IPs, nomes de backups ou consultas. Não registra leituras comuns, prévias nem exportações geradas exclusivamente pelo navegador. O recurso é um histórico de ações, não uma comparação antes/depois de cada lançamento; o sistema continua sendo de uso pessoal com senha compartilhada, sem identificação individual de usuários.
+- Os eventos ficam em `data/audit.db` (demonstração: `data/audit-demo.db`), separados do banco financeiro. Restaurar o financeiro não retrocede a auditoria. O ZIP e backups financeiros não contêm a auditoria. Para manter uma cópia dela, encerre **todas** as instâncias do servidor e copie o arquivo e eventuais arquivos associados `-wal` e `-shm` para uma pasta protegida, ou exporte o CSV pelo menu. Use apenas uma instância por pasta de dados. Não há exclusão ou edição do histórico pela interface; um administrador com acesso direto aos arquivos ainda pode alterá-los. Não é um log forense inviolável.
+- O registro começa nesta versão; não há reconstrução de operações antigas.
+
+### Validação v0.19
+126 testes aprovados, incluindo histórico e filtros, datas locais, paginação, CSV, privacidade, isolamento da demonstração, recuperação de evento pendente, API autenticada e preservação após restauração financeira. Teste DOM simulado; apresentação e fluxo no navegador real do proprietário permanecem pendentes.
 
 ## Novidades da v0.18 — Filtros avançados e atalhos
 

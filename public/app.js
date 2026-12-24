@@ -24,11 +24,13 @@ const icons={
  works:'<path d="M3 21h18M5 21V9l7-6 7 6v12M9 21v-7h6v7M5 10h14"/>',
  notifications:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
  backups:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+ audit:'<path d="M12 2 4 5v6c0 5 4 8 8 11 4-3 8-6 8-11V5zM8 12l3 3 5-6"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="m12 2 2 3 4 1 1 3 3 3-3 3-1 3-4 1-2 3-2-3-4-1-1-3-3-3 3-3 1-3 4-1z"/>'
 };
 const svg=name=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[name]+'</svg>';
-const nav=[['dashboard','Visão geral'],['transactions','Lançamentos'],['recurring','Recorrências'],['accounts','Contas'],['cards','Cartões'],['categories','Categorias'],['automatic','Categorias automáticas'],['budgets','Orçamentos'],['reports','Relatórios'],['investments','Investimentos'],['works','Obras'],['household','Rateio doméstico'],['vehicles','Veículos'],['notifications','Notificações'],['backups','Backups e restauração'],['settings','Configurações']];
+const nav=[['dashboard','Visão geral'],['transactions','Lançamentos'],['recurring','Recorrências'],['accounts','Contas'],['cards','Cartões'],['categories','Categorias'],['automatic','Categorias automáticas'],['budgets','Orçamentos'],['reports','Relatórios'],['investments','Investimentos'],['works','Obras'],['household','Rateio doméstico'],['vehicles','Veículos'],['notifications','Notificações'],['backups','Backups e restauração'],['audit','Auditoria'],['settings','Configurações']];
 let page='dashboard',lookup=null,rows=[],dashboardData=null,display=false,pageNumber=1,sort={key:'DataCompetencia',dir:-1},filters=ledgerFilterDefaults(),selected=new Set(),demo=false;
+let auditFilter={from:'',to:'',area:'',result:'',source:'',page:1};
 let currentApi=0,toastTimer,sessionActive=false;
 let txPresets=[],txPresetsError='',txPresetId='',txPageSize=35,txAnchor=null;
 let trendMonths=6,trendPeriod='';
@@ -80,6 +82,7 @@ async function render(){
   else if(page==='automatic'){const r=await api('/automatic-rules');if(request!==currentApi)return;drawAutomaticRules(r);}
   else if(page==='notifications'){const r=await api('/notifications');if(request!==currentApi)return;drawNotifications(r);}
   else if(page==='backups'){const r=await api('/backups');if(request!==currentApi)return;drawBackups(r);}
+  else if(page==='audit'){const r=await api('/audit?'+new URLSearchParams(auditFilter));if(request!==currentApi)return;drawAudit(r);}
   else if(page==='settings')drawSettings();
   wireDisplay();
  }catch(e){if(request===currentApi)target.innerHTML='<div class="notice">'+esc(e.message)+'</div>';}
@@ -420,8 +423,9 @@ function classificationDialog(kind,subId){
   }catch(e){if(version===requestNo&&$('class-result'))$('class-result').innerHTML='<div class="notice">'+esc(e.message)+'</div>';}
  };
 }
-function drawSettings(){$('content').innerHTML=heading('Configurações','Administração e proteção dos dados.')+'<div class="settings-grid"><section class="panel"><h2>Backup local</h2><p class="muted">Crie, baixe, agende e restaure cópias consistentes do banco de dados.</p><button class="primary" id="backup">Gerenciar backups</button></section><section class="panel"><h2>Senha de acesso</h2><p class="muted">Troque a senha inicial por uma senha exclusiva. A alteração encerra as sessões atuais.</p><button class="secondary" id="change-pass">Alterar senha</button></section><section class="panel"><h2>Rede doméstica</h2><p class="muted">O servidor escuta na porta definida ao iniciar. Utilize apenas em uma rede confiável. HTTPS está disponível para notificações e operações protegidas. Não exponha o servidor à internet.</p><p class="muted">Endereço atual: '+esc(location.origin)+'</p></section><section class="panel"><h2>MCA Finance Web</h2><p class="muted">Versão 0.18.0 • Filtros avançados, favoritos e atalhos. A importação do SQLite original é executada no servidor, antes de iniciar o sistema.</p></section></div>';
+function drawSettings(){$('content').innerHTML=heading('Configurações','Administração e proteção dos dados.')+'<div class="settings-grid"><section class="panel"><h2>Backup local</h2><p class="muted">Crie, baixe, agende e restaure cópias consistentes do banco de dados.</p><button class="primary" id="backup">Gerenciar backups</button></section><section class="panel"><h2>Auditoria</h2><p class="muted">Consulte o histórico de operações administrativas, financeiras e de acesso.</p><button class="secondary" id="open-audit">Consultar histórico</button></section><section class="panel"><h2>Senha de acesso</h2><p class="muted">Troque a senha inicial por uma senha exclusiva. A alteração encerra as sessões atuais.</p><button class="secondary" id="change-pass">Alterar senha</button></section><section class="panel"><h2>Rede doméstica</h2><p class="muted">O servidor escuta na porta definida ao iniciar. Utilize apenas em uma rede confiável. HTTPS está disponível para notificações e operações protegidas. Não exponha o servidor à internet.</p><p class="muted">Endereço atual: '+esc(location.origin)+'</p></section><section class="panel"><h2>MCA Finance Web</h2><p class="muted">Versão 0.19.0 • Auditoria administrativa, filtros avançados, favoritos e atalhos. A importação do SQLite original é executada no servidor, antes de iniciar o sistema.</p></section></div>';
  $('backup').onclick=()=>navigate('backups');
+ $('open-audit').onclick=()=>navigate('audit');
  $('change-pass').onclick=()=>modal('Alterar senha','<label class="wide">Senha atual<input name="atual" type="password" required autocomplete="current-password"></label><label class="wide">Nova senha (mínimo 12 caracteres)<input name="nova" type="password" minlength="12" required autocomplete="new-password"></label>',async b=>{await api('/password','POST',b);showLogin();});
 }
 // Keyboard shortcuts are scoped to an authenticated app and never submit a destructive preview.
@@ -1783,3 +1787,29 @@ function drawBackups(r){
  document.querySelectorAll('[data-backup-delete]').forEach(b=>b.onclick=()=>{const name=b.dataset.backupDelete;modal('Excluir backup','<p class="wide">Esta ação remove apenas a cópia selecionada, não o banco atual.</p><label class="wide">Digite o nome exato: '+esc(name)+'<input name="confirmation" required autocomplete="off"></label><label class="wide">Senha do MCA Finance<input name="password" type="password" required autocomplete="current-password"></label>',async data=>await api('/backups/delete','POST',{...data,name}));});
 }
 function restoreDialog(x){modal('Conferir e restaurar backup','<div class="wide notice"><strong>'+esc(x.name)+'</strong><p>'+x.transactions+' lançamentos · '+x.accounts+' contas · '+x.categories+' categorias · '+bytesLabel(x.size)+'</p><p>Competências: '+esc(x.first||'—')+' a '+esc(x.last||'—')+'</p><p>SHA-256: <small class="hash-text">'+esc(x.sha256)+'</small></p></div><p class="wide">Os dados financeiros atuais serão substituídos. Antes disso, o sistema criará uma cópia de segurança. As sessões serão encerradas e os canais de notificação ficarão desativados até serem reativados.</p>'+(x.mode==='unknown'?'<label class="wide check"><input type="checkbox" name="confirmUnknown" required> Conheço a origem da cópia e confirmo que pertence a este ambiente.</label>':'')+'<label class="wide">Digite RESTAURAR<input name="confirmation" required autocomplete="off" pattern="RESTAURAR"></label><label class="wide">Senha do MCA Finance<input name="password" type="password" required autocomplete="current-password"></label>',async b=>{const result=await api('/backups/restore','POST',{...b,confirmUnknown:!!b.confirmUnknown,name:x.name,sha256:x.sha256});showLogin();setTimeout(()=>toast('Restauração concluída. Backup anterior: '+result.previous),0);});$('save-modal').textContent='Restaurar banco';}
+
+// Audit uses the server's authoritative filters and status counts.
+function drawAudit(r){
+ auditFilter.page=r.page;
+ const options=(dict,value)=>'<option value="">Todos</option>'+Object.entries(dict).map(([key,label])=>'<option value="'+esc(key)+'" '+(key===value?'selected':'')+'>'+esc(label)+'</option>').join('');
+ const number=n=>Number(n).toLocaleString('pt-BR');
+ const status=result=>'<span class="audit-status audit-status-'+esc(result)+'">'+esc(r.outcomes[result]||result)+'</span>';
+ const time=at=>new Date(at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'medium'});
+ const cards=[['Eventos',r.total,'neutral'],['Concluídas',r.summary.ok,'green'],['Rejeitadas / falhas',r.summary.rejected+r.summary.failed,'red'],['Interrompidas / em andamento',r.summary.interrupted+r.summary.pending,'amber']];
+ $('content').innerHTML=heading('Auditoria administrativa','Histórico independente do banco financeiro · horário de Brasília','<button class="secondary" id="audit-refresh">Atualizar</button><button class="primary" id="audit-export">Exportar CSV</button>')+
+ '<div class="audit-kpis">'+cards.map(([label,n,kind])=>'<div class="panel audit-kpi audit-kpi-'+kind+'"><span class="muted">'+esc(label)+'</span><strong>'+number(n)+'</strong></div>').join('')+'</div>'+
+ '<section class="panel audit-filters"><form id="audit-form"><div class="filters audit-filter-grid">'+
+ '<label>Data inicial<input type="date" id="audit-from" value="'+esc(auditFilter.from)+'"></label><label>Data final<input type="date" id="audit-to" value="'+esc(auditFilter.to)+'"></label>'+
+ '<label>Área<select id="audit-area">'+options(r.areas,auditFilter.area)+'</select></label><label>Resultado<select id="audit-result">'+options(r.outcomes,auditFilter.result)+'</select></label><label>Origem<select id="audit-source">'+options(r.sources,auditFilter.source)+'</select></label></div>'+
+ '<div class="actions audit-filter-actions"><button type="button" class="secondary" id="audit-reset">Limpar filtros</button><button type="submit" class="primary">Aplicar filtros</button></div></form></section>'+
+ '<section class="panel"><div class="panel-head"><div><h2>Histórico de operações</h2><p>'+number(r.total)+' evento(s) no filtro · mais recentes primeiro</p></div></div>'+
+ (r.items.length?'<div class="table-wrap"><table class="audit-table"><thead><tr><th>Data e hora</th><th>Operação / área</th><th>Origem</th><th>Resultado</th><th>HTTP</th></tr></thead><tbody>'+r.items.map(x=>'<tr><td><strong>'+esc(time(x.at))+'</strong><small>#'+esc(x.id)+'</small></td><td><strong>'+esc(x.action)+'</strong><small>'+esc(r.areas[x.area]||x.area)+(x.reference?' · Registro #'+esc(x.reference):'')+'</small></td><td>'+esc(r.sources[x.source]||x.source)+'</td><td>'+status(x.result)+'</td><td>'+esc(x.status??'—')+'</td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Nenhum evento para estes filtros.</div>')+
+ '<div class="pagination"><span>Página '+r.page+' de '+r.pages+'</span><div class="inline"><button class="secondary" id="audit-prev"'+disabledAttr(r.page<=1)+'>Anterior</button><button class="secondary" id="audit-next"'+disabledAttr(r.page>=r.pages)+'>Próxima</button></div></div></section>'+
+ '<section class="panel audit-note"><h2>Sobre o histórico</h2><p class="muted">O registro começa na versão 0.19.0 e não é apagado ao restaurar um backup financeiro. Mostra a operação, o resultado e a origem aproximada; não armazena senhas, valores, descrições financeiras ou detalhes do dispositivo. Uma operação interrompida pode ou não ter sido efetivada: confira os dados antes de repetir. O CSV exporta todos os eventos do filtro, até 25.000.</p></section>';
+ $('audit-form').onsubmit=e=>{e.preventDefault();const next={from:$('audit-from').value,to:$('audit-to').value,area:$('audit-area').value,result:$('audit-result').value,source:$('audit-source').value,page:1};if(next.from&&next.to&&next.from>next.to){toast('A data inicial deve anteceder a final.',true);return;}auditFilter=next;render();};
+ $('audit-reset').onclick=()=>{auditFilter={from:'',to:'',area:'',result:'',source:'',page:1};render();};
+ $('audit-prev').onclick=()=>{if(r.page>1){auditFilter.page=r.page-1;render();}};
+ $('audit-next').onclick=()=>{if(r.page<r.pages){auditFilter.page=r.page+1;render();}};
+ $('audit-refresh').onclick=()=>render();
+ $('audit-export').onclick=async()=>{const button=$('audit-export');button.disabled=true;try{await downloadReport('/api/audit/export?'+new URLSearchParams(auditFilter),'MCA-Auditoria-'+dateNow()+'.csv');}catch(e){toast(e.message,true);}finally{button.disabled=false;}};
+}

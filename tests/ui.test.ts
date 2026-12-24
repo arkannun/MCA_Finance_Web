@@ -1,3 +1,4 @@
+import {AuditStore,auditRoute} from '../src/audit.ts';
 import {NotificationManager,saveNotificationRule} from '../src/notifications.ts';
 import {BackupManager} from '../src/backups.ts';
 import {householdOverview,saveHouseholdRule} from '../src/household.ts';
@@ -177,6 +178,14 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext('drawBackups(backupDemo)',context);assert.match(byId.get('content').innerHTML,/Configurar agendamento/);assert.match(byId.get('content').innerHTML,/Conferir \/ restaurar/);
  byId.get('backup-policy').onclick();assert.match(byId.get('dialog-body').innerHTML,/Retenção automática/);byId.get('dialog').close();
  }finally{notifications.state.close();}
+ const audit=new AuditStore(tmp,true);
+ try{
+ const id=audit.begin(auditRoute('POST','/api/backups/restore')!,'local');audit.finish(id,'ok',200);
+ Object.assign(context,{auditDemo:audit.query()});runInContext('drawAudit(auditDemo)',context);
+ assert.match(byId.get('content').innerHTML,/Restaurar banco financeiro/);
+ assert.match(byId.get('content').innerHTML,/horário de Brasília/);assert.match(byId.get('content').innerHTML,/Concluída/);
+ assert.equal(typeof byId.get('audit-export').onclick,'function');assert.equal(typeof byId.get('audit-form').onsubmit,'function');
+ }finally{audit.close();}
 
 });
 

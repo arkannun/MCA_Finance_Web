@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.18.0
+# Manual de recursos — MCA Finance Web v0.19.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -218,3 +218,13 @@ As apurações usam centavos inteiros e o mesmo livro de lançamentos da aplica�
 | Esc | Fechar janela sem salvar |
 
 Atalhos não são garantidos quando o navegador ou sistema operacional intercepta as teclas; sempre há botões equivalentes. Nenhuma exclusão é executada por uma tecla, nem operações em lote gravadas sem prévia.
+
+
+## Auditoria administrativa (v0.19)
+- Abra **Auditoria** no menu ou Configurações → Consultar histórico. Use localhost no servidor ou HTTPS confiável na rede. É necessário estar autenticado.
+- Os cartões contam somente os eventos abrangidos pelos filtros. Filtre datas (horário de Brasília), módulo, resultado e origem. Use Atualizar para consultar novos eventos e Limpar filtros para todo o histórico. A lista mostra ações e referência numérica quando disponível, nunca conteúdo de lançamentos ou credenciais.
+- Concluída = resposta de sucesso; rejeitada = erro 4xx; falhou = 5xx (ou falha de rotina automática); interrompida = conexão interrompida ou servidor reiniciado sem confirmação. Confira o resultado financeiro antes de repetir. Em andamento = aguardando desfecho.
+- Exportar CSV baixa todos os resultados dos filtros, limitados a 25.000 registros; data/hora UTC e data local identificadas no cabeçalho. A própria exportação é registrada após formar o arquivo.
+- São monitoradas as ações administrativas e financeiras reconhecidas pelo servidor. Consultas normais, simulações/prévias e CSVs gerados apenas pelo navegador ficam de fora. Operações automáticas de recorrência, backup e cotações registram resultados reais em melhor esforço; verifique o histórico de entregas em Notificações.
+- Os bancos `data/audit.db` e `data/audit-demo.db` são independentes do SQLite financeiro. Restaurações não apagam o histórico administrativo. Para copiar a auditoria, encerre todas as instâncias, copie o banco e arquivos associados (`-wal`, `-shm`, se existirem), ou exporte CSV. Mantenha-os privados. Não há botão de exclusão do histórico. O servidor é de uso pessoal; a origem não identifica uma pessoa ou dispositivo individual, e o histórico não é inviolável contra acesso direto ao disco.
+- O histórico começa quando a versão 0.19 é instalada.
