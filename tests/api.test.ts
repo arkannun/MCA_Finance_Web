@@ -31,6 +31,11 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/budgets','POST',{nome:'Teste orçamento',valor:'200',tipo:3,inicio:'2027-01-01',contas:[lk.accounts[0].ContaId],categorias:[]});assert.equal(r.status,201);
  r=await call('/budgets?reference=2027-01-15');assert.equal(r.status,200);assert.equal((await r.json() as any[])[0].current.total,10025);
  r=await call('/report?inicio=2027-01&fim=2027-01&base=competencia&conta='+lk.accounts[0].ContaId);assert.equal(r.status,200);const rp=await r.json() as any;assert.equal(rp.summary.despesas,10025);assert.equal(rp.categoryTree.length,1);assert.equal(rp.categoryTree[0].despesas,10025);assert.equal(rp.categoryTree[0].children[0].id,null);assert.equal(rp.categoryTree[0].children[0].despesas,10025);
+ r=await fetch(origin+'/api/report/specialized?module=investments');assert.equal(r.status,401);
+ r=await call('/report/specialized?module=bad');assert.equal(r.status,400);
+ r=await call('/budgets/alerts');assert.equal((await r.json() as any).enabled,false);
+ r=await call('/budgets/alerts','PUT',{enabled:true,threshold:80,email:true,push:false,showContent:false});assert.equal(r.status,400);
+ r=await call('/budgets/alerts','PUT',{enabled:false,threshold:85,email:true,push:false,showContent:false});assert.equal(r.status,200);assert.equal((await r.json() as any).threshold,85);
  r=await fetch(origin+'/api/report/export?format=pdf&view=summary&inicio=2027-01&fim=2027-01');assert.equal(r.status,401);
  const reportParams='inicio=2027-01&fim=2027-01&base=competencia&conta='+lk.accounts[0].ContaId+'&tipo=2';
  r=await call('/report?'+reportParams);assert.equal(r.status,200);assert.equal((await r.json() as any).summary.despesas,10025);
@@ -73,6 +78,7 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/investments/movements','POST',{carteira:wallet,ativo:asset,tipo:1,quantidade:'2',valor:'20',data:'2020-01-01'});assert.equal(r.status,201);const movement=(await r.json() as any).id;
  r=await call('/investments');assert.equal(r.status,200);const investments=await r.json() as any;assert.equal(investments.positions.find((x:any)=>x.InvestimentoId===asset).current,3000);
  r=await call('/investments/history?months=6&carteira='+wallet+'&ativo=a:'+asset);assert.equal(r.status,200);const hist=await r.json() as any;assert.equal(hist.rows.length,6);assert.equal(hist.rows.at(-1).cost,2000);
+ r=await call('/report/specialized?module=investments&view=detailed&carteira='+wallet+'&ativo=a:'+asset);assert.equal(r.status,200);assert.match(r.headers.get('content-type')!,/application\/pdf/);assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0,8).toString(),'%PDF-1.4');
  r=await call('/investments/history?months=999');assert.equal(r.status,400);
  r=await call('/investments/assets/'+asset,'DELETE');assert.equal(r.status,400);
  r=await call('/investments/quote-schedule','PUT',{enabled:true,hours:24});assert.equal(r.status,400); // demo does not issue background requests
@@ -94,6 +100,7 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/works/'+obraId+'/expenses','PUT',{ref:found.ref,action:'assign',expectedOwner:found.owner});assert.equal(r.status,200);
  r=await call('/works/'+obraId+'/expenses','PUT',{ref:found.ref,action:'material',materialId:obraMat});assert.equal(r.status,200);
  r=await call('/works/'+obraId+'/worker','POST',{description:'Avulso API',date:'2020-01-01',value:'100.21',workerId:obraWorker});assert.equal(r.status,201);
+ r=await call('/report/specialized?module=works&view=detailed&id='+obraId);assert.equal(r.status,200);assert.match(r.headers.get('content-type')!,/application\/pdf/);assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0,8).toString(),'%PDF-1.4');
  r=await call('/works?id='+obraId);assert.equal(r.status,200);const work=(await r.json() as any).detail;assert.equal(work.summary.total,68421);assert.equal(work.summary.local,10021);assert.equal(work.summary.paid,68421);
  r=await call('/works/'+obraId+'/workers/'+obraWorker,'DELETE');assert.equal(r.status,400);
  r=await fetch(origin+'/api/works/'+obraId+'/expenses',{method:'PUT',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({ref:found.ref,action:'ignore',ignored:true})});assert.equal(r.status,403);
@@ -140,6 +147,7 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
 
 
  r=await call('/vehicles/'+v2+'/fuel-extra','POST',{date:'2020-02-02',odometer:'2200',origin:'third-party'});assert.equal(r.status,201);const extra=(await r.json() as any).id;
+ r=await call('/report/specialized?module=vehicles&view=detailed&id='+v2+'&from=2020-01&to=2020-03');assert.equal(r.status,200);assert.match(r.headers.get('content-type')!,/application\/pdf/);assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0,8).toString(),'%PDF-1.4');
  r=await call('/vehicles?id='+v2);veh=await r.json();const extraRecord=veh.detail.fuel.find((x:any)=>x.extra);assert.equal(extraRecord.value,null);assert.equal(extraRecord.odometer,2200);assert.equal(veh.detail.summary.extraIncomplete,1);assert.equal(veh.detail.summary.expenses,45000);
  r=await call('/vehicles/'+v2+'/fuel-extra/'+extra,'PUT',{date:'2020-02-02',odometer:'2300',liters:'30',fuel:'Gasolina',full:true,origin:'third-party'});assert.equal(r.status,200);
  r=await call('/vehicles/'+v2+'/fuel-extra/'+extra,'DELETE');assert.equal(r.status,200);
@@ -148,6 +156,7 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/household?period=2020-01');assert.equal(r.status,200);const household=await r.json() as any;assert.equal(household.configured,false);
  const sharing={revision:household.revision,from:'2020-01',basis:'competencia',netRefunds:true,participants:[{name:'A',percentage:'50'},{name:'B',percentage:'50'}],groups:[{name:'Despesas do teste',subcategories:[fuelSub],fixed:'25.01'}]};
  r=await call('/household/rules','PUT',sharing);assert.equal(r.status,200);
+ r=await call('/report/specialized?module=household&view=detailed&period=2020-01');assert.equal(r.status,200);assert.match(r.headers.get('content-type')!,/application\/pdf/);assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0,8).toString(),'%PDF-1.4');
  r=await call('/household?period=2020-01');const shared=await r.json() as any;assert.equal(shared.configured,true);assert.equal(shared.summary.total,17501);assert.deepEqual(shared.summary.participants.map((x:any)=>x.value),[8751,8750]);
  r=await call('/household/rules','PUT',{...sharing,from:'2020-02'});assert.equal(r.status,400);
  r=await fetch(origin+'/api/household/rules',{method:'DELETE',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({from:'2020-01',revision:shared.revision})});assert.equal(r.status,403);

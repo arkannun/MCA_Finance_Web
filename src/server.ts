@@ -1,5 +1,6 @@
 import {reportQuery,reportCsv} from './report-export.ts';
 import {buildReportPdf} from './report-pdf.ts';
+import {buildSpecializedPdf} from './specialized-pdf.ts';
 import {householdOverview,saveHouseholdRule,deleteHouseholdRule} from './household.ts';
 import {automaticRules,findSuggestions,saveAutomaticRule,deleteAutomaticRules} from './db.ts';
 import {createServer} from 'node:http';
@@ -175,12 +176,19 @@ const handler=async(req:any,res:any)=>{
   if(path==='/api/transactions/preview'&&method==='POST'){const b=await body(req);return json(res,200,selectionPreview(db,b.ids,b.scope));}
   if(path==='/api/transactions/bulk-preview'&&method==='POST')return json(res,200,bulkEditPreview(db,await body(req)));
   if(path==='/api/transactions/bulk-apply'&&method==='POST')return json(res,200,bulkEditApply(db,await body(req)));
+  if(path==='/api/budgets/alerts'&&method==='GET')return json(res,200,{...notifier.budgetSettings(),secure:protectedConnection(req)});
+  if(path==='/api/budgets/alerts'&&method==='PUT'){requireProtected(req);return json(res,200,notifier.saveBudgetSettings(await body(req)));}
   if(path==='/api/budgets'&&method==='GET')return json(res,200,listBudgets(db,url.searchParams.get('reference')||localDate()));
   if(path==='/api/budgets'&&method==='POST')return json(res,201,{id:saveBudget(db,await body(req))});
   const budgetMatch=path.match(/^\/api\/budgets\/(\d+)$/);
   if(budgetMatch&&method==='PUT')return json(res,200,{id:saveBudget(db,await body(req),Number(budgetMatch[1]))});
   if(budgetMatch&&method==='PATCH'){const b=await body(req);setBudgetActive(db,Number(budgetMatch[1]),b.ativo);return json(res,200,{ok:true});}
   if(path==='/api/report'&&method==='GET')return json(res,200,financialReport(db,reportQuery(url,period)));
+  if(path==='/api/report/specialized'&&method==='GET'){
+   const module=url.searchParams.get('module')||'',view=url.searchParams.get('view')||'summary';
+   const q=Object.fromEntries(url.searchParams);const data=buildSpecializedPdf(db,module,{...q,period:q.period||period},view);
+   res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="MCA-'+module+'-'+view+'.pdf"','Content-Length':data.length,'Cache-Control':'no-store'});res.end(data);return;
+  }
   if(path==='/api/report/export'&&method==='GET'){
    const r=financialReport(db,reportQuery(url,period)),format=url.searchParams.get('format')||'csv',view=url.searchParams.get('view')||(format==='pdf'?'summary':'transactions');
    if(format!=='pdf'&&format!=='csv')throw Error('Formato inválido.');

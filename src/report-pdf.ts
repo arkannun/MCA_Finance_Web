@@ -21,7 +21,7 @@ function wrap(v:any,max:number,size:number,bold=false){const words=String(v??'')
 type Col={name:string,w:number,align?:'right',money?:boolean};
 type Row={values:any[],strong?:boolean,accent?:boolean,fill?:string,accentColor?:string};
 function categoryTint(hex:any,white:number){const source=/^#[0-9a-f]{6}$/i.test(String(hex))?String(hex):'#64748b';return '#'+[1,3,5].map(i=>Math.round(parseInt(source.slice(i,i+2),16)*(1-white)+255*white).toString(16).padStart(2,'0')).join('');}
-class ReportPdf{
+export class ReportPdf{
  pages:string[][]=[];page:string[]=[];y=0;r:any;generated:string;
  constructor(r:any,now:Date){this.r=r;this.generated=now.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});}
  rect(x:number,y:number,w:number,h:number,fill:string){this.page.push(rgb(fill)+' rg '+n(x)+' '+n(H-y-h)+' '+n(w)+' '+n(h)+' re f');}
@@ -31,15 +31,15 @@ class ReportPdf{
  newPage(section:string){
   this.page=[];this.pages.push(this.page);
   this.rect(0,0,W,70,navy);this.rect(M,19,30,31,blue);this.txt('M',M+7,42,19,'#ffffff',true);
-  this.txt('MCA FINANCE',M+42,31,13,'#ffffff',true);this.txt('RELATÓRIO FINANCEIRO',M+42,48,8,'#bcd7e9');
-  this.txt(pt(this.r.start)+' - '+pt(this.r.end),R,31,12,'#ffffff',true,'right');this.txt(basisLabels[this.r.basis],R,48,9,'#bcd7e9',false,'right');
-  this.y=94;this.txt(section,M,this.y,18,navy,true);this.y+=15;this.rule(M,this.y,CW,blue);this.y+=22;
+  this.txt('MCA FINANCE',M+42,31,13,'#ffffff',true);this.txt(this.r.documentTitle||'RELATÓRIO FINANCEIRO',M+42,48,8,'#bcd7e9');
+  this.txt(this.r.headerPeriod??(pt(this.r.start)+' - '+pt(this.r.end)),R,31,12,'#ffffff',true,'right');this.txt(this.r.headerBasis??basisLabels[this.r.basis],R,48,9,'#bcd7e9',false,'right');
+  this.y=94;this.y=this.block(section,M,this.y,CW,18,navy,true,21)-6;this.rule(M,this.y,CW,blue);this.y+=22;
  }
- major(title:string,minimum=215){if(this.y+minimum>H-59){this.newPage(title);return;}this.y+=4;this.txt(title,M,this.y,18,navy,true);this.y+=15;this.rule(M,this.y,CW,blue);this.y+=22;}
+ major(title:string,minimum=215){if(this.y+minimum>H-59){this.newPage(title);return;}this.y+=4;this.y=this.block(title,M,this.y,CW,18,navy,true,21)-6;this.rule(M,this.y,CW,blue);this.y+=22;}
  ensure(h:number,section:string){if(this.y+h>H-59)this.newPage(section+' (continuação)');}
  paragraph(v:any,size=10){const h=wrap(v,CW,size).length*14+7;this.ensure(h,'Notas');this.y=this.block(v,M,this.y,CW,size,muted,false,14)+7;}
  section(title:string,sub?:string){this.ensure(54,title);this.txt(title,M,this.y,13,navy,true);this.y+=17;if(sub)this.y=this.block(sub,M,this.y,CW,9,muted,false,12)+3;}
- tiles(items:{label:string,value:string,foot:string,color:string}[]){const gap=10,w=(CW-gap*(items.length-1))/items.length,h=76;for(let i=0;i<items.length;i++){const t=items[i],x=M+i*(w+gap),y=this.y;this.rect(x,y,w,h,light);this.rect(x,y,3,h,t.color);this.txt(t.label,x+10,y+16,9,muted,true);let size=18;while(width(t.value,size,true)>w-20&&size>9)size--;this.txt(t.value,x+10,y+39,size,t.color,true);this.block(t.foot,x+10,y+55,w-18,8,muted,false,10);}this.y+=h+22;}
+ tiles(items:{label:string,value:string,foot:string,color:string}[]){this.ensure(100,'Indicadores');const gap=10,w=(CW-gap*(items.length-1))/items.length,h=76;for(let i=0;i<items.length;i++){const t=items[i],x=M+i*(w+gap),y=this.y;this.rect(x,y,w,h,light);this.rect(x,y,3,h,t.color);this.txt(t.label,x+10,y+16,9,muted,true);let size=18;while(width(t.value,size,true)>w-20&&size>9)size--;this.txt(t.value,x+10,y+39,size,t.color,true);this.block(t.foot,x+10,y+55,w-18,8,muted,false,10);}this.y+=h+22;}
  table(title:string,cols:Col[],rows:Row[]){
   const head=()=>{this.rect(M,this.y,CW,27,navy);let x=M;for(const c of cols){const ls=wrap(c.name,c.w-12,8,true);ls.slice(0,2).forEach((s,i)=>this.txt(s,c.align==='right'?x+c.w-6:x+6,this.y+12+i*10,8,'#ffffff',true,c.align));x+=c.w;}this.y+=27;};
   if(!rows.length){this.paragraph('Nenhum registro para os filtros selecionados.');return;}
@@ -54,9 +54,23 @@ class ReportPdf{
    this.rule(M,this.y+h,CW);this.y+=h;idx++;
   }this.y+=22;
  }
- chart(months:any[]){const chosen=months.length>12?months.slice(-12):months;const x=M+42,y=this.y+4,w=CW-48,h=106,max=Math.max(1,...chosen.flatMap(m=>[m.receitas,m.despesas]));for(let i=0;i<=4;i++){const yy=y+h-i*h/4;this.rule(x,yy,w);this.txt(number(max*i/4/100),x-6,yy+3,7,muted,false,'right');}
+ chart(months:any[],labels=['Receitas','Despesas']){if(!months.length||!months.some(m=>m.receitas||m.despesas)){this.paragraph('Sem movimento no intervalo.');return;}this.ensure(155,'Evolução mensal');const chosen=months.length>12?months.slice(-12):months;const x=M+42,y=this.y+4,w=CW-48,h=106,max=Math.max(1,...chosen.flatMap(m=>[m.receitas,m.despesas]));for(let i=0;i<=4;i++){const yy=y+h-i*h/4;this.rule(x,yy,w);this.txt(number(max*i/4/100),x-6,yy+3,7,muted,false,'right');}
   const step=w/chosen.length,bw=Math.min(16,step*.32);chosen.forEach((m,i)=>{const xx=x+step*(i+.5),a=h*m.receitas/max,b=h*m.despesas/max;if(a)this.rect(xx-bw-1,y+h-a,bw,a,green);if(b)this.rect(xx+1,y+h-b,bw,b,orange);this.txt(pt(m.period),xx-width(pt(m.period),7)/2,y+h+13,7,muted);});
-  this.rect(M,this.y+128,8,8,green);this.txt('Receitas',M+13,this.y+135,9,muted);this.rect(M+78,this.y+128,8,8,orange);this.txt('Despesas',M+91,this.y+135,9,muted);if(months.length>12)this.txt('Últimos 12 meses do intervalo',R,this.y+135,8,muted,false,'right');this.y+=155;
+  this.rect(M,this.y+128,8,8,green);this.txt(labels[0],M+13,this.y+135,9,muted);if(labels[1]){this.rect(M+154,this.y+128,8,8,orange);this.txt(labels[1],M+167,this.y+135,9,muted);}if(months.length>12)this.txt('Últimas 12 competências exibidas',R,this.y+135,8,muted,false,'right');this.y+=155;
+ }
+ trend(months:{period:string,value:number|null}[],label:string){
+  const chosen=months.slice(-12);if(!chosen.some(m=>m.value!=null)){this.paragraph('Sem dados para o intervalo.');return;}
+  this.ensure(174,'Evolução mensal');const x=M+48,y=this.y+4,w=CW-54,h=110;
+  const vals=chosen.map(m=>m.value??0),min=Math.min(0,...vals),max=Math.max(0,...vals),span=max-min||100,baseline=y+h-(0-min)*h/span;
+  for(let i=0;i<=4;i++){const value=min+span*i/4,yy=y+h-i*h/4;this.rule(x,yy,w);this.txt(number(value/100),x-6,yy+3,8,muted,false,'right');}
+  this.rule(x,baseline,w,navy);const step=w/chosen.length,bw=Math.min(24,step*.55);
+  chosen.forEach((m,i)=>{const xx=x+step*(i+.5);
+   if(m.value==null){this.rect(xx-bw/2,baseline-1,bw,2,'#aab6c1');}else if(m.value!==0){const yy=y+h-(m.value-min)*h/span;this.rect(xx-bw/2,Math.min(yy,baseline),bw,Math.abs(yy-baseline),m.value>=0?blue:orange);}
+   else this.rect(xx-3,Math.min(baseline-2,y+h-2),6,2,blue);
+   this.txt(pt(m.period),xx-width(pt(m.period),7)/2,y+h+13,7,muted);
+  });this.rect(M,this.y+135,8,8,blue);this.txt(label,M+13,this.y+142,9,muted);
+  this.rect(M+194,this.y+135,8,8,orange);this.txt('Negativo / crédito',M+207,this.y+142,9,muted);
+  this.rect(M+328,this.y+138,12,2,'#aab6c1');this.txt('Sem dados',M+345,this.y+142,9,muted);this.y+=163;
  }
  distribution(categories:any[],total:number,key:string,title:string,x:number,y:number,w:number){
   this.txt(title,x,y,11,navy,true);this.txt(value(total),x+w,y,11,ink,true,'right');y+=16;
@@ -71,7 +85,7 @@ class ReportPdf{
   const objs:string[]=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
   const kids:number[]=[];
   this.pages.forEach((p,i)=>{this.page=p;this.rule(M,H-45,CW);this.txt('MCA Finance Web  |  Gerado em '+this.generated,M,H-29,8,muted);this.txt('Página '+(i+1)+' de '+this.pages.length,R,H-29,8,muted,false,'right');const stream=p.join('\n')+'\n',id=objs.length; kids.push(id);objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+Buffer.byteLength(stream,'ascii')+' >>\nstream\n'+stream+'endstream');});
-  objs[2]='<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.map(x=>x+' 0 R').join(' ')+'] >>';const info=objs.length;objs.push('<< /Title (MCA Finance - Relatorio financeiro) /Author (MCA Finance Web) >>');
+  objs[2]='<< /Type /Pages /Count '+kids.length+' /Kids ['+kids.map(x=>x+' 0 R').join(' ')+'] >>';const info=objs.length;objs.push('<< /Title ('+escaped(this.r.pdfTitle||'MCA Finance - Relatorio financeiro')+') /Author (MCA Finance Web) >>');
   const chunks=[Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n','latin1')],offsets=[0];let len=chunks[0].length;
   for(let i=1;i<objs.length;i++){offsets.push(len);const b=Buffer.from(i+' 0 obj\n'+objs[i]+'\nendobj\n','ascii');chunks.push(b);len+=b.length;}
   chunks.push(Buffer.from('xref\n0 '+objs.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objs.length+' /Root 1 0 R /Info '+info+' 0 R >>\nstartxref\n'+len+'\n%%EOF\n','ascii'));return Buffer.concat(chunks);

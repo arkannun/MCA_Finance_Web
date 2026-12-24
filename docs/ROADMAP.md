@@ -52,17 +52,17 @@ Oito testes automatizados: saldo, transferências, parcelamento, competência de
 43 testes automatizados aprovados, incluindo cálculo de custo e preço médio, venda/resgate, frações, proventos, cotação ausente, avulsos, referências e proteção do caixa, API autenticada e DOM simulado. Consulta sobre cópia temporária do banco legado sem alteração de registros ou vínculos. Não há migração de esquema de investimentos nesta versão. A renderização visual em Windows/celular ainda precisa de conferência.
 
 
-## Inventário de funcionalidades ainda não portadas (v0.12)
+## Inventário de funcionalidades e paridade (v0.17)
 
 | Área original | Situação na web | Falta para paridade |
 |---|---|---|
-| Obras (FrmCadObra, FrmEditarObra, FrmNovaObra) | Etapa funcional portada em v0.11 | Conferência de totais com o proprietário (regras de classificação/pendências refinadas), PDF paginado dedicado e validação visual |
-| Veículos (FrmCadVeículos, FrmVeiculo) | Etapa funcional portada em v0.12 | Conferência em uso real, histórico de quilometragem/consumo e PDF dedicado |
+| Obras (FrmCadObra, FrmEditarObra, FrmNovaObra) | Etapa funcional portada em v0.11 | Conferência de totais com o proprietário (regras de classificação/pendências refinadas), PDF paginado dedicado na v0.17; validação visual pendente |
+| Veículos (FrmCadVeículos, FrmVeiculo) | Etapa funcional portada em v0.12 | Conferência em uso real do histórico de quilometragem/consumo, PDF dedicado implementado na v0.17 |
 | Investimentos (FrmInvestimentos, FrmGraficoInvestimentos) | Etapa funcional implementada na v0.9; a validar pelo proprietário | Histórico real de preços, conciliação, operações de renda fixa com cupons/contratos complexos e apuração fiscal oficial ficam fora desta etapa |
 | Cartões | Etapa funcional portada na v0.10, incluindo ciclo, fechamento manual, pagamento e antecipação individual; funcionamento geral confirmado pelo proprietário | Integração automática com operadoras e validação de uso real |
 | Categorias automáticas (FrmCadCategoriaAutomatica) | Portado na v0.13: criação, edição, filtros, ordenação, contas e exclusão em lote | Validar uso real; revisão/fusão de duplicatas legadas e atalhos específicos podem ser refinados |
 | Mensagens e configurações (FrmCadMensagens, FrmConfiguracoes) | Portado na v0.15: e-mail TLS e notificações Web Push opt-in, agenda, gestão de dispositivos, histórico técnico, backup/restauração pela interface | Validar entrega real no celular/e-mail e certificado Windows; auditoria administrativa completa |
-| Relatórios financeiros e exportações | v0.16: seis visões analíticas, filtros avançados, comparativos, saldos de referência, rankings, CSV por visão e PDF A4 dedicado | Validar layout em uso real; PDFs específicos de investimentos, veículos, obras e rateio |
+| Relatórios financeiros e exportações | v0.16: seis visões analíticas, filtros avançados, comparativos, saldos de referência, rankings, CSV por visão e PDF A4 dedicado | v0.17: seletor redesenhado e PDFs específicos de investimentos, veículos, obras e rateio; validar layout em uso real |
 | Rateio doméstico (FrmFeu) | Portado na v0.14: categorias/subcategorias, fixos, percentuais, vigências, gráficos, memória de cálculo e CSV/PDF | Validar seleção de classificações e parâmetros reais na instalação privada |
 | Lançamentos e recorrências | Portado em grande parte | Testar paridade de filtros, seleção, atalhos, valores legados, robustez das regras e saldos históricos |
 | Migração e segurança | Parcial | Validação final de paridade e testes reais de celular/Windows; HTTPS doméstico opcional e restauração segura implementados |
@@ -83,8 +83,8 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 
 ## Próximas entregas sugeridas
 1. Auditoria de paridade de lançamentos/recorrências/contas, filtros e atalhos, revisão de casos legados, validação final em Windows/celular.
-2. PDFs dedicados dos módulos especializados (investimentos, veículos, obras e rateio), se desejado.
-3. Alertas de orçamento por canais opt-in e auditoria administrativa; avaliar histórico real de cotações e integrações somente se solicitadas.
+2. Auditoria administrativa de operações e conferência de integridade.
+3. Validar os alertas de orçamento v0.17 em canais reais; avaliar histórico real de cotações e integrações somente se solicitadas.
 
 ## Validação v0.12
 80 testes automatizados aprovados, incluindo oito novos testes de veículos: migração do esquema legado; associação retroativa e automática (IPVA, multas, impostos, seguro e demais subcategorias); principal, troca individual/em lote e parcelas, exclusões/reativações, recorrências, reclassificações, antecipação individual de valores, consumo ponderado por tanque cheio/parcial e GNV separado, consistência de históricos técnicos com os lançamentos e alertas. API autenticada e interface DOM simulada ampliadas às seis abas. A cópia privada da base original foi migrada e teve quantidade/soma elegível conferidas, sem reescrever os registros originais. O ZIP não inclui data, banco ou credenciais. A migração das tabelas auxiliares ocorre ao iniciar; exige backup prévio recomendado. Validação visual e funcional pelo proprietário no Windows e celular ainda necessária.
@@ -108,3 +108,7 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 ## Validação v0.16
 
 110 testes aprovados, incluindo cálculos de períodos, categorias, saldos de referência, transferências, parcelas individuais, CSVs, PDF A4 com paginação, DOM simulado e API autenticada. Conferência em 74 combinações de competência/base numa cópia privada do SQLite original, sem reescrever registros financeiros ou modificar a origem. O PDF de demonstração foi renderizado e conferido. Não há migração adicional ou alteração de notificações/backup. A etapa de validação visual no navegador real do proprietário e paridade final dos demais módulos permanece pendente.
+
+## Validação v0.17
+
+115 testes aprovados, incluindo os 110 anteriores, quatro testes de PDFs especializados e um teste de alertas de orçamento com transporte simulado; os contratos da API e DOM simulados também foram ampliados. Relatórios analíticos e completos, com os mesmos cálculos das telas e paginação. Alertas opt-in por dois níveis e deduplicação persistente, privacidade e pausa; estado/configuração fora do banco financeiro. Sem migração adicional de esquema. PDFs sintéticos renderizados e conferidos. O navegador real, a entrega push/SMTP real e a paridade final ainda requerem validação no computador/celular do proprietário. Próxima etapa: auditoria administrativa e revisão de filtros, atalhos e legado.

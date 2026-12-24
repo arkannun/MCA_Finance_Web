@@ -296,3 +296,22 @@ tbody tr:hover{background:var(--surface-raised)}.table-wrap{border-color:var(--l
 @media(max-width:760px){.report-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.report-filter-panel{padding:12px}.report-filter-footer{align-items:flex-start;flex-direction:column}.report-filter-footer .actions{width:100%;justify-content:flex-end}.report-hero{grid-template-columns:1fr 1fr}.report-hero-main{grid-column:1/-1}.report-hero-cell:last-child{grid-column:1/-1;border-left:0}.report-hero-cell strong{font-size:21px}.report-hero-main strong{font-size:31px}.report-dashboard-grid,.report-pair{grid-template-columns:1fr}.report-ring-layout{grid-template-columns:112px minmax(0,1fr);gap:12px}.report-ring{width:112px;height:112px}.report-ring-row{grid-template-columns:8px minmax(0,1fr) auto}.report-ring-row small{grid-column:2/4}.report-tabs button{padding:8px 11px}.report-stat{padding:11px}.report-stat>strong{font-size:17px}.report-rank{font-size:11px}.report-view .panel-head{gap:8px;flex-wrap:wrap}.report-view table{min-width:610px}}
 @media print{.report-filter-panel,.report-tabs,.report-hero .report-delta{display:none!important}.report-hero{grid-template-columns:repeat(4,1fr);box-shadow:none}.report-hero-main,.report-hero-cell{padding:10px}.report-hero-main strong,.report-hero-cell strong{font-size:15px}.report-view{display:block}.report-view[hidden]{display:none!important}.report-view .panel{break-inside:auto;margin-bottom:14px}.report-data-table{min-width:0!important;width:100%;font-size:8px}.report-data-table th,.report-data-table td{padding:3px;white-space:normal!important}.report-data-table tr{break-inside:avoid}.report-dashboard-grid,.report-pair{display:block}.report-ring,.report-stacked,.report-hero,.report-twin{-webkit-print-color-adjust:exact;print-color-adjust:exact}.report-cumulative{min-width:0;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:1px}.report-cumulative-col>span,.report-cumulative-col>b{font-size:7px}}
 @media print{.report-data-table [data-report-account]{display:inline!important;color:inherit!important;text-decoration:none!important;padding:0!important;background:none!important;border:0!important;font:inherit!important}}
+
+
+/* Dedicated PDF picker: override the generic full-width form input rule. */
+.report-pdf-scope{display:grid;gap:5px;background:var(--surface-soft);border:1px solid var(--line);border-radius:10px;padding:13px 15px;min-width:0}
+.report-pdf-scope>span{font-size:10px;font-weight:700;letter-spacing:.055em;color:var(--label)}
+.report-pdf-scope>strong{font-size:15px;color:var(--ink)}
+.report-pdf-scope>small{font-size:12px;color:var(--label);overflow-wrap:anywhere}
+.form-grid .report-pdf-choice{margin:0;padding:0;border:0;min-width:0;gap:10px}
+.report-pdf-choice legend{padding:0;margin-bottom:9px;color:var(--ink);font-size:12px;font-weight:700}
+.form-grid .report-pdf-option{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:12px;padding:15px;border:1px solid var(--line);border-radius:10px;cursor:pointer;min-width:0;transition:background .15s,border-color .15s}
+.form-grid .report-pdf-option input[type=radio]{appearance:auto;-webkit-appearance:radio;width:18px;height:18px;min-width:18px;max-width:18px;flex:none;margin:0;padding:0;border:0;border-radius:50%;box-shadow:none;accent-color:#279ad2}
+.form-grid .report-pdf-option:has(input:checked){border-color:#279ad2;background:color-mix(in srgb,#279ad2 11%,var(--surface-soft));box-shadow:inset 3px 0 #279ad2}
+.form-grid .report-pdf-option:focus-within{outline:2px solid #279ad2;outline-offset:2px}
+.report-pdf-option-copy{display:block;min-width:0}
+.report-pdf-option-copy strong{color:var(--ink);font-size:14px;line-height:1.35}
+.report-pdf-option-copy small{font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.report-pdf-format{font-size:10px;font-weight:700;color:var(--label);border:1px solid var(--line);border-radius:5px;padding:4px 6px;align-self:start}
+.report-pdf-note{font-size:12px;line-height:1.5;margin:0}
+@media(max-width:480px){.form-grid .report-pdf-option{grid-template-columns:18px minmax(0,1fr);padding:12px;gap:10px}.report-pdf-format{display:none}.report-pdf-option-copy strong{font-size:13px}}

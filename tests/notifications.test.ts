@@ -61,3 +61,29 @@ test('SMTP via TLS verificado: autenticação, destinatário e mensagem aceitos'
   await assert.rejects(sendSmtp(c,'Teste','Teste'),/TLS/);
  }finally{await new Promise<void>(resolve=>server.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});}
 });
+
+test('alertas de orçamento: adesão explícita, projeção, dois níveis, privacidade, deduplicação e novo período',async t=>{
+ const {dir,db}=fixture(t),{saveAccount,saveCategory,createTransaction,saveBudget,setBudgetActive}=await import('../src/db.ts');
+ const account=saveAccount(db,{nome:'Conta teste',tipo:1,saldoInicial:'0'}),cat=saveCategory(db,{nome:'Categoria teste'});
+ const budget=saveBudget(db,{nome:'Orçamento privado',tipo:3,valor:'100',inicio:'2026-01-01',contas:[account],categorias:[]});
+ const entry=(v:string,m='2026-02')=>createTransaction(db,{tipo:2,conta:account,categoria:cat,descricao:'Teste',competencia:m,pagamento:m+'-28',valor:v,sugerir:false});
+ entry('80.00');let calls:any[]=[];
+ const transport={email:async(c:any,body:string,subject?:string)=>{calls.push({body,subject});return {accepted:true};},push:async(s:any,k:any,c:any,p:any)=>{calls.push(p);return {accepted:true,expired:false,code:201};}};
+ let n=new NotificationManager(dir,false,transport);
+ const day=new Date('2026-02-10T12:00:00Z'),next=new Date('2026-03-10T12:00:00Z');
+ try{
+ n.saveEmail({enabled:true,host:'smtp.example.com',port:587,mode:'starttls',user:'owner@example.com',recipient:'owner@example.com',password:'test-secret'});
+ n.savePush({enabled:true,contact:'owner@example.com',showContent:false});n.register({name:'Celular',subscription:subscriber().s});
+ await n.tick(db,day);assert.equal(calls.length,0);
+ assert.throws(()=>n.saveBudgetSettings({enabled:true,threshold:100,email:true,push:true,showContent:true}),/50% e 99%/);
+ n.saveBudgetSettings({enabled:true,threshold:80,email:true,push:true,showContent:true});
+ await n.tick(db,day);assert.equal(calls.length,2);assert.match(calls[0].body,/80%/);assert.doesNotMatch(calls[1].body,/privado|80%/);
+ await n.tick(db,day);assert.equal(calls.length,2);
+ entry('20.00');await n.tick(db,day);assert.equal(calls.length,4);assert.match(calls[2].subject,/atingido/);
+ n.state.close();n=new NotificationManager(dir,false,transport);await n.tick(db,day);assert.equal(calls.length,4);
+ entry('120','2026-03');setBudgetActive(db,budget,false);await n.tick(db,next);assert.equal(calls.length,4);
+ setBudgetActive(db,budget,true);await n.tick(db,next);assert.equal(calls.length,6);assert.match(calls[4].subject,/atingido/);
+ n.pause();await n.tick(db,next);assert.equal(calls.length,6);
+ assert.ok(n.overview(db).recent.every((x:any)=>x.label.includes('Orçamento')));
+ }finally{n.state.close();}
+});

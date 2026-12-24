@@ -57,7 +57,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  const reportTabs=nodes.filter(x=>x.dataset.reportTab);assert.equal(reportTabs.length,6);
  reportTabs.find(x=>x.dataset.reportTab==='accounts').onclick();assert.ok(nodes.find(x=>x.dataset.reportView==='overview').hidden);assert.equal(nodes.find(x=>x.dataset.reportView==='accounts').hidden,false);
  reportTabs.find(x=>x.dataset.reportTab==='overview').onclick();
- byId.get('report-pdf').onclick();assert.match(byId.get('dialog-body').innerHTML,/Completo com lançamentos/);byId.get('dialog').close();
+ byId.get('report-pdf').onclick();assert.match(byId.get('dialog-body').innerHTML,/Completo com lançamentos/);assert.match(byId.get('dialog-body').innerHTML,/report-pdf-option/);assert.match(byId.get('dialog-body').innerHTML,/RELATÓRIO SELECIONADO/);byId.get('dialog').close();
  
  // The report carries a separately derived palette for every category, including
  // neutral fallback; no classification or amount is changed to style a row.
@@ -73,7 +73,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  const wallet=savePortfolio(db,{nome:'Carteira demo'}),asset=saveInvestmentAsset(db,{carteira:wallet,nome:'Ativo demo',tipo:1,cotacao:'12'});
  saveInvestmentMovement(db,{carteira:wallet,ativo:asset,tipo:1,quantidade:'2',valor:'20',data:'2020-01-01'});
  Object.assign(context,{demoInvestments:investmentsOverview(db)});
- runInContext('drawInvestments(demoInvestments)',context);assert.match(byId.get('content').innerHTML,/Investimentos/);assert.match(byId.get('inv-body').innerHTML,/Distribuição por tipo/);assert.match(byId.get('inv-body').innerHTML,/Proventos recebidos · 12 meses/);assert.match(byId.get('inv-body').innerHTML,/Ativo demo/);
+ runInContext('drawInvestments(demoInvestments)',context);byId.get('inv-pdf').onclick();assert.match(byId.get('dialog-body').innerHTML,/Relatório de investimentos/);byId.get('dialog').close();assert.match(byId.get('content').innerHTML,/Investimentos/);assert.match(byId.get('inv-body').innerHTML,/Distribuição por tipo/);assert.match(byId.get('inv-body').innerHTML,/Proventos recebidos · 12 meses/);assert.match(byId.get('inv-body').innerHTML,/Ativo demo/);
  for(const tab of ['movements','pending','registry','market','results']){runInContext("invTab="+JSON.stringify(tab)+";drawInvestments(demoInvestments)",context);assert.ok(byId.get('inv-body').innerHTML.length>80);}
  assert.match(byId.get('inv-body').innerHTML,/Retorno simples/);assert.match(byId.get('inv-body').innerHTML,/Exportar CSV/);
  Object.assign(context,{fetch:async(path:string)=>{assert.match(path,/investments\/history/);return {ok:true,json:async()=>investmentHistory(db,{months:12})};}});
@@ -110,7 +110,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext("workTab='labor';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Pedreiro demo/);
  runInContext("workTab='materials';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Ferragens demo/);
  runInContext("workTab='local';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Pagamento direto demo/);
- runInContext("workTab='report';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Detalhamento das despesas/);assert.match(byId.get('work-body').innerHTML,/Total considerado/);assert.equal(typeof byId.get('work-csv').onclick,'function');
+ runInContext("workTab='report';drawWorks(workDemo)",context);assert.match(byId.get('work-body').innerHTML,/Detalhamento das despesas/);assert.match(byId.get('work-body').innerHTML,/Total considerado/);assert.equal(typeof byId.get('work-csv').onclick,'function');byId.get('work-pdf').onclick();assert.match(byId.get('dialog-body').innerHTML,/report-pdf-option/);byId.get('dialog').close();
  // Vehicles: six tabs and the production selection / preview controls using simulated DOM.
  Object.assign(context,{vehEmpty:vehiclesOverview(db)});runInContext('drawVehicles(vehEmpty)',context);assert.match(byId.get('content').innerHTML,/Cadastre o primeiro veículo/);
  const vehicleId=saveVehicle(db,{type:1,brand:'Marca',model:'Carro demo'}),vehicle2=saveVehicle(db,{type:2,brand:'Marca',model:'Moto demo'});
@@ -127,7 +127,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext("vehTab='fuel';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Etanol/);assert.match(byId.get('veh-body').innerHTML,/Tanque/);
  runInContext("vehTab='maintenance';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Óleo demo/);
  runInContext("vehTab='pending';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Pendentes e excluídos/);
- runInContext("vehTab='report';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Detalhamento dos lançamentos/);assert.equal(typeof byId.get('veh-tech-csv').onclick,'function');
+ runInContext("vehTab='report';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Detalhamento dos lançamentos/);assert.equal(typeof byId.get('veh-tech-csv').onclick,'function');byId.get('veh-pdf').onclick();assert.match(byId.get('dialog-body').innerHTML,/report-pdf-option/);byId.get('dialog').close();
 
  const fuelSub=saveSubcategory(db,{nome:'Combustível',categoria:vehicleCat});
  createTransaction(db,{tipo:2,conta:(context.demoLookup as any).accounts[0].ContaId,categoria:vehicleCat,subcategoria:fuelSub,descricao:'Combustível pendente demo',competencia:'2020-03',pagamento:'2020-03-01',valor:'100',fuelCapture:{date:'2020-03-01',odometer:'1500',fuel:'Etanol'}});
@@ -154,7 +154,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(typeof byId.get('house-person-add').onclick,'function');byId.get('house-person-add').onclick();assert.ok(byId.get('house-p-name-2'));byId.get('dialog').close();
  saveHouseholdRule(db,{revision:provisional.revision,from:'2020-03',basis:'competencia',netRefunds:true,participants:[{name:'Pessoa teste A',percentage:'50'},{name:'Pessoa teste B',percentage:'50'}],groups:[{name:'Grupo teste',subcategories:[fuelSub],fixed:'20.01'}]});
  Object.assign(context,{householdDemo:householdOverview(db,'2020-03')});
- runInContext("drawHousehold(householdDemo)",context);assert.match(byId.get('content').innerHTML,/Divisão por participante/);assert.match(byId.get('content').innerHTML,/Memória de cálculo/);assert.match(byId.get('content').innerHTML,/Pessoa teste A/);assert.match(byId.get('content').innerHTML,/Combustível pendente demo/);assert.match(byId.get('content').innerHTML,/Evolução do rateio/);
+ runInContext("drawHousehold(householdDemo)",context);byId.get("house-pdf").onclick();assert.match(byId.get("dialog-body").innerHTML,/Relatório de rateio doméstico/);byId.get("dialog").close();assert.match(byId.get('content').innerHTML,/Divisão por participante/);assert.match(byId.get('content').innerHTML,/Memória de cálculo/);assert.match(byId.get('content').innerHTML,/Pessoa teste A/);assert.match(byId.get('content').innerHTML,/Combustível pendente demo/);assert.match(byId.get('content').innerHTML,/Evolução do rateio/);
  assert.equal(typeof byId.get('house-csv').onclick,'function');
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);

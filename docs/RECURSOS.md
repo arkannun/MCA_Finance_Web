@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.16.0
+# Manual de recursos — MCA Finance Web v0.17.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -180,3 +180,13 @@ As apurações usam centavos inteiros e o mesmo livro de lançamentos da aplica�
 ### Validação
 110 testes automatizados aprovados. Inclui filtros, comparação, abertura e fechamento de contas, CSV, PDF, paginação, autenticação, DOM simulado e antecipação individual das parcelas. Comparação independente dos totais em 74 combinações de competência/base (27 contábeis, 27 de exibição, 20 por pagamento) de uma cópia privada do banco original, sem alterar os registros ou a origem. O PDF de demonstração foi renderizado e inspecionado; a interface de computador/celular ainda requer teste visual no navegador do proprietário.
 
+
+## Relatórios especializados e alertas (v0.17)
+
+- **Relatórios → Gerar PDF:** nova escolha de modelo com cartões, seleção realçada e escopo dos filtros. Use Analítico para resumo/indicadores, Completo com lançamentos para acrescentar o detalhamento. O erro permanece na janela e pode ser corrigido sem perder sua seleção. Os PDFs são A4 com cabeçalho, rodapé, numeração e texto selecionável; não incluem menus.
+- **Investimentos → Gerar PDF:** aplique filtro de carteira; nas abas Movimentações/Evolução, o ativo selecionado restringe o arquivo. O histórico usa os últimos 6, 12 ou 24 meses escolhidos; a posição e o detalhe de movimentos consideram todo o histórico até hoje. Cotações ausentes ficam como “—”; não há reconstrução de patrimônio a preço passado.
+- **Obras → Relatório → Gerar PDF:** selecione a obra. Orçamento, efetivado, programado, comprometido, saldo, responsáveis/materiais e custos por competência. Pendências/ignorados separados.
+- **Veículos → Relatório → Gerar PDF:** selecione veículo e intervalo. Financeiro por competência, abastecimentos/manutenções/recargas por data do evento. Históricos técnicos não duplicam valores na conta; custo desconhecido não é inventado. Alertas atuais de manutenção são independentes do intervalo.
+- **Rateio doméstico → Gerar PDF:** confirme uma regra válida e salva para a competência. O relatório mostra participantes, percentuais, divisão em centavos, grupos, valores fixos/estornos e histórico de 12 competências.
+- Para PDFs detalhados maiores que 25 mil registros, reduza os filtros (quando disponíveis) ou utilize o CSV. Os botões de impressão continuam disponíveis.
+- **Orçamentos → Configurar alertas:** habilite apenas se desejar avisos; selecione primeiro nível (50–99%, padrão 80%), canais e privacidade. O segundo nível é 100%. A apuração usa o gasto efetivado + programado no período vigente. O sistema tenta cada nível uma vez por período/canal/destinatário; se o orçamento já chegou a 100%, envia apenas o aviso de limite. Veja o resultado em Notificações → Histórico técnico. Se o canal estiver desativado ou não configurado, não há envio. O envio externo precisa de servidor ligado e internet; a demonstração não envia. A configuração exige acesso local ou HTTPS.

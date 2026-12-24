@@ -1,18 +1,44 @@
-# MCA Finance Web — versão 0.16.0 (relatórios analíticos e PDF profissional)
+# MCA Finance Web — versão 0.17.0 (relatórios especializados e alertas de orçamento)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.16.0)
+## Atualização direta (v0.17.0)
 
-Esta entrega moderniza os relatórios financeiros, implementa demonstrativos por conta e PDF A4 nativo. Não há migração de esquema nem alteração de lançamentos; nenhuma configuração de HTTPS, credencial de e-mail, backup ou dispositivo inscrito é substituída. Não é necessário reimportar o banco.
+Esta entrega corrige a janela de geração de PDF, acrescenta relatórios A4 dos módulos especializados e alertas de orçamento por e-mail e Web Push. Não há migração de esquema nem alteração de lançamentos; nenhuma configuração de HTTPS, credencial de e-mail, backup ou dispositivo inscrito é substituída. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.16.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.17.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
-5. Execute `INICIAR_LOCAL.bat` ou `INICIAR_REDE.bat` normalmente. Atualize a página do navegador se estiver aberta.
+5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.17 — Relatórios especializados e alertas de orçamento
+
+### Gerar PDF
+A seleção de modelo foi redesenhada: cartões alinhados, radio buttons pequenos com realce do selecionado, nome do relatório, filtros aplicados, leitura em tela pequena e erro de geração na própria janela. A saída é PDF A4 paginado com texto selecionável, independente de imprimir a página do navegador.
+
+| Módulo | Onde gerar | Conteúdo analítico |
+|---|---|---|
+| Relatórios financeiros | Gerar PDF | Mantém os filtros, comparativos, contas, categorias e transferências da v0.16. |
+| Investimentos | Gerar PDF no topo | Carteira/ativo selecionados, custo, posição cotada, proventos, resultado e evolução de 6/12/24 meses; gráficos exibem as últimas 12 competências. |
+| Obras | Aba Relatório → Gerar PDF | Orçamento, execução, avulsos, pendências, responsáveis, materiais e evolução mensal. |
+| Veículos | Aba Relatório → Gerar PDF | Veículo e período escolhidos, custos, receitas, odômetro, consumo, manutenção, recargas e histórico técnico separado. |
+| Rateio doméstico | Gerar PDF | Competência, vigência, percentuais, divisão em centavos, grupos e histórico; exige regra válida e salva. |
+
+O modelo **Completo com lançamentos** adiciona a memória de cálculo/registro detalhada, até 25 mil registros. Investimentos: o detalhe inclui movimentos do ativo/carteira até a data de referência (inclusive anteriores ao gráfico); não extrapola cotações históricas nem inclui estimativas CDI no valor cotado. Veículos: abastecimentos de terceiros ou recargas técnicas não criam despesa nem duplicam o livro financeiro. As apurações usam os mesmos serviços das telas; o PDF não altera valores ou cadastros. As fontes PDF padrão suportam acentos de português; caracteres fora de WinAnsi podem aparecer como "?".
+
+### Alertas de orçamento (opt-in)
+1. Abra **Orçamentos → Configurar alertas** no computador servidor (localhost) ou por HTTPS confiável.
+2. Configure o primeiro aviso de 50% a 99% (80% por padrão); o segundo ocorre em 100%.
+3. Marque e-mail e/ou notificação no celular e ative. Os canais precisam estar habilitados em **Notificações**. Opcionalmente inclua o nome e percentual do orçamento; a privacidade do push também respeita a configuração de conteúdo na tela bloqueada.
+4. O servidor monitora os orçamentos ativos no período vigente, inclusive despesas programadas, usando a mesma regra de contas/categorias da tela. Cada nível é tentado uma única vez por período e destinatário/dispositivo, mesmo após reinício. Se já atingiu 100%, prioriza o segundo aviso; não envia posteriormente o de proximidade naquele período. O histórico técnico aparece em Notificações. Falhas/estado incerto não são reenviados automaticamente. A demonstração não envia mensagens. Servidor ligado e internet são necessários.
+
+A configuração fica no arquivo local de notificações (fora do banco financeiro) e vem desativada em instalações existentes. Pausar os canais ou restaurar o banco suspende envios; reabilite os canais após conferir as configurações. Não há alteração de esquema.
+
+### Validação v0.17
+115 testes automatizados, incluindo relatórios especializados, escopo de filtros e carteiras, rateio exato, separação técnica/financeira, API autenticada, DOM simulado e alertas com canais simulados e deduplicação. PDFs de demonstração renderizados. A confirmação visual e funcional em navegador Windows/celular e o envio real continuam dependentes da sua instalação.
 
 ## Novidades da v0.16 — Relatórios financeiros
 

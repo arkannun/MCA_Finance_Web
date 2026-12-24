@@ -2,14 +2,16 @@ import {DatabaseSync} from 'node:sqlite';
 import {chmodSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {join} from 'node:path';
-import {type DB,all,one,run,atomic,tableExists,localDate} from './db.ts';
+import {type DB,all,one,run,atomic,tableExists,localDate,listBudgets} from './db.ts';
 import {readLocal,writeLocal,clock} from './local-config.ts';
 import {type SmtpConfig,type PushSubscription,type VapidKey,makeVapid,validateSubscription,sendSmtp,sendPush} from './delivery.ts';
 const kinds=['once','daily','weekly','monthly','yearly','period'] as const;
 type Kind=typeof kinds[number];
 type Rule={id:string,title:string,message:string,kind:Kind,start:string,end:string|null,time:string,active:boolean,email:boolean,push:boolean,legacyId:number|null};
 type Device={id:string,name:string,subscription:PushSubscription,created:string};
-type Config={smtp:SmtpConfig&{enabled:boolean},push:{enabled:boolean,contact:string,showContent:boolean},vapid:VapidKey,devices:Device[]};
+type BudgetAlerts={enabled:boolean,threshold:number,email:boolean,push:boolean,showContent:boolean};
+const budgetDefault:BudgetAlerts={enabled:false,threshold:80,email:false,push:true,showContent:false};
+type Config={budgetAlerts?:BudgetAlerts,smtp:SmtpConfig&{enabled:boolean},push:{enabled:boolean,contact:string,showContent:boolean},vapid:VapidKey,devices:Device[]};
 const address=(v:any)=>{const s=String(v??'').trim();if(!/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?\.[a-zA-Z]{2,63}$/.test(s)||s.length>254||s.includes('..'))throw Error('Informe um endereço de e-mail válido.');return s;};
 const txt=(v:any,max:number,required=true)=>{const s=String(v??'').trim();if((required&&!s)||s.length>max||s.includes('\0'))throw Error('Campo de texto inválido.');return s;};
 function date(v:any,optional=false){const s=String(v??'').slice(0,10);if(optional&&!s)return null;if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||s<'1900-01-01'||!Number.isFinite(Date.parse(s+'T00:00:00Z'))||new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)throw Error('Data inválida.');return s;}
@@ -77,6 +79,40 @@ export class NotificationManager{
  private config(){let c=readLocal<Config|null>(this.file,null);if(!c){c=blank();writeLocal(this.file,c);}return c;}
  private write(c:Config){writeLocal(this.file,c);}
  pause(){const c=this.config();c.smtp.enabled=false;c.push.enabled=false;this.write(c);}
+ budgetSettings(){const c=this.config();return {...budgetDefault,...c.budgetAlerts,demo:this.demo,emailReady:!!(c.smtp.enabled&&c.smtp.user&&c.smtp.recipient&&c.smtp.password),pushReady:!!(c.push.enabled&&c.push.contact&&c.devices.length)};}
+ saveBudgetSettings(b:any){
+  if(this.demo&&b.enabled)throw Error('Envios externos são desativados na demonstração.');
+  if(!b||['enabled','email','push','showContent'].some(k=>typeof b[k]!=='boolean')||!Number.isInteger(b.threshold)||b.threshold<50||b.threshold>99||b.enabled&&!b.email&&!b.push)throw Error('Defina um limite entre 50% e 99% e ao menos um canal.');
+  const c=this.config();c.budgetAlerts={enabled:b.enabled,threshold:b.threshold,email:b.email,push:b.push,showContent:b.showContent};this.write(c);return this.budgetSettings();
+ }
+ private budgetCandidates(db:DB,day:string,c:Config){
+  const policy={...budgetDefault,...c.budgetAlerts};if(!policy.enabled)return [];
+  return listBudgets(db,day).filter(b=>b.Ativo&&b.limit>0&&day>=String(b.DataInicio).slice(0,10)&&(!b.DataFim||day<=String(b.DataFim).slice(0,10))&&day>=b.current.inicio&&day<=b.current.fim&&b.percent!=null&&b.percent>=policy.threshold).map(b=>{
+   const level=b.percent!>=100?'limit':'warning',prefix='budget:'+b.OrcamentoId+':'+b.current.fim+':',title=level==='limit'?'Limite de orçamento atingido':'Orçamento próximo do limite';
+   const body=policy.showContent?String(b.Nome).replace(/[\r\n]/g,' ')+' está em '+b.percent!.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% do limite (efetivado + programado).':'Consulte seus orçamentos no MCA Finance Web.';
+   return {id:prefix+level,limitId:prefix+'limit',day:b.current.inicio,title,body,policy};
+  });
+ }
+ private async budgetTick(db:DB,day:string,c:Config,count:number){
+  const candidates=this.budgetCandidates(db,day,c);
+  for(const r of candidates){
+   const targets:{channel:string,target:string,label:string,send:()=>Promise<any>}[]=[];
+   if(r.policy.email&&c.smtp.enabled&&c.smtp.user&&c.smtp.recipient&&c.smtp.password)targets.push({channel:'email',target:c.smtp.recipient,label:'Orçamento / E-mail',send:()=>this.transport.email(c.smtp,r.body,'MCA Finance Web — '+r.title)});
+   if(r.policy.push&&c.push.enabled&&c.push.contact)for(const d of c.devices)targets.push({channel:'push',target:d.id,label:'Orçamento / '+d.name,send:()=>this.transport.push(d.subscription,c.vapid,'mailto:'+c.push.contact,{title:c.push.showContent?r.title:'MCA Finance Web',body:c.push.showContent?r.body:'Você tem uma notificação de orçamento.',tag:'mca-'+r.id+'-'+r.day})});
+   for(const t of targets){
+    if(count>=10)return;
+    // Revalidate policy, channel and actual threshold before sending after an asynchronous delivery.
+    const current=this.config();
+    if(JSON.stringify(current.budgetAlerts)!==JSON.stringify(c.budgetAlerts))return;
+    if(t.channel==='email'&&(!current.smtp.enabled||JSON.stringify(current.smtp)!==JSON.stringify(c.smtp))||t.channel==='push'&&(!current.push.enabled||JSON.stringify(current.push)!==JSON.stringify(c.push)||!current.devices.some(d=>d.id===t.target)))continue;
+    if(one(this.state,'SELECT 1 FROM Deliveries WHERE Id=?',r.id+':'+r.day+':'+t.channel+':'+t.target)||one(this.state,'SELECT 1 FROM Deliveries WHERE Id=?',r.limitId+':'+r.day+':'+t.channel+':'+t.target))continue;
+    const fresh=this.budgetCandidates(db,day,current).find(b=>b.id===r.id&&b.day===r.day&&b.body===r.body);if(!fresh)continue;
+    const id=this.claim({id:r.id},r.day,t.channel,t.target,t.label);if(!id)continue;count++;
+    try{const result=await t.send();if(result?.expired){try{this.removeDevice(t.target);}catch{}this.finish(id,'expired','Inscrição expirada; ative novamente.');}else if(result?.accepted)this.finish(id,'accepted');else this.finish(id,'failed','Serviço não aceitou a notificação.');}
+    catch(e:any){this.finish(id,'failed',String(e?.message||'Falha no transporte').slice(0,240));}
+   }
+  }
+ }
  overview(db:DB){
   const c=this.config(),{date:today,time}=clock();
   return {demo:this.demo,email:{enabled:c.smtp.enabled,host:c.smtp.host,port:c.smtp.port,mode:c.smtp.mode,user:c.smtp.user,recipient:c.smtp.recipient,hasPassword:!!c.smtp.password},
@@ -119,7 +155,7 @@ export class NotificationManager{
   if(result.expired){this.removeDevice(id);throw Error('Inscrição expirada. Ative as notificações novamente no dispositivo.');}
   return {ok:result.accepted};
  }
- private claim(r:Rule,day:string,channel:string,target:string,label:string){
+ private claim(r:{id:string},day:string,channel:string,target:string,label:string){
   const id=r.id+':'+day+':'+channel+':'+target;
   if(one(this.state,'SELECT 1 FROM Deliveries WHERE Id=?',id))return null;
   run(this.state,'INSERT INTO Deliveries VALUES(?,?,?,?,?,?,?,?,NULL)',id,r.id,day,channel,target,label,'sending',new Date().toISOString());return id;
@@ -152,6 +188,7 @@ export class NotificationManager{
      }catch(e:any){this.finish(id,'failed',String(e?.message||'Falha no transporte').slice(0,240));}
     }
    }
+   await this.budgetTick(db,when.date,c,count);
   }finally{this.busy=false;}
  }
 }
