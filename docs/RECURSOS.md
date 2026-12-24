@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.0.0
+# Manual de recursos — MCA Finance Web v1.1.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -270,4 +270,18 @@ Em Saldos por período → Conferência de dados, CSV exporta os apontamentos do
 Em Configurações → Verificar instalação, confira integridade SQLite, tabelas esperadas, chaves estrangeiras, apontamentos legados, backups e estado da conexão. A verificação não grava dados nem envia informações externas. Vá à Conferência de dados ou Backups pelos botões da janela. O diagnóstico não certifica o navegador/celular; siga o [roteiro de homologação](HOMOLOGACAO.md).
 
 ### Atalhos adicionais
-F9 cria cadastro na tela de contas/categorias/sugestões/recorrências; F2 aciona a edição do cadastro com botão em foco; F3 ou Ctrl+Enter salva formulários compatíveis; F8 abre mesclas de categorias/sugestões ou filtros salvos; / foca pesquisa; Ctrl+Alt+M liga/desliga recorrência e Ctrl+Alt+P foca parcelas; Ctrl+Shift+S abre saldos. Navegadores/SO podem reservar algumas combinações; os botões permanecem disponíveis.
+F9 cria cadastro na tela de contas/categorias/sugestões/recorrências; F2 aciona a edição do cadastro com botão em foco; F3 ou Ctrl+Enter salva formulários compatíveis; F8 abre mesclas de categorias/sugestões ou filtros salvos; / foca pesquisa; Ctrl+Alt+M liga/desliga recorrência e Ctrl+Alt+P foca parcelas; Ctrl+Shift+S abre o resumo mensal clássico. Navegadores/SO podem reservar algumas combinações; os botões permanecem disponíveis.
+
+
+## Resumo mensal (v1.1)
+- Acesse **Resumo mensal** ou Ctrl+Shift+S. Use os controles de mês (Hoje, anterior, próximo), conta e competência. Desmarque "Todas as contas ativas" para usar contas visíveis no painel. Mostre transferências se quiser enxergar as duas pontas, sem confundi-las com receita e despesa.
+- As colunas mostram ativos/receitas, passivos/despesas e contas no mês atual/selecionado. Toque na descrição para editar, nos cabeçalhos para ordenar. Os indicadores usam valores em centavos, salário pela subcategoria Salário e situação efetiva pela data do pagamento. Saldos incluem saldo inicial e transferências, mesmo quando ocultas.
+- Em telas menores, as colunas se reorganizam. Saldos por período continua disponível como demonstrativo histórico.
+
+## Modo offline no celular (v1.1)
+- Prepare em casa pelo endereço HTTPS confiável habitual, com login ativo, em **Lançamento offline**. Defina senha offline própria, com pelo menos 12 caracteres; guarde-a com segurança. O site pode ser instalado na tela inicial pelo navegador.
+- Desbloqueie e preencha despesa, receita ou transferência; informe valor total, conta, classificação, data de pagamento, competência e quantidade de parcelas. A compra de combustível pede dados técnicos, que podem ser completados em Veículos. A data de lançamento é a data/hora da gravação no celular.
+- A fila é criptografada no navegador, e cada registro permanece até confirmação do banco. Na rede doméstica, abra/desbloqueie a tela e aguarde a verificação ou toque **Sincronizar**. Se solicitado, faça login no servidor. A fila não é sincronizada garantidamente com a página fechada.
+- Itens rejeitados ficam pendentes com o motivo. Confira referência e dados; para cancelar, esteja online, confirme o cancelamento e crie um lançamento corrigido se necessário. Cancelamento nunca apaga movimentos já registrados no banco.
+- Não há cache de saldos/relatórios nem edição offline de histórico, faturas, recorrências ou demais módulos. As compras parceladas offline usam datas mensais a partir da primeira data informada; o uso do ciclo automático do cartão permanece online. As pendências não fazem parte do backup SQLite até sincronizar.
+- Não altere o endereço HTTPS ou navegador e não limpe os dados enquanto houver compras pendentes. A senha offline não tem recuperação. O modo offline não expõe o sistema à internet.

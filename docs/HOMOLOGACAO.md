@@ -1,12 +1,12 @@
-# MCA Finance Web 1.0 — roteiro de homologação
+# MCA Finance Web 1.1 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.0 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.0.0 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.1 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.1.0 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -53,3 +53,13 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 - Computador / celular: ___________________
 - Pendências observadas: ___________________
 - Aceite do proprietário: ___________________
+
+
+## Homologação adicional v1.1 (somente demonstração)
+- [ ] Ctrl+Shift+S abre Resumo mensal; compare receitas, salário, despesas e saldos efetivos/projetados com Saldos por período e relatórios usando os mesmos filtros.
+- [ ] Ative modo offline em HTTPS confiável, feche/reabra o aplicativo em modo avião, desbloqueie, crie uma despesa parcelada e confirme a fila de uma compra.
+- [ ] Reconecte ao servidor, desbloqueie, aguarde envio ou toque Sincronizar; confira as parcelas, data original de lançamento e a fila vazia.
+- [ ] Teste com o servidor desligado e depois reiniciado (será necessário login se a sessão expirou).
+- [ ] Verifique transferência, combustível sem odômetro e com odômetro; confirme os vínculos no módulo de veículos.
+- [ ] Se um cadastro mudou, confira o erro da fila e cancele online antes de refazer. Nenhum cancelamento pode excluir uma compra já registrada.
+- [ ] Confirme o modo offline no endereço e no navegador que serão usados na rua. O teste automatizado em Chromium real não pôde ser executado porque o binário do navegador estava indisponível no ambiente de desenvolvimento; teste físico obrigatório antes de utilizar com dados reais.

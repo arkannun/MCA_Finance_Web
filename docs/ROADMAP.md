@@ -162,3 +162,9 @@ O escopo funcional acertado foi implementado: todos os módulos financeiros prin
 A versão é uma primeira entrega 1.0 para homologação, não uma garantia de 100% de equivalência em todos os casos reais. 148 testes passaram; 222 combinações de base/mês/escopo em cópia privada do original foram comparadas, sete tabelas originais preservadas, nove consultas de módulos executadas, integridade e chaves estrangeiras verificadas e checksum da origem intacto. A interface foi exercitada por DOM simulado; Windows, celular e provedores externos continuam pendentes de aceite. Não foram reproduzidas importação Excel, Telegram, mensagens internas, forma de pagamento, checkbox Pago e telas exclusivas do fluxo de importação, conforme decisões do proprietário. CSV substitui XLSX nativo; imagens de outro formato são convertidas em PNG pelo navegador e caminhos antigos devem ser selecionados novamente. Não há automação de correção para dados ambíguos. Conciliação dos casos particulares de investimentos/transferências e serviços externos é tarefa de homologação, não alteração automática dos dados.
 
 Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versões passam a ser manutenção corretiva e melhorias solicitadas, não uma sequência obrigatória de portabilidade.
+
+
+## v1.1 — resumo clássico e redundância de captura
+- FrmPrincipalMaks / Ctrl+Shift+S: nova visão com dois livros, cartões de conta e indicadores, preservando semântica Web das datas e transferências.
+- Fila offline local criptografada, sincronização em primeiro plano, recibo transacional idempotente, cancelamento seguro, identidade persistente do banco e auditoria.
+- Próximos passos opcionais: homologação em Windows/Android/iOS e, se desejado, acesso remoto por túnel privado autenticado. Não abrir portas públicas. Replicação integral e sincronização bidirecional de edições não fazem parte desta versão.

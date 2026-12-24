@@ -1,3 +1,5 @@
+import {monthlySummary} from './monthly-summary.ts';
+import {offlineCatalog,syncOffline,cancelOffline} from './db.ts';
 import {systemDiagnostics} from './diagnostics.ts';
 import {getCatalogImage} from './catalog-images.ts';
 import {catalogDeletionPreview,catalogDelete,catalogCsv} from './catalog-deletion.ts';
@@ -56,7 +58,7 @@ localTick();setInterval(localTick,60000).unref();
 marketTick();setInterval(marketTick,60000).unref();
 const port=Number(process.env.MCA_PORT||8787);
 const mime:any={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.ico':'image/x-icon','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
-const staticFiles:any={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/sw.js':'sw.js','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png'};
+const staticFiles:any={'/':'index.html','/app.js':'app.js','/style.css':'style.css','/offline.html':'offline.html','/offline.js':'offline.js','/offline-core.js':'offline-core.js','/offline.css':'offline.css','/sw.js':'sw.js','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png'};
 function json(res:any,status:number,payload:any){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(payload));}
 function session(req:any){const token=(req.headers.cookie||'').match(/(?:^|; )mca_session=([a-f0-9]+)/)?.[1];return token&&((sessions.get(token)||0)>Date.now())?token:null;}
 async function body(req:any){let size=0,parts:Buffer[]=[];for await(const chunk of req){size+=chunk.length;if(size>1048576)throw new Error('Requisição muito grande.');parts.push(chunk);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
@@ -102,6 +104,10 @@ const handler=async(req:any,res:any)=>{
    if(!trackAudit(req,res,method,path))return;
    const file=Buffer.from(csv,'utf8');res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="MCA-Auditoria.csv"','Content-Length':file.length,'Cache-Control':'no-store'});res.end(file);return;
   }
+  if(path==='/api/monthly-summary'&&method==='GET')return json(res,200,monthlySummary(db,Object.fromEntries(url.searchParams)));
+  if(path==='/api/offline/catalog'&&method==='GET'){requireProtected(req);return json(res,200,offlineCatalog(db,demo));}
+  if(path==='/api/offline/cancel'&&method==='POST'){requireProtected(req);return json(res,200,cancelOffline(db,await body(req),demo));}
+  if(path==='/api/offline/sync'&&method==='POST'){requireProtected(req);return json(res,200,syncOffline(db,await body(req),demo));}
   if(path==='/api/session')return json(res,200,{ok:true,demo});
   if(path==='/api/logout'&&method==='POST'){sessions.delete(token);res.setHeader('Set-Cookie','mca_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+(secure?'; Secure':''));return json(res,200,{ok:true});}
   if(path==='/api/password'&&method==='POST'){

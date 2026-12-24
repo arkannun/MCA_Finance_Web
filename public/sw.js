@@ -1,4 +1,22 @@
-// Web Push only: do not cache pages, credentials or financial data.
+// Cache only public offline assets; never intercept API calls or store credentials.
+const CACHE='mca-offline-1.1.0';
+const ASSETS=['/offline.html','/offline.js','/offline-core.js','/offline.css','/icon-192.png','/icon-512.png','/manifest.webmanifest'];
+self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})));await self.skipWaiting();})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('mca-offline-')&&name!==CACHE)await caches.delete(name);await self.clients.claim();})()));
+self.addEventListener('fetch',event=>{
+ const req=event.request,url=new URL(req.url);
+ if(req.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/'))return;
+ if(ASSETS.includes(url.pathname)){
+  event.respondWith((async()=>{const cache=await caches.open(CACHE);return await cache.match(url.pathname)||fetch(req);})());return;
+ }
+ if(req.mode==='navigate'&&url.pathname==='/'){
+  event.respondWith((async()=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
+   try{const response=await fetch(req,{signal:controller.signal});if(response.ok)return response;}catch{}finally{clearTimeout(timer);}
+   return (await caches.open(CACHE)).match('/offline.html');
+  })());
+ }
+});
+
 self.addEventListener('push',event=>{
  let data={};try{data=event.data?.json()||{};}catch{}
  event.waitUntil(self.registration.showNotification(String(data.title||'MCA Finance Web').slice(0,100),{body:String(data.body||'Você tem um lembrete agendado.').slice(0,500),tag:String(data.tag||'mca-reminder'),icon:'/icon-192.png',badge:'/icon-192.png'}));

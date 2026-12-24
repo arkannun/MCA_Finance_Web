@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101a2b"><title>MCA Finance · Offline</title><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/offline.css"><link rel="apple-touch-icon" href="/icon-192.png"></head>
+<body><main>
+<header><div class="brand"><img src="/icon-192.png" alt="" width="38" height="38"><div>MCA FINANCE <span>LANÇAMENTO OFFLINE</span></div></div><a href="/">Voltar ao sistema</a></header>
+<section class="intro"><h1>Registre agora. Sincronize depois.</h1><p id="state" role="status">Verificando o armazenamento seguro…</p><p id="message" aria-live="polite"></p></section>
+<section id="setup" hidden><h2>Preparar este dispositivo</h2><p>Faça isso conectado ao servidor e com sua sessão aberta. O celular guardará somente os cadastros necessários e os lançamentos pendentes, criptografados.</p><form id="setup-form"><label>Senha offline (mínimo 12 caracteres)<input type="password" id="setup-password" minlength="12" maxlength="200" required autocomplete="new-password"></label><label>Confirme a senha<input type="password" id="setup-confirm" required autocomplete="new-password"></label><button>Ativar no dispositivo</button></form><small>Não há recuperação da senha offline. Limpar os dados do navegador pode apagar compras ainda não sincronizadas.</small></section>
+<section id="unlock" hidden><h2>Desbloquear lançamentos</h2><form id="unlock-form"><label>Senha offline<input type="password" id="unlock-password" maxlength="200" required autocomplete="current-password"></label><button>Desbloquear</button></form></section>
+<div id="workspace" hidden>
+<section><div class="section-head"><div><h2>Novo lançamento</h2><p id="profile-info"></p></div><button id="lock" class="secondary">Bloquear</button></div>
+<form id="entry-form">
+<label>Tipo<select id="type"><option value="2">Despesa</option><option value="1">Receita</option><option value="3">Transferência</option></select></label>
+<label>Valor total (R$)<input id="amount" inputmode="decimal" placeholder="0,00" required maxlength="18"></label>
+<label class="wide">Descrição<input id="description" required maxlength="200" placeholder="Ex.: Supermercado"></label>
+<label>Conta<select id="account" required></select></label><label id="destination-label" hidden>Conta destino<select id="destination"></select></label>
+<label>Categoria<select id="category" required></select></label><label>Subcategoria<select id="subcategory"></select></label>
+<label>Data de pagamento<input id="payment" type="date" required></label><label>Competência<input id="competence" type="month" required></label>
+<label>Parcelas<input id="installments" type="number" min="1" max="360" step="1" value="1" required><small>O valor total será dividido em parcelas mensais.</small></label>
+<label class="wide">Observações<textarea id="notes" maxlength="1000" rows="2"></textarea></label>
+<fieldset id="fuel" class="wide" hidden><legend>Abastecimento</legend><p>Informe o odômetro se souber; os dados faltantes poderão ser concluídos no módulo de veículos.</p><label>Data do abastecimento<input id="fuel-date" type="date"></label><label>Odômetro (km)<input id="odometer" type="number" min="0" step="0.01"></label><label>Litros / volume<input id="liters" type="number" min="0.001" step="0.001"></label><label>Combustível<select id="fuel-type"><option value="">A preencher</option><option>Gasolina</option><option>Etanol</option><option>Diesel</option><option>GNV</option><option>Outro</option></select></label><label>Tanque cheio<select id="full"><option value="">Não informado</option><option value="yes">Sim</option><option value="no">Não</option></select></label></fieldset>
+<button class="wide" id="save">Salvar no dispositivo</button></form></section>
+<section><div class="section-head"><div><h2>Fila de sincronização <span id="count">0</span></h2><p id="sync-state" aria-live="polite">Aguardando conexão.</p></div><button id="sync" class="secondary">Sincronizar</button></div><form id="login-form" hidden><p class="wide">Sessão do servidor expirada. Entre para enviar os registros; sua senha principal não será armazenada pelo modo offline.</p><label class="wide">Senha do servidor<input type="password" id="server-password" autocomplete="current-password" required></label><button class="wide">Entrar e sincronizar</button></form><div id="queue"></div></section>
+<section class="notice"><strong>Importante</strong><p>Não limpe os dados do navegador enquanto houver pendências. Abra e desbloqueie esta tela quando voltar à rede do servidor. A sincronização é automática enquanto ela estiver aberta; não depende de manter o PC ligado quando você registra a compra.</p><button id="reset" class="secondary">Desativar modo offline</button></section>
+</div></main><script type="module" src="/offline.js"></script></body></html>

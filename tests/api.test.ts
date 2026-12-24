@@ -241,5 +241,16 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/audit/export?area=backups');assert.equal(r.status,200);assert.match(await r.text(),/Restaurar banco financeiro/);
  r=await call('/audit?area=audit');assert.equal(r.status,200);assert.equal((await r.json() as any).summary.ok,1);
  assert.ok(existsSync(join(dir,'audit-demo.db')));assert.ok(!existsSync(join(dir,'audit.db')));
+ const catalogResponse=await call('/offline/catalog');assert.equal(catalogResponse.status,200);
+ const offlineCatalog=await catalogResponse.json() as any;
+ const account=offlineCatalog.accounts[0],category=offlineCatalog.categories[0];
+ const payload={databaseId:offlineCatalog.databaseId,mode:offlineCatalog.mode,clientId:crypto.randomUUID(),createdAt:new Date().toISOString(),transaction:{tipo:2,descricao:'Offline teste API',valor:'37.50',conta:account.id,contaNome:account.name,categoria:category.id,categoriaNome:category.name,pagamento:'2026-12-24',competencia:'2026-12',parcelas:2}};
+ const invalidOrigin=await fetch(origin+'/api/offline/sync',{method:'POST',headers:{...headers,Origin:'https://invalid.example'},body:JSON.stringify(payload)});assert.equal(invalidOrigin.status,403);
+ const denied=await fetch(origin+'/api/offline/catalog');assert.equal(denied.status,401);
+ const [first,second]=await Promise.all([call('/offline/sync','POST',payload),call('/offline/sync','POST',payload)]);
+ assert.equal(first.status,200);assert.equal(second.status,200);const [a1,a2]=await Promise.all([first.json(),second.json()]) as any[];assert.deepEqual(a1.ids,a2.ids);assert.notEqual(a1.duplicate,a2.duplicate);
+ const monthly=await call('/monthly-summary?period=2026-12&all=1');assert.equal(monthly.status,200);assert.ok((await monthly.json() as any).expenses.some((x:any)=>x.description.startsWith('Offline teste API')));
+ const pageOffline=await fetch(origin+'/offline.html');assert.equal(pageOffline.status,200);assert.match(await pageOffline.text(),/Registre agora/);
+
  r=await call('/logout','POST',{});assert.equal(r.status,200);r=await call('/dashboard');assert.equal(r.status,401);
 });

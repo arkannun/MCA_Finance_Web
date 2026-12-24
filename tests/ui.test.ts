@@ -1,3 +1,4 @@
+import {monthlySummary} from '../src/monthly-summary.ts';
 import {balanceHistory,ledgerReview} from '../src/balance-history.ts';
 import {AuditStore,auditRoute} from '../src/audit.ts';
 import {NotificationManager,saveNotificationRule} from '../src/notifications.ts';
@@ -188,6 +189,9 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(typeof byId.get('catalog-image-file').onchange,'function');assert.equal(typeof byId.get('catalog-delete').onclick,'function');
  byId.get('catalog-image-remove').onclick();assert.match(byId.get('catalog-image-preview').innerHTML,/Sem imagem/);byId.get('dialog').close();
 
+ Object.assign(context,{monthlyDemo:monthlySummary(db,{period:localDate().slice(0,7),all:'1',transfers:'1'})});
+ runInContext('drawMonthlySummary(monthlyDemo)',context);
+ assert.match(byId.get('content').innerHTML,/Ativos \/ receitas/);assert.match(byId.get('content').innerHTML,/Passivos \/ despesas/);assert.match(byId.get('content').innerHTML,/Saldo de hoje/);assert.equal(typeof byId.get('classic-prev').onclick,'function');assert.equal(typeof byId.get('classic-transfers').onchange,'function');
  Object.assign(context,{balanceDemo:balanceHistory(db,{base:'competencia',from:'2020-01',to:'2020-12'}),reviewDemo:ledgerReview(db)});
  runInContext('drawBalanceHistory(balanceDemo)',context);
  assert.match(byId.get('content').innerHTML,/Fechamento projetado/);assert.match(byId.get('content').innerHTML,/Demonstrativo por conta/);assert.equal(typeof byId.get('balance-form').onsubmit,'function');assert.equal(typeof byId.get('balance-csv').onclick,'function');

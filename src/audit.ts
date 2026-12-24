@@ -20,6 +20,8 @@ route('access','POST','login','Entrar no sistema');
 route('access','POST','logout','Encerrar sessão');
 route('access','POST','password','Alterar senha');
 registry('transactions','transactions','lançamento','POST PUT DELETE');
+route('transactions','POST','offline/sync','Sincronizar lançamento offline');
+route('transactions','POST','offline/cancel','Cancelar registro offline pendente');
 route('transactions','POST','transactions/paid','Alterar situação de lançamento');
 route('transactions','POST','transactions/advanced','Executar operação avançada');
 route('transactions','POST','transactions/bulk-apply','Editar lançamentos em lote');

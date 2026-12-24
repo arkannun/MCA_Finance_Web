@@ -57,6 +57,8 @@ export function openDb(path:string) {
   FOREIGN KEY (LancamentoId) REFERENCES Lancamentos(LancamentoId) ON DELETE RESTRICT);
   CREATE TABLE IF NOT EXISTS McaWebConfiguracao (Chave TEXT PRIMARY KEY, Valor TEXT NOT NULL);
   INSERT OR IGNORE INTO McaWebConfiguracao(Chave,Valor) VALUES ('recorrenciasAutomaticas','0');`);
+ db.exec("CREATE TABLE IF NOT EXISTS McaOfflineReceipts (Id TEXT PRIMARY KEY, Hash TEXT NOT NULL, Lancamentos TEXT NOT NULL, CriadoEm TEXT NOT NULL)");
+ run(db,"INSERT OR IGNORE INTO McaWebConfiguracao(Chave,Valor) VALUES (?,?)","offlineDatabaseId",randomUUID());
  ensureVehicleSchema(db);
  ensureNotificationSchema(db);
  ensureCatalogImages(db);
@@ -170,11 +172,13 @@ function shifted(s:string,offset:number){
  const [y,m,d]=s.split('-').map(Number);const a=new Date(Date.UTC(y,m-1+offset,1));const last=new Date(Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+1,0)).getUTCDate();
  a.setUTCDate(Math.min(d,last));return a.toISOString().slice(0,10);
 }
-export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:string)=>string,onCreated:(ids:number[])=>void}){
+type CardOptions={payDate:(period:string)=>string,onCreated:(ids:number[])=>void};
+export function createTransaction(db:DB,b:any,cardOptions?:CardOptions){return atomic(db,()=>createTransactionInternal(db,b,cardOptions));}
+function createTransactionInternal(db:DB,b:any,cardOptions?:CardOptions,created?:string){
  const v=validateTransaction(db,b);
  const count=Number(b.parcelas??1), start=Number(b.parcelaInicial??1);
  if(!Number.isInteger(count)||count<1||count>360||!Number.isInteger(start)||start<1||start>count)throw new Error('Número de parcelas inválido.');
- return atomic(db,()=>{
+ {
   const vehicleOverride=b.vehicleId==null||b.vehicleId===''?null:requiredId(b.vehicleId,'Veículo');
   if(vehicleOverride){if(v.type===3)throw Error('Transferência não pode ser vinculada como custo de veículo.');exists(db,'Veiculos','VeiculoId',vehicleOverride);}
   const ids:number[]=[];const group=count>1?randomUUID():null;
@@ -184,7 +188,7 @@ export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:stri
    const p=i-start;const pay=cardOptions?cardOptions.payDate(shifted(v.competencia,p).slice(0,7)):v.pagamento?shifted(v.pagamento,p):null; const display=v.display?shifted(v.display+'-01',p).slice(0,7):null;
    const value={...v,amount:base+(i<=rest?1:0),desc:count>1?v.desc.slice(0,175)+` - Parcela ${i}/${count}`:v.desc,competencia:shifted(v.competencia,p),display,paid:!!pay&&pay<=localDate(),pagamento:pay};
    const extra=count>1?{Parcelado:1,NumeroParcela:i,TotalParcelas:count,GrupoParcelamentoId:group}:{};
-   ids.push(...createPair(db,value,extra));
+   ids.push(...createPair(db,value,{...extra,...(created?{DataLancamento:created}:{})}));
   }
   if(vehicleOverride)for(const n of ids)run(db,"INSERT INTO McaVeiculoLancamentos(LancamentoId,VeiculoId,Modo) VALUES(?,?,'manual') ON CONFLICT(LancamentoId) DO UPDATE SET VeiculoId=excluded.VeiculoId,Modo='manual'",n,vehicleOverride);
   captureFuel(db,ids,b.fuelCapture,b.compra||localDate());
@@ -204,6 +208,40 @@ export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:stri
   }
   cardOptions?.onCreated(ids);
   return ids;
+ }
+}
+
+export function offlineCatalog(db:DB,demo:boolean){
+ return {databaseId:one(db,"SELECT Valor FROM McaWebConfiguracao WHERE Chave='offlineDatabaseId'").Valor,mode:demo?"demo":"real",today:localDate(),accounts:all(db,"SELECT ContaId id,NomeConta name FROM Contas WHERE Ativo=1 ORDER BY DisplayOrder,NomeConta"),categories:all(db,"SELECT CategoriaId id,Nome name FROM Categorias ORDER BY Nome"),subcategories:all(db,"SELECT SubCategoriaId id,CategoriaId parent,Nome name FROM SubCategorias ORDER BY Nome")};
+}
+export function syncOffline(db:DB,b:any,demo:boolean){
+ if(!b||typeof b!=="object"||typeof b.clientId!=="string"||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(b.clientId))throw Error("Identificador offline inválido.");
+ const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v!==null&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+ const hash=createHash("sha256").update(JSON.stringify(canonical(b))).digest("hex");
+ return atomic(db,()=>{
+  const catalog=offlineCatalog(db,demo);if(b.databaseId!==catalog.databaseId||b.mode!==catalog.mode)throw Error("Banco diferente do autorizado neste celular. Nenhum lançamento foi enviado.");
+  const prior=one(db,"SELECT * FROM McaOfflineReceipts WHERE Id=?",b.clientId);
+  if(prior){if(prior.Hash==='cancelled')throw Error('Este registro offline foi cancelado.');if(prior.Hash!==hash)throw Error("Identificador offline já usado com dados diferentes.");return {clientId:b.clientId,databaseId:catalog.databaseId,ids:JSON.parse(prior.Lancamentos),duplicate:true};}
+  const stamp=new Date(b.createdAt);if(typeof b.createdAt!=="string"||!Number.isFinite(stamp.getTime())||stamp.getTime()>Date.now()+300000||stamp.getUTCFullYear()<1900)throw Error("Data de lançamento offline inválida. Confira o relógio do celular.");
+  const t=b.transaction;if(!t||typeof t!=="object"||Array.isArray(t))throw Error("Lançamento offline inválido.");
+  const check=(items:any[],id:any,name:any,label:string,parent?:number)=>{if(!items.some(x=>x.id===Number(id)&&x.name===name&&(parent===undefined||x.parent===parent)))throw Error(label+" mudou ou está inativa. Confira no servidor.");};
+  check(catalog.accounts,t.conta,t.contaNome,"Conta");if(Number(t.tipo)===3)check(catalog.accounts,t.destino,t.destinoNome,"Conta de destino");
+  check(catalog.categories,t.categoria,t.categoriaNome,"Categoria");if(t.subcategoria)check(catalog.subcategories,t.subcategoria,t.subcategoriaNome,"Subcategoria",Number(t.categoria));
+  if(!ledgerDay(t.pagamento)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(t.competencia))throw Error("Informe pagamento e competência.");
+  const created=stamp.toLocaleString("sv-SE",{timeZone:"America/Sao_Paulo",hourCycle:"h23"}).replace(" ","T");
+  const ids=createTransactionInternal(db,{tipo:t.tipo,valor:t.valor,conta:t.conta,destino:t.destino,categoria:t.categoria,subcategoria:t.subcategoria,descricao:t.descricao,observacao:t.observacao,tags:t.tags,pagamento:t.pagamento,competencia:t.competencia,parcelas:t.parcelas,sugerir:false,fuelCapture:t.fuelCapture,compra:created.slice(0,10)},undefined,created);
+  run(db,"INSERT INTO McaOfflineReceipts VALUES (?,?,?,?)",b.clientId,hash,JSON.stringify(ids),iso());
+  return {clientId:b.clientId,databaseId:catalog.databaseId,ids,duplicate:false};
+ });
+}
+export function cancelOffline(db:DB,b:any,demo:boolean){
+ if(!b||typeof b.clientId!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(b.clientId))throw Error('Identificador offline inválido.');
+ return atomic(db,()=>{
+  const catalog=offlineCatalog(db,demo);if(b.databaseId!==catalog.databaseId||b.mode!==catalog.mode)throw Error('Banco diferente do autorizado.');
+  const prior=one(db,'SELECT * FROM McaOfflineReceipts WHERE Id=?',b.clientId);
+  if(prior&&prior.Hash!=='cancelled')return {clientId:b.clientId,databaseId:catalog.databaseId,cancelled:false,ids:JSON.parse(prior.Lancamentos)};
+  if(!prior)run(db,'INSERT INTO McaOfflineReceipts VALUES (?,?,?,?)',b.clientId,'cancelled','[]',iso());
+  return {clientId:b.clientId,databaseId:catalog.databaseId,cancelled:true};
  });
 }
 function pairRows(db:DB,id:number){
