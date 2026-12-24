@@ -170,6 +170,12 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(typeof byId.get('house-csv').onclick,'function');
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
+ runInContext("lookup.images={accounts:{[demoAccounts[0].ContaId]:'a'.repeat(64)},categories:{},subcategories:{}};drawAccounts(demoAccounts)",context);
+ assert.match(byId.get('content').innerHTML,/api\/catalog-images\/accounts\//);
+ runInContext('accountDialog(demoAccounts[0])',context);assert.match(byId.get('dialog-body').innerHTML,/Logo da conta/);assert.match(byId.get('dialog-body').innerHTML,/type="file"/);
+ assert.equal(typeof byId.get('catalog-image-file').onchange,'function');assert.equal(typeof byId.get('catalog-delete').onclick,'function');
+ byId.get('catalog-image-remove').onclick();assert.match(byId.get('catalog-image-preview').innerHTML,/Sem imagem/);byId.get('dialog').close();
+
  Object.assign(context,{balanceDemo:balanceHistory(db,{base:'competencia',from:'2020-01',to:'2020-12'}),reviewDemo:ledgerReview(db)});
  runInContext('drawBalanceHistory(balanceDemo)',context);
  assert.match(byId.get('content').innerHTML,/Fechamento projetado/);assert.match(byId.get('content').innerHTML,/Demonstrativo por conta/);assert.equal(typeof byId.get('balance-form').onsubmit,'function');assert.equal(typeof byId.get('balance-csv').onclick,'function');
@@ -219,4 +225,23 @@ test('interface: category tints keep parent darker, alternate children and prese
  const css=readFileSync(resolve(import.meta.dirname,'../public/style.css'),'utf8');
  assert.match(css,/\.tree-child:nth-child\(even\)\{background:var\(--tree-child-a\)/);
  assert.match(css,/\.tree-child:nth-child\(odd\)\{background:var\(--tree-child-b\)/);
+});
+
+test('interface: conversão local redimensiona imagens com proporção, alfa e liberação da URL temporária',async()=>{
+ const js=readFileSync(resolve(import.meta.dirname,'../public/app.js'),'utf8');
+ const source=js.slice(js.indexOf('async function rasterizeCatalogImage('),js.indexOf('function wireCatalogImageEditor('));
+ let w=1200,h=600,fail=false,created=0,revoked=0;const draws:any[]=[];
+ class ImageMock {
+  naturalWidth=w;naturalHeight=h;onload:any;onerror:any;
+  set src(_v:string){if(fail)this.onerror();else this.onload();}
+ }
+ const canvas={width:0,height:0,getContext:(kind:string,options:any)=>{assert.equal(kind,'2d');assert.equal(options.alpha,true);return {drawImage:(...args:any[])=>draws.push(args)};},toDataURL:(kind:string)=>{assert.equal(kind,'image/png');return 'data:image/png;base64,AAAA';}};
+ const ctx=createContext({Image:ImageMock,URL:{createObjectURL:()=>{created++;return 'blob:mock';},revokeObjectURL:()=>revoked++},document:{createElement:(tag:string)=>{assert.equal(tag,'canvas');return canvas;}}});
+ runInContext(source,ctx);const rasterize=runInContext('rasterizeCatalogImage',ctx);
+ const parsed=await rasterize({size:1234,name:'original.jpg'});assert.equal(parsed.width,256);assert.equal(parsed.height,128);assert.equal(draws[0][3],256);assert.equal(draws[0][4],128);assert.equal(Object.hasOwn(parsed,'name'),false);
+ w=10;h=5;assert.equal((await rasterize({size:100,name:'tiny.bmp'})).width,10);
+ fail=true;await assert.rejects(rasterize({size:100,name:'unknown.heic'}),/não conseguiu abrir/);
+ fail=false;w=16001;await assert.rejects(rasterize({size:100}),/Imagem muito grande/);
+ await assert.rejects(rasterize({size:13*1024*1024}),/12 MB/);
+ assert.equal(created,4);assert.equal(revoked,created);
 });

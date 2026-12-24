@@ -18,6 +18,8 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await fetch(origin+'/api/audit');assert.equal(r.status,401);
  r=await fetch(origin+'/api/balance-history');assert.equal(r.status,401);
  r=await fetch(origin+'/api/ledger-review');assert.equal(r.status,401);
+ r=await fetch(origin+'/api/catalog-images/accounts/1');assert.equal(r.status,401);
+ r=await fetch(origin+'/api/catalog-export/accounts');assert.equal(r.status,401);
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify({password:'wrong-audit-secret'})});assert.equal(r.status,401);
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify({password:pw})});assert.equal(r.status,200);
  const cookie=r.headers.get('set-cookie')!.split(';')[0];const headers={'Content-Type':'application/json','Origin':origin,'Cookie':cookie};
@@ -39,6 +41,18 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/audit?area=accounts');assert.equal(r.status,200);assert.ok((await r.json() as any).items.some((x:any)=>x.action==='Exportar saldos por período'&&x.result==='ok'));
  r=await call('/ledger-review');assert.equal(r.status,200);assert.ok((await r.json() as any).counts);
  r=await call('/balance-history?from=2026-02-31&to=2026-03-01');assert.equal(r.status,400);
+ const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQCThRCwADUgGqYjadiwAAAABJRU5ErkJggg==';
+ const acc=lk.accounts[0];
+ r=await call('/accounts/'+acc.ContaId,'PUT',{nome:acc.NomeConta,tipo:acc.TipoContaId,cor:acc.Cor,saldoInicial:String(acc.SaldoInicial),ativo:!!acc.Ativo,dashboard:!!acc.MostrarNoDashBoard,image});assert.equal(r.status,200);
+ r=await call('/catalog-images/accounts/'+acc.ContaId);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/png');assert.equal(r.headers.get('cross-origin-resource-policy'),'same-origin');assert.ok((await r.arrayBuffer()).byteLength>50);
+ r=await call('/catalog-export/accounts');assert.equal(r.status,200);assert.match(await r.text(),/Logo/);
+ r=await call('/accounts','POST',{nome:'Conta removível API',tipo:1,saldoInicial:'0',image});assert.equal(r.status,201);const unused=(await r.json() as any).id;
+ r=await call('/accounts/'+unused+'/delete-preview');assert.equal(r.status,200);const dp=await r.json() as any;assert.equal(dp.allowed,true);
+ r=await call('/accounts/'+unused,'DELETE',{fingerprint:dp.fingerprint,confirmation:'errado'});assert.equal(r.status,400);
+ r=await call('/accounts/'+unused,'DELETE',{fingerprint:dp.fingerprint,confirmation:dp.name});assert.equal(r.status,200);assert.ok((await r.json() as any).backup);
+ r=await call('/catalog-images/accounts/'+unused);assert.equal(r.status,404);
+ r=await call('/accounts/'+acc.ContaId+'/delete-preview');assert.equal(r.status,200);assert.equal((await r.json() as any).allowed,false);
+
 
  r=await call('/transactions','POST',{tipo:2,valor:'123.45',conta:lk.accounts[0].ContaId,categoria:lk.categories[0].CategoriaId,descricao:'Teste API',competencia:'2026-12-22',pago:false});assert.equal(r.status,201);const ids=(await r.json() as any).ids;
  r=await call('/transactions/paid','POST',{ids,pago:true,pagamento:'2026-12-22'});assert.equal(r.status,200);
@@ -196,9 +210,13 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/backups/delete','POST',{confirmation:uploaded,name:uploaded,password:'wrong'});assert.equal(r.status,400);
  r=await call('/backups/delete','POST',{confirmation:uploaded,name:uploaded,password:pw});assert.equal(r.status,200);
  r=await call('/notifications/rules/'+reminder,'DELETE',{});assert.equal(r.status,200);
+ r=await call('/accounts/'+acc.ContaId,'PUT',{nome:acc.NomeConta,tipo:acc.TipoContaId,cor:acc.Cor,saldoInicial:String(acc.SaldoInicial),ativo:!!acc.Ativo,dashboard:!!acc.MostrarNoDashBoard,image:null});assert.equal(r.status,200);
+ r=await call('/catalog-images/accounts/'+acc.ContaId);assert.equal(r.status,404);
+
  r=await call('/backups/restore','POST',{name:stored,sha256:bp.sha256,confirmation:'RESTAURAR',password:pw});assert.equal(r.status,200);assert.ok((await r.json() as any).previous);
  r=await call('/dashboard');assert.equal(r.status,401);
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify({password:pw})});assert.equal(r.status,200);headers.Cookie=r.headers.get('set-cookie')!.split(';')[0];
+ r=await call('/catalog-images/accounts/'+acc.ContaId);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/png');
  r=await call('/audit?area=backups');assert.equal(r.status,200);const backupAudit=await r.json() as any;
  assert.ok(backupAudit.items.some((x:any)=>x.action==='Restaurar banco financeiro'&&x.result==='ok'));
  assert.ok(backupAudit.items.some((x:any)=>x.action==='Excluir backup'&&x.result==='rejected'));

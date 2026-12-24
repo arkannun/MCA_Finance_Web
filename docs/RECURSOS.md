@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.20.0
+# Manual de recursos — MCA Finance Web v0.21.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -240,3 +240,14 @@ Atalhos não são garantidos quando o navegador ou sistema operacional intercept
 
 ## Conferência de dados
 Acesse **Saldos por período → Conferência de dados**. Escolha todos os apontamentos ou um tipo: transferência sem vínculo, par divergente, data inválida/ausente, competência inválida, exibição incompleta ou classificação incompatível. Uma transferência com vínculo recíproco divergente é exibida uma vez, identificada pelo menor ID. Uma transferência sem vínculo pode ser registro histórico legítimo e permanece contabilizada como origem única. Os critérios não comprovam que um lançamento é duplicado. A consulta não altera o banco nem corrige automaticamente; compare o ID e a descrição com o extrato e com Lançamentos. Se necessário, faça backup antes de uma edição manual. Não use este verificador como prova de que todas as integrações estão livres de problemas.
+
+
+## Logos, ícones e exclusão segura de cadastros (v0.21)
+
+1. Em Contas, abra Nova conta ou Editar; em Categorias, abra Nova/Editar categoria ou subcategoria.
+2. No seletor de imagem, escolha uma imagem local. Confira a miniatura e clique em Salvar. Não precisa converter para ICO: PNG, JPEG, WebP, GIF, BMP, ICO, SVG, AVIF e os demais formatos decodificados pelo navegador são aceitos. HEIC/TIFF não têm suporte universal; se não abrir, converta localmente para PNG ou JPEG.
+3. A conversão preserva proporção e transparência, até 256 × 256 pixels, renderiza animação como imagem estática e elimina metadados. Limites: origem de 12 MiB, 32 MP, 16.000 pixels por lado; PNG final de até 320 KiB. Não é enviado o caminho ou arquivo original.
+4. Para substituir, selecione outra imagem. Para remover, clique em Remover e salve. Cancelar o formulário não altera a imagem. O arquivo acompanha os backups do SQLite financeiro. Os caminhos antigos de logo/ícone do WinForms não são carregados automaticamente.
+5. O logo/ícone aparece nas visões web relacionadas; cores, cálculos e relatórios financeiros permanecem independentes. PDF e CSV não possuem o conteúdo binário de imagens.
+6. Para excluir um cadastro sem uso, abra sua edição e clique em Excluir cadastro. A prévia lista referências ou valores que impedem exclusão. Se estiver livre, confirme pelo nome; o sistema faz backup e verifica novamente antes de excluir. Imagens do próprio cadastro acompanham sua exclusão, nunca lançamentos. Mesclagens preservam imagens de destino e de subcategorias movidas, avisando sobre as imagens das origens descartadas.
+7. Exportar CSV nas telas Contas, Tipos de conta e Categorias (há arquivos separados para categorias e subcategorias). Não é necessário usar Excel e não há importação de planilha.

@@ -1,18 +1,30 @@
-# MCA Finance Web — versão 0.20.0 (saldos históricos e conferência de dados)
+# MCA Finance Web — versão 0.21.0 (logos, ícones e cadastros protegidos)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.20.0)
+## Atualização direta (v0.21.0)
 
-Esta entrega acrescenta a consulta de saldos históricos e conferência de dados legados à v0.19, mantendo a auditoria. Não há migração de esquema nem alteração de lançamentos, configurações de HTTPS, credenciais, backups, favoritos ou dispositivos inscritos. Não é necessário reimportar o banco.
+Esta entrega acrescenta imagens personalizadas, exclusão protegida e exportação dos cadastros. Na primeira abertura, o servidor cria automaticamente a tabela adicional de imagens, sem reescrever lançamentos, configurações de HTTPS, credenciais, backups, favoritos ou dispositivos inscritos. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.20.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.21.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.21 — Logos, ícones e cadastros protegidos
+
+- Em **Contas**, edite ou crie uma conta e escolha seu logo. Em **Categorias**, edite ou crie uma categoria ou subcategoria e escolha seu ícone. Selecione uma imagem do computador ou celular, confira a prévia e salve. Para trocar, escolha outra imagem; para voltar ao visual padrão, use Remover e salve.
+- Não é necessário usar .ico. Aceita PNG, JPG/JPEG, WebP, GIF, BMP, ICO, SVG, AVIF e outros formatos que o navegador consiga decodificar. HEIC/HEIF e TIFF dependem do navegador. Imagens animadas são convertidas em uma imagem estática. Limites: arquivo de origem de 12 MiB, 32 megapixels e 16.000 pixels por lado. A imagem é transformada no navegador em PNG de até 256 × 256 pixels, respeitando proporções e transparência, sem enviar o arquivo original, nome ou metadados. O servidor valida e normaliza o PNG e limita-o a 320 KiB.
+- As imagens aparecem nas listas de cadastros, lançamentos e nas visões web relacionadas (painel, contas, cartões, saldos e árvore de relatório). As cores das categorias continuam independentes. Os PDFs e CSVs não incorporam as imagens. Não há importação automática dos antigos caminhos de arquivos Logo/Icone do WinForms; selecione novamente as imagens disponíveis em seu computador.
+- A tabela McaCadastroImagens guarda as imagens dentro do próprio SQLite, com vínculo ao respectivo cadastro. Backups e restaurações do financeiro incluem os ícones/logos; não há pasta separada de imagens ou serviço externo. As imagens são servidas apenas a uma sessão autenticada.
+- **Excluir cadastro** fica disponível para contas, tipos, categorias e subcategorias sem uso. A prévia informa impedimentos (saldo inicial não zerado, lançamentos, recorrências, cadastros dependentes, vínculos e configurações). Exige confirmação pelo nome e backup antes da operação. Não exclui lançamentos por cascata. Se houver histórico, mantenha o cadastro ou inative a conta; para classificações, avalie a mesclagem com prévia. Na mesclagem, a imagem de destino permanece e imagens das origens removidas são descartadas, com aviso antecipado.
+- Exportações CSV independentes dos quatro cadastros (contas, tipos, categorias e subcategorias), com nomes, dados cadastrais e existência de imagem. Podem ser abertas no Excel, mas não são arquivos XLSX nem reintroduzem importação de Excel.
+
+### Validação v0.21
+140 testes automatizados aprovados, incluindo validação de imagens PNG, edição atômica, restauração de backups, mesclagem, exclusão protegida, autenticação e conversão em canvas simulado. Em cópia privada do SQLite original, a migração e gravação de imagem preservaram os lançamentos e a integridade, e o checksum do banco de origem permaneceu idêntico. O teste visual e a decodificação em navegador real Windows/celular ainda precisam de confirmação do proprietário.
 
 ## Novidades da v0.20 — Saldos históricos e conferência de dados
 

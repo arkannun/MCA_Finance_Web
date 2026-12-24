@@ -1,3 +1,5 @@
+import {getCatalogImage} from './catalog-images.ts';
+import {catalogDeletionPreview,catalogDelete,catalogCsv} from './catalog-deletion.ts';
 import {balanceHistory,balanceCsv,ledgerReview} from './balance-history.ts';
 import {AuditStore,auditRoute,auditSource} from './audit.ts';
 import {reportQuery,reportCsv} from './report-export.ts';
@@ -73,7 +75,7 @@ function trackAudit(req:any,res:any,method:string,path:string){
 const handler=async(req:any,res:any)=>{
  activeRequests++;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
- res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+ res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  const url=new URL(req.url||'/','http://localhost');const path=url.pathname;const method=req.method;
  try{
   if(method==='GET'&&staticFiles[path]){const file=staticFiles[path],ext=file.slice(file.lastIndexOf('.'));res.writeHead(200,{'Content-Type':mime[ext],'Cache-Control':'no-cache'});res.end(readFileSync(join(root,'public',file)));return;}
@@ -244,6 +246,25 @@ const handler=async(req:any,res:any)=>{
    if(p.fingerprint!==b.fingerprint)throw new Error('A prévia mudou. Confira de novo antes de confirmar.');
    const file=(await backups.create(db,'pre-change')).name;
    return json(res,200,{...classificationApply(db,b),backup:file});
+  }
+  const imageMatch=path.match(/^\/api\/catalog-images\/(accounts|categories|subcategories)\/(\d+)$/);
+  if(imageMatch&&method==='GET'){
+   const image=getCatalogImage(db,imageMatch[1],Number(imageMatch[2]));
+   if(!image)return json(res,404,{error:'Imagem não encontrada.'});
+   res.writeHead(200,{'Content-Type':'image/png','Content-Length':image.png.length,'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'});res.end(image.png);return;
+  }
+  const catalogExportMatch=path.match(/^\/api\/catalog-export\/(accounts|categories|subcategories|types)$/);
+  if(catalogExportMatch&&method==='GET'){
+   const data=Buffer.from(catalogCsv(db,catalogExportMatch[1]),'utf8');
+   res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="MCA-Cadastro-'+catalogExportMatch[1]+'.csv"','Content-Length':data.length,'Cache-Control':'no-store'});res.end(data);return;
+  }
+  const deletePreviewMatch=path.match(/^\/api\/(accounts|categories|subcategories|types)\/(\d+)\/delete-preview$/);
+  if(deletePreviewMatch&&method==='GET')return json(res,200,catalogDeletionPreview(db,deletePreviewMatch[1],Number(deletePreviewMatch[2])));
+  const deleteCatalogMatch=path.match(/^\/api\/(accounts|categories|subcategories|types)\/(\d+)$/);
+  if(deleteCatalogMatch&&method==='DELETE'){
+   const kind=deleteCatalogMatch[1],id=Number(deleteCatalogMatch[2]),b=await body(req),p=catalogDeletionPreview(db,kind,id);
+   if(!p.allowed||p.fingerprint!==b.fingerprint||p.name!==b.confirmation)throw Error('Confira a prévia e confirme o nome do cadastro. Não é possível excluir cadastros utilizados.');
+   const file=(await backups.create(db,'pre-change')).name;return json(res,200,{...catalogDelete(db,kind,id,b),backup:file});
   }
   if(path==='/api/accounts/order'&&method==='POST'){const b=await body(req);return json(res,200,{count:reorderAccounts(db,b.ids)});}
   if(path==='/api/balance-history'&&method==='GET')return json(res,200,balanceHistory(db,Object.fromEntries(url.searchParams)));
