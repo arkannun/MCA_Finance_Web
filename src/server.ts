@@ -1,6 +1,7 @@
 import {reportQuery,reportCsv} from './report-export.ts';
 import {buildReportPdf} from './report-pdf.ts';
 import {buildSpecializedPdf} from './specialized-pdf.ts';
+import {ledgerPresets,saveLedgerPreset,deleteLedgerPreset} from './ledger-presets.ts';
 import {householdOverview,saveHouseholdRule,deleteHouseholdRule} from './household.ts';
 import {automaticRules,findSuggestions,saveAutomaticRule,deleteAutomaticRules} from './db.ts';
 import {createServer} from 'node:http';
@@ -13,7 +14,7 @@ import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {BackupManager} from './backups.ts';
 import {NotificationManager,saveNotificationRule,deleteNotificationRule} from './notifications.ts';
-import {root,openDb,getLookups,transactions,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
+import {root,openDb,getLookups,transactions,transactionById,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
 import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,completeFuel,saveRecharge,deleteRecharge,saveFuelExtra,deleteFuelExtra} from './vehicles.ts';
@@ -170,7 +171,12 @@ const handler=async(req:any,res:any)=>{
    }
   }
   if(path==='/api/cards'&&method==='GET')return json(res,200,cardStatements(db,{period,months:url.searchParams.get('months')??12,base:url.searchParams.get('base')||'exibicao'}));
-  if(path==='/api/transactions'&&method==='GET')return json(res,200,transactions(db,url.searchParams.get('all')==='1'?undefined:period,display));
+  if(path==='/api/ledger-presets'&&method==='GET')return json(res,200,ledgerPresets(db));
+  if(path==='/api/ledger-presets'&&method==='POST')return json(res,201,saveLedgerPreset(db,await body(req)));
+  const ledgerPresetMatch=path.match(/^\/api\/ledger-presets\/([a-f0-9-]{36})$/);
+  if(ledgerPresetMatch&&method==='PUT')return json(res,200,saveLedgerPreset(db,await body(req),ledgerPresetMatch[1]));
+  if(ledgerPresetMatch&&method==='DELETE')return json(res,200,deleteLedgerPreset(db,ledgerPresetMatch[1]));
+  if(path==='/api/transactions'&&method==='GET')return json(res,200,transactions(db,url.searchParams.get('all')==='1'||url.searchParams.has('from')||url.searchParams.has('to')?undefined:period,display,url.searchParams.has('from')||url.searchParams.has('to')?{from:url.searchParams.get('from'),to:url.searchParams.get('to')}:undefined));
   if(path==='/api/transactions'&&method==='POST')return json(res,201,{ids:createTransaction(db,await body(req))});
   if(path==='/api/transactions/paid'&&method==='POST'){const b=await body(req);return json(res,200,{count:markPaid(db,b.ids,b.pago,b.pagamento)});}
   if(path==='/api/transactions/preview'&&method==='POST'){const b=await body(req);return json(res,200,selectionPreview(db,b.ids,b.scope));}
@@ -205,6 +211,7 @@ const handler=async(req:any,res:any)=>{
   if(recMatch&&method==='PUT')return json(res,200,{id:updateRecurrence(db,Number(recMatch[1]),await body(req))});
   if(recMatch&&method==='PATCH'){const b=await body(req);setRecurrenceActive(db,Number(recMatch[1]),b.ativo);return json(res,200,{ok:true});}
   let match=path.match(/^\/api\/transactions\/(\d+)$/);
+  if(match&&method==='GET')return json(res,200,transactionById(db,Number(match[1])));
   if(match&&method==='PUT')return json(res,200,{ids:updateTransaction(db,Number(match[1]),await body(req))});
   if(match&&method==='DELETE')return json(res,200,{count:deleteTransaction(db,Number(match[1]))});
   if(path==='/api/classification/preview'&&method==='POST')return json(res,200,classificationPreview(db,await body(req)));

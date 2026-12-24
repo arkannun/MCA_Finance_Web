@@ -10,7 +10,7 @@ import {createContext,runInContext} from 'node:vm';
 import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment,saveRecharge,saveFuelExtra} from '../src/vehicles.ts';
 import {worksOverview,saveWork,saveWorkRegistry,saveWorkExpense,saveWorkLocal} from '../src/works.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
-import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,cardAdvancePreview,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
+import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,transactions,cardAdvancePreview,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
 // and runtime exceptions in the actual application render functions.
 test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
@@ -52,6 +52,16 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  const twelve=nodes.find(x=>x.dataset.trendRange==='12');assert.equal(typeof twelve.onclick,'function');twelve.onclick();
  assert.equal((byId.get('flow-chart').innerHTML.match(/data-flow-month=/g)||[]).length,12);
  assert.match(byId.get('flow-readout').innerHTML,/Resultado/);
+ Object.assign(context,{demoLedger:transactions(db)});
+ runInContext("page='transactions';txRange='all';rows=demoLedger;filters=ledgerFilterDefaults();drawTransactions();wireDisplay()",context);
+ const ledgerHtml=byId.get('content').innerHTML;assert.match(ledgerHtml,/Filtros avançados/);assert.match(ledgerHtml,/Filtros salvos/);assert.match(ledgerHtml,/Parcelas futuras/);assert.match(ledgerHtml,/Subcategoria/);
+ assert.match(byId.get('tx-result-totals').innerHTML,/Transferências \(pares únicos\)/);assert.match(byId.get('tx-table').innerHTML,/aria-sort="descending"/);
+ byId.get('tx-advanced-filter').onclick();assert.match(byId.get('dialog-body').innerHTML,/Observação contém/);assert.match(byId.get('dialog-body').innerHTML,/Valor mínimo/);assert.equal(byId.get('save-modal').textContent,'Aplicar filtros');byId.get('dialog').close();
+ byId.get('select-filtered').onclick();assert.match(byId.get('selection-count').textContent,/selecionado/);assert.equal(byId.get('batch-edit').disabled,false);
+ byId.get('clear-selected').onclick();assert.equal(byId.get('batch-edit').disabled,true);
+ byId.get('tx-save-preset').onclick();assert.match(byId.get('dialog-body').innerHTML,/Nome/);byId.get('dialog').close();
+ byId.get('tx-shortcuts').onclick();assert.match(byId.get('dialog-body').innerHTML,/Shift \+ clique/);assert.match(byId.get('dialog-body').innerHTML,/F7/);byId.get('dialog').close();
+ runInContext("page='reports'",context);
  runInContext('drawFinancialReport(demoReport)',context);const reportHtml=byId.get('content').innerHTML;assert.match(reportHtml,/flow-chart-scroll/);assert.match(reportHtml,/Totais por categoria e subcategoria/);assert.match(reportHtml,/TOTAL GERAL/);assert.match(reportHtml,/Sem subcategoria/);
  assert.match(reportHtml,/Resultado acumulado/);assert.match(reportHtml,/Saldos de referência/);assert.match(reportHtml,/Variação por categoria/);assert.match(reportHtml,/Transferências entre contas/);assert.match(reportHtml,/Gerar PDF/);
  const reportTabs=nodes.filter(x=>x.dataset.reportTab);assert.equal(reportTabs.length,6);

@@ -2,7 +2,7 @@
 
 ## Marcos
 1. Base financeira v0.1: API autenticada, cópia SQLite, dashboard, CRUD básico, transferência atômica, parcelas, filtros, pagamentos em lote, CSV, impressão e backup.
-2. v0.2: competência mês/ano + lançamento automático + pagamento programado/efetivo por data, recorrência mensal/anual idempotente (automação opt-in), ações de grupo e lote, conversão, duplicação, unificação, alteração de competência e pagamentos. Pendentes: sugestões completas, equivalência de todos atalhos, filtros salvos, revisão de casos legados/integrados; testar operações da FrmCadLancamento.
+2. v0.2: competência mês/ano + lançamento automático + pagamento programado/efetivo por data, recorrência mensal/anual idempotente (automação opt-in), ações de grupo e lote, conversão, duplicação, unificação, alteração de competência e pagamentos. v0.18: filtros avançados, favoritos, atalhos contextuais e seleção de intervalo. Pendentes: sugestões completas e equivalência de atalhos específicos de outros cadastros, revisão de casos legados/integrados.
 3. Cadastros: v0.5 implementa edição de tipos de conta, ordenação, pesquisa, movimentação e mesclagem de categorias/subcategorias com prévia e backup. Pendentes logos/ícones, vinculação de transferências legadas e mapeamentos especializados. Importação Excel retirada do escopo por solicitação do proprietário.
 4. Cartões, contas, orçamentos e relatórios: v0.10 completa a etapa funcional de cartões com configuração do ciclo, compras, fechamento e conferência manual, pagamento parcial/adiantado/programado, realocação de transferências, antecipação de parcelas individuais ou proporcional e gráficos/CSV/PDF. Integração automática com operadora, alertas de orçamento e PDF dedicado ainda fora do escopo. Na v0.3, implementados orçamentos com períodos/vínculos, relatórios de intervalo comparativo por conta/categoria/subcategoria e exportação CSV. Na v0.4, adicionados detalhes de cartões por conta/competência, projeção de parcelas e formulário de transferência para pagamento; forma de pagamento retirada do lançamento. Na v0.6, relatório em árvore por categoria e subcategoria, com detalhamento, ordenação e impressão dos grupos.
 5. Investimentos: v0.7 implementa carteiras, ativos, movimentações, avulsos, vinculação/ignorar/restaurar, cálculo de preço médio, posição, resultados e cotações manuais. V0.8: consulta de cotações brapi/CoinGecko com fonte/data e preservação em falhas, CDI diário SGS 12 bruto por aporte sem eventos posteriores, gráfico de proventos recebidos. V0.9: evolução histórica pelo custo e proventos por carteira/ativo, ganhos e perdas, relatórios CSV/PDF, agendamento opt-in, CDI por lote com FIFO confirmado, vencimentos e IR/IOF estimados para regime informado, exclusão protegida de cadastros. Etapa funcional portada; validação com o usuário e recursos avançados (conciliação, históricos de cotações e contratos especiais) ficam fora desta entrega.
@@ -52,7 +52,7 @@ Oito testes automatizados: saldo, transferências, parcelamento, competência de
 43 testes automatizados aprovados, incluindo cálculo de custo e preço médio, venda/resgate, frações, proventos, cotação ausente, avulsos, referências e proteção do caixa, API autenticada e DOM simulado. Consulta sobre cópia temporária do banco legado sem alteração de registros ou vínculos. Não há migração de esquema de investimentos nesta versão. A renderização visual em Windows/celular ainda precisa de conferência.
 
 
-## Inventário de funcionalidades e paridade (v0.17)
+## Inventário de funcionalidades e paridade (v0.18)
 
 | Área original | Situação na web | Falta para paridade |
 |---|---|---|
@@ -64,7 +64,7 @@ Oito testes automatizados: saldo, transferências, parcelamento, competência de
 | Mensagens e configurações (FrmCadMensagens, FrmConfiguracoes) | Portado na v0.15: e-mail TLS e notificações Web Push opt-in, agenda, gestão de dispositivos, histórico técnico, backup/restauração pela interface | Validar entrega real no celular/e-mail e certificado Windows; auditoria administrativa completa |
 | Relatórios financeiros e exportações | v0.16: seis visões analíticas, filtros avançados, comparativos, saldos de referência, rankings, CSV por visão e PDF A4 dedicado | v0.17: seletor redesenhado e PDFs específicos de investimentos, veículos, obras e rateio; validar layout em uso real |
 | Rateio doméstico (FrmFeu) | Portado na v0.14: categorias/subcategorias, fixos, percentuais, vigências, gráficos, memória de cálculo e CSV/PDF | Validar seleção de classificações e parâmetros reais na instalação privada |
-| Lançamentos e recorrências | Portado em grande parte | Testar paridade de filtros, seleção, atalhos, valores legados, robustez das regras e saldos históricos |
+| Lançamentos e recorrências | v0.18: filtros do WinForms, favoritos compartilhados, seleção de intervalo, atalhos e apuração de resultados filtrados | Validar valores legados, atalhos específicos de outros módulos e saldos históricos em uso real |
 | Migração e segurança | Parcial | Validação final de paridade e testes reais de celular/Windows; HTTPS doméstico opcional e restauração segura implementados |
 
 Importação Excel não será reintroduzida a pedido do proprietário. A tela antiga de cadastro de dólar examinada contém apenas inicialização do formulário; não tratada como uma função completa.
@@ -82,7 +82,7 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 72 testes automatizados aprovados, incluindo seis novos testes de obras: períodos, grupo completo de parcelas, conflito de períodos, classificação, vínculos legados, avulsos, ignorados, encerramento/reabertura, exclusão protegida, antecipação de cartão em valores individuais e reconciliação com relatórios. Testes existentes de API e DOM simulado estendidos às operações e às seis abas de Obras. Consulta em cópia do banco original com comparação de hashes das tabelas e checagem de integridade; sem alteração dos dados existentes nem da origem. Os testes de atualização direta e por atualizador preservam o banco e a autenticação. Nenhuma migração de esquema: utiliza as tabelas originais e a tabela de configuração para vínculo manual. O layout no navegador real e a validação dos totais com o proprietário continuam necessários.
 
 ## Próximas entregas sugeridas
-1. Auditoria de paridade de lançamentos/recorrências/contas, filtros e atalhos, revisão de casos legados, validação final em Windows/celular.
+1. Auditoria de paridade de lançamentos/recorrências/contas e revisão de casos legados; validar os filtros e atalhos da v0.18 no Windows/celular.
 2. Auditoria administrativa de operações e conferência de integridade.
 3. Validar os alertas de orçamento v0.17 em canais reais; avaliar histórico real de cotações e integrações somente se solicitadas.
 
@@ -112,3 +112,7 @@ Importação Excel não será reintroduzida a pedido do proprietário. A tela an
 ## Validação v0.17
 
 115 testes aprovados, incluindo os 110 anteriores, quatro testes de PDFs especializados e um teste de alertas de orçamento com transporte simulado; os contratos da API e DOM simulados também foram ampliados. Relatórios analíticos e completos, com os mesmos cálculos das telas e paginação. Alertas opt-in por dois níveis e deduplicação persistente, privacidade e pausa; estado/configuração fora do banco financeiro. Sem migração adicional de esquema. PDFs sintéticos renderizados e conferidos. O navegador real, a entrega push/SMTP real e a paridade final ainda requerem validação no computador/celular do proprietário. Próxima etapa: auditoria administrativa e revisão de filtros, atalhos e legado.
+
+## Validação v0.18
+
+122 testes aprovados (115 anteriores + 7 novos), incluindo presets persistentes, validação e rejeição de entradas inválidas, API autenticada, DOM simulado, busca sem acentos com palavras combinadas, datas inclusivas/fuso horário, valores em centavos, consulta limitada por competência contábil/exibição, registros legados com exibição parcial, seleção em intervalo e proteção de itens fora do filtro, totais de transferências e atalhos por contexto. 108 consultas em cópia privada do banco original tiveram resultados equivalentes à seleção pelos campos de competência; integridade e registros financeiros intactos. Sem alteração de esquema; favoritos usam McaWebConfiguracao. A verificação visual e o comportamento das teclas no navegador do proprietário permanecem pendentes. Próxima etapa: auditoria administrativa e paridade final.

@@ -18,6 +18,14 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify({password:pw})});assert.equal(r.status,200);
  const cookie=r.headers.get('set-cookie')!.split(';')[0];const headers={'Content-Type':'application/json','Origin':origin,'Cookie':cookie};
  const call=(path:string,method='GET',body?:any)=>fetch(origin+'/api'+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
+ r=await fetch(origin+'/api/ledger-presets');assert.equal(r.status,401);
+ const presetState={filters:{q:'cafe',type:'2',note:'observação',parcel:'yes',minCents:100},range:'range',from:'2026-12',to:'2027-01',display:false,sort:{key:'Valor',dir:-1},pageSize:75};
+ r=await call('/ledger-presets','POST',{name:'Compras parceladas',state:presetState});assert.equal(r.status,201);const preset=(await r.json() as any);assert.equal(preset.state.filters.note,'observação');
+ r=await call('/ledger-presets');assert.equal((await r.json() as any[]).length,1);
+ r=await call('/ledger-presets','PUT',{name:'Inválido',state:presetState});assert.equal(r.status,404);
+ r=await call('/ledger-presets/'+preset.id,'PUT',{name:'Parcelas',state:{...presetState,range:'all'}});assert.equal(r.status,200);assert.equal((await r.json() as any).state.range,'all');
+ r=await call('/ledger-presets/'+preset.id,'DELETE');assert.equal(r.status,200);
+ r=await call('/ledger-presets');assert.deepEqual(await r.json(),[]);
  const lk=await (await call('/lookups')).json() as any;assert.equal(lk.accounts.length,3);
  r=await call('/dashboard');assert.equal(r.status,200);
  const summary=await r.json() as any;assert.ok(summary.receitas>0);
@@ -27,6 +35,9 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  const bulk={ids,scope:'selected',patch:{competencia:'2027-01',pagamento:'2027-01-13',valor:'100.25'}};
  r=await call('/transactions/bulk-preview','POST',bulk);assert.equal(r.status,200);const preview=await r.json() as any;assert.equal(preview.afterTotal,10025);
  r=await call('/transactions/bulk-apply','POST',{...bulk,fingerprint:preview.fingerprint});assert.equal(r.status,200);
+ r=await call('/transactions?from=2026-12&to=2027-01');assert.equal(r.status,200);assert.ok((await r.json() as any[]).some(l=>l.LancamentoId===ids[0]));
+ r=await call('/transactions?from=2027-01&to=2026-12');assert.equal(r.status,400);
+ r=await call('/transactions/'+ids[0]);assert.equal(r.status,200);assert.equal((await r.json() as any).LancamentoId,ids[0]);
  r=await call('/transactions?period=2027-01');assert.ok((await r.json() as any[]).some(l=>l.LancamentoId===ids[0]&&l.Mes===1&&l.Valor===100.25));
  r=await call('/budgets','POST',{nome:'Teste orçamento',valor:'200',tipo:3,inicio:'2027-01-01',contas:[lk.accounts[0].ContaId],categorias:[]});assert.equal(r.status,201);
  r=await call('/budgets?reference=2027-01-15');assert.equal(r.status,200);assert.equal((await r.json() as any[])[0].current.total,10025);

@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 echo =========================================
-echo MCA Finance Web - Atualizar versao 0.17.0
+echo MCA Finance Web - Atualizar versao 0.18.0
 echo =========================================
 echo Extraia este ZIP em uma pasta SEPARADA da instalacao atual.
 echo Feche o servidor antigo e demais instancias do MCA Finance Web.

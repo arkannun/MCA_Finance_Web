@@ -66,16 +66,26 @@ export function getLookups(db:DB){
 }
 const transactionSql=`SELECT l.*, c.NomeConta, c.Cor ContaCor, d.NomeConta Destino, cat.Nome Categoria, cat.Cor CategoriaCor, sub.Nome SubCategoria
  FROM Lancamentos l LEFT JOIN Contas c ON c.ContaId=l.ContaId LEFT JOIN Contas d ON d.ContaId=l.ContaDestinoId LEFT JOIN Categorias cat ON cat.CategoriaId=l.CategoriaId LEFT JOIN SubCategorias sub ON sub.SubCategoriaId=l.SubCategoriaId`;
-export function transactions(db:DB,period?:string,display=false){
+export function transactions(db:DB,period?:string,display=false,bounds?:{from:unknown,to:unknown}){
  const args:any[]=[];
  let where='';
- if(period){
+ const validDisplay='l.AnoExibicao BETWEEN 1900 AND 9999 AND l.MesExibicao BETWEEN 1 AND 12';
+ const y=display?'CASE WHEN '+validDisplay+' THEN l.AnoExibicao ELSE l.Ano END':'l.Ano',m=display?'CASE WHEN '+validDisplay+' THEN l.MesExibicao ELSE l.Mes END':'l.Mes';
+ if(bounds){
+  const from=month(bounds.from),to=month(bounds.to);if(from>to)throw Error('Intervalo de competências inválido.');
+  where=' WHERE (('+y+')*100+('+m+')) BETWEEN ? AND ?';args.push(Number(from.replace('-','')),Number(to.replace('-','')));
+ }else if(period){
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error('Competência inválida.');
-  const [y,m]=period.split('-').map(Number);
-  where=display?' WHERE COALESCE(l.AnoExibicao,l.Ano)=? AND COALESCE(l.MesExibicao,l.Mes)=?':' WHERE l.Ano=? AND l.Mes=?';
-  args.push(y,m);
+  const [year,monthNumber]=period.split('-').map(Number);
+  where=' WHERE ('+y+')=? AND ('+m+')=?';
+  args.push(year,monthNumber);
  }
  const today=localDate();return all(db,transactionSql+where+' ORDER BY l.DataCompetencia DESC,l.LancamentoId DESC',...args).map(l=>({...l,Pago:effectivePaid(l,today)?1:0}));
+}
+export function transactionById(db:DB,id:number){
+ if(!Number.isSafeInteger(id)||id<1)throw Error('Lançamento inválido.');
+ const l=one(db,transactionSql+' WHERE l.LancamentoId=?',id);if(!l)throw Error('Lançamento não encontrado.');
+ return {...l,Pago:effectivePaid(l,localDate())?1:0};
 }
 export function isOrigin(l:any){
  return l.TipoTransacao!==3 || l.LancamentoVinculadoId==null || l.LancamentoId<l.LancamentoVinculadoId;

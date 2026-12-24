@@ -1,18 +1,38 @@
-# MCA Finance Web — versão 0.17.0 (relatórios especializados e alertas de orçamento)
+# MCA Finance Web — versão 0.18.0 (filtros avançados, favoritos e atalhos)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.17.0)
+## Atualização direta (v0.18.0)
 
-Esta entrega corrige a janela de geração de PDF, acrescenta relatórios A4 dos módulos especializados e alertas de orçamento por e-mail e Web Push. Não há migração de esquema nem alteração de lançamentos; nenhuma configuração de HTTPS, credencial de e-mail, backup ou dispositivo inscrito é substituída. Não é necessário reimportar o banco.
+Esta entrega refina a lista de lançamentos, acrescenta filtros salvos compartilhados entre dispositivos e atalhos de teclado contextuais. Não há migração de esquema nem alteração de lançamentos; nenhuma configuração de HTTPS, credencial de e-mail, backup ou dispositivo inscrito é substituída. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.17.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.18.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.18 — Filtros avançados e atalhos
+
+### Lançamentos
+- Painel de filtros reorganizado para PC e celular; busca rápida sem distinção de maiúsculas ou acentos, por palavras combinadas em descrição, conta, destino, categoria, subcategoria, observação e tags.
+- Tipo, conta, categoria/subcategoria (inclusive sem classificação) e situação efetivada/programada. Os filtros de subcategoria acompanham a categoria selecionada.
+- **Filtros avançados (F7):** busca específica por descrição, observação e tag; conta destino; parcelado e recorrente (sim/não); faixa de valores (magnitude, em centavos); data de pagamento ou de lançamento com limites inclusivos. As datas são critérios adicionais e não modificam a competência contábil; registros sem a data escolhida são excluídos quando houver intervalo de datas.
+- Atalhos de período: mês atual, anterior, últimos 3/12 meses, ano completo, todas as competências; intervalo livre. **Parcelas futuras** seleciona todas as competências, despesas parceladas programadas, mantendo outros critérios. A consulta de intervalos é limitada no servidor: apenas as competências selecionadas são transmitidas.
+- Chips de filtros ativos removíveis, reset, totais da seleção filtrada (receitas, despesas, resultado, transferências contando uma vez cada par visível). Os totais da lista não são saldo bancário. A competência de exibição é destacada quando usada e a contábil original continua visível; CSV inclui os campos adicionais.
+- Ordenação crescente, decrescente ou ordem padrão por cabeçalho, indicação de direção, primeira/última página e tamanho configurável (20, 35, 75 ou 150).
+- Selecione por checkbox, página, todos os filtrados (limite de 1.000) ou **Shift + clique** para marcar/desmarcar o intervalo entre duas linhas na ordem filtrada, inclusive entre páginas. Alterações em filtros textuais preservam a seleção; se houver itens fora do filtro, o sistema mostra a quantidade, permite removê-los e pede confirmação antes de abrir uma operação em lote. Trocar competência, base, intervalo ou favorito limpa a seleção, por segurança. Nenhuma ação em lote é executada sem prévia/confirmação.
+
+### Filtros salvos
+No painel de Lançamentos, ajuste os critérios e clique em **Salvar filtro**. Escolha um nome; depois selecione-o na lista para reaplicar. **Gerenciar** aplica, renomeia, atualiza com os critérios atuais ou exclui apenas o favorito. A configuração inclui base, período, filtros, ordenação e tamanho de página; filtros de competência do cabeçalho são relativos ao mês selecionado na hora, já intervalos de datas/competências são fixos. Nomes não podem se repetir (incluindo variações sem acento). Até 40 favoritos. Os favoritos são guardados no SQLite local (McaWebConfiguracao), compartilhados entre clientes autenticados do mesmo servidor e incluídos no backup financeiro. Não são distribuídos no ZIP. Caso um cadastro tenha sido removido ou mesclado, o filtro indica o ID indisponível em vez de ampliar a busca silenciosamente.
+
+### Atalhos
+Botão **?** no cabeçalho; a lista contextual tem botões equivalentes no celular. F1 ou ?, ajuda; F9, novo lançamento; F2, edição de um lançamento visível e marcado; F3 ou Ctrl+Enter, salvar lançamento ou aplicar filtros; F4, recorrências; F5, atualizar a tela preservando filtros; F6, contas e saldos; F7, filtros avançados (ou foco em relatórios); F8, favoritos na lista; /, busca em lançamentos/relatórios; Esc, fechar janela sem salvar. Dentro de novo lançamento, Ctrl+Alt+D/R/T alterna despesa/receita/transferência, Ctrl+Alt+P foca o número de parcelas. Ctrl+D/R/T são mantidos como alternativas do C# dentro do formulário, mas alguns atalhos (especialmente Ctrl+T/R/D ou teclas de função) podem ser capturados pelo navegador/sistema. Ações destrutivas não possuem tecla de execução imediata; as confirmações existentes permanecem.
+
+### Validação v0.18
+122 testes automatizados aprovados, com novos cenários de persistência, duplicidade e validação de favoritos, busca por palavras e acentos, datas com fuso de São Paulo, centavos, competência de exibição (inclusive legado parcial), seleção por intervalo e confirmação de itens fora do filtro, transferências e atalhos contextualizados. API autenticada e teste DOM simulado ampliados. 108 consultas de período/base conferidas em cópia privada do banco original, integridade e registros financeiros preservados. Sem migração de esquema. A aparência e os atalhos no navegador real Windows/celular dependem de validação pelo proprietário.
 
 ## Novidades da v0.17 — Relatórios especializados e alertas de orçamento
 

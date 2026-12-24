@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.17.0
+# Manual de recursos — MCA Finance Web v0.18.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -190,3 +190,31 @@ As apurações usam centavos inteiros e o mesmo livro de lançamentos da aplica�
 - **Rateio doméstico → Gerar PDF:** confirme uma regra válida e salva para a competência. O relatório mostra participantes, percentuais, divisão em centavos, grupos, valores fixos/estornos e histórico de 12 competências.
 - Para PDFs detalhados maiores que 25 mil registros, reduza os filtros (quando disponíveis) ou utilize o CSV. Os botões de impressão continuam disponíveis.
 - **Orçamentos → Configurar alertas:** habilite apenas se desejar avisos; selecione primeiro nível (50–99%, padrão 80%), canais e privacidade. O segundo nível é 100%. A apuração usa o gasto efetivado + programado no período vigente. O sistema tenta cada nível uma vez por período/canal/destinatário; se o orçamento já chegou a 100%, envia apenas o aviso de limite. Veja o resultado em Notificações → Histórico técnico. Se o canal estiver desativado ou não configurado, não há envio. O envio externo precisa de servidor ligado e internet; a demonstração não envia. A configuração exige acesso local ou HTTPS.
+
+## Filtros e atalhos da lista de lançamentos (v0.18)
+
+1. Abra **Lançamentos**. Combine a competência (do cabeçalho, intervalo ou todas), busca por palavras sem acentos, tipo, conta, categoria/subcategoria e situação. A busca abrange também tags e observações.
+2. Clique **Filtros avançados** (F7). Informe, se necessário, descrição, observação, tag, destino, parcelado/recorrente, valores mínimo/máximo e período por pagamento ou lançamento (campos opcionais; datas inclusivas). Os valores são comparados pela magnitude e não substituem a competência. Use vírgula decimal: 1.234,56.
+3. Os chips removem critérios individuais. **Limpar filtros** retorna à competência do cabeçalho e ordenação padrão, mantendo a base contábil/exibição selecionada. A faixa de totais apura apenas os resultados visíveis. Transferências são contadas uma vez por par e excluídas do resultado.
+4. **Parcelas futuras** busca despesas parceladas programadas em todas as competências, mantendo os outros filtros. Marque as parcelas a adiantar e use **Editar seleção / antecipar** para prévia e confirmação de valores/competência. Shift+clique marca ou desmarca um intervalo; Selecionar filtrados inclui todos os resultados até 1.000, não apenas a página atual. Itens marcados fora do filtro são sinalizados; use Remover fora do filtro para descartá-los. Alterar período/base/favorito limpa a seleção.
+5. Clique no cabeçalho da coluna para alternar crescente, decrescente e ordem padrão. Altere a quantidade de linhas e navegue para primeira/última página. Em competência de exibição, a competência contábil original aparece abaixo se for diferente.
+6. **Salvar filtro** grava um favorito de consulta, sem editar lançamentos. Em **Gerenciar**, aplique, renomeie, atualize com o filtro atualmente montado ou exclua somente o favorito. Intervalos fixos são preservados; competência do cabeçalho acompanha o mês escolhido. Até 40 favoritos no banco local, acessíveis no PC e celular, incluídos em backups. Se uma categoria/conta for removida, o filtro continua restritivo e informa o cadastro indisponível.
+
+### Teclas (no navegador)
+| Tecla | Função |
+|---|---|
+| F1 ou ? | Guia de atalhos (também no botão ? do cabeçalho) |
+| F9 | Novo lançamento |
+| F2 | Editar um lançamento visível e marcado |
+| F3 / Ctrl+Enter | Salvar lançamento ou aplicar filtros avançados |
+| F4 / F6 | Recorrências / contas e saldos |
+| F5 | Atualizar mantendo filtros; não recarrega formulário aberto |
+| F7 | Filtros avançados na lista ou foco nos filtros do relatório |
+| F8 | Favoritos de lançamentos |
+| / | Focar a busca na lista ou em relatórios |
+| Ctrl+Alt+D/R/T | Alternar tipo de novo lançamento (Ctrl+D/R/T legados são alternativas) |
+| Ctrl+Alt+P | Focar quantidade de parcelas |
+| Shift+clique | Seleção por intervalo |
+| Esc | Fechar janela sem salvar |
+
+Atalhos não são garantidos quando o navegador ou sistema operacional intercepta as teclas; sempre há botões equivalentes. Nenhuma exclusão é executada por uma tecla, nem operações em lote gravadas sem prévia.
