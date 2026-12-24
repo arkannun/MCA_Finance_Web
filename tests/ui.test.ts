@@ -1,3 +1,4 @@
+import {balanceHistory,ledgerReview} from '../src/balance-history.ts';
 import {AuditStore,auditRoute} from '../src/audit.ts';
 import {NotificationManager,saveNotificationRule} from '../src/notifications.ts';
 import {BackupManager} from '../src/backups.ts';
@@ -169,6 +170,12 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(typeof byId.get('house-csv').onclick,'function');
  runInContext('drawCategories()',context);assert.match(byId.get('content').innerHTML,/Mesclar categorias/);
  runInContext('drawAccounts(demoAccounts)',context);assert.match(byId.get('content').innerHTML,/Tipos de conta/);
+ Object.assign(context,{balanceDemo:balanceHistory(db,{base:'competencia',from:'2020-01',to:'2020-12'}),reviewDemo:ledgerReview(db)});
+ runInContext('drawBalanceHistory(balanceDemo)',context);
+ assert.match(byId.get('content').innerHTML,/Fechamento projetado/);assert.match(byId.get('content').innerHTML,/Demonstrativo por conta/);assert.equal(typeof byId.get('balance-form').onsubmit,'function');assert.equal(typeof byId.get('balance-csv').onclick,'function');
+ runInContext('drawLedgerReview(reviewDemo)',context);
+ assert.match(byId.get('content').innerHTML,/Nenhum lançamento será criado/);assert.match(byId.get('content').innerHTML,/Transferência sem vínculo/);assert.equal(typeof byId.get('review-kind').onchange,'function');
+
  const notifications=new NotificationManager(tmp,true);
  try{saveNotificationRule(db,{title:'Lembrete de teste',message:'& <teste>',kind:'monthly',start:'2026-01-01',time:'09:00',active:true,email:true,push:true});
  Object.assign(context,{noticeDemo:{...notifications.overview(db),secure:true}});

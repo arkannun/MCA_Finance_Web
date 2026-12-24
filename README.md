@@ -1,18 +1,33 @@
-# MCA Finance Web — versão 0.19.0 (auditoria administrativa)
+# MCA Finance Web — versão 0.20.0 (saldos históricos e conferência de dados)
 
 **Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
 
-## Atualização direta (v0.19.0)
+## Atualização direta (v0.20.0)
 
-Esta entrega acrescenta a auditoria administrativa a todos os recursos da v0.18. O servidor cria automaticamente um banco separado de auditoria dentro de `data`. Não há migração do esquema financeiro nem alteração de lançamentos; a configuração de HTTPS, credenciais, backups, favoritos e dispositivos inscritos são preservados. Não é necessário reimportar o banco.
+Esta entrega acrescenta a consulta de saldos históricos e conferência de dados legados à v0.19, mantendo a auditoria. Não há migração de esquema nem alteração de lançamentos, configurações de HTTPS, credenciais, backups, favoritos ou dispositivos inscritos. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.19.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v0.20.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v0.20 — Saldos históricos e conferência de dados
+
+A revisão de paridade com o WinForms identificou a ausência de uma consulta dedicada ao saldo acumulado por conta até uma competência. A nova tela **Saldos por período** (também pelo botão em Contas) implementa essa função com apuração adicional por dia de pagamento e competência de exibição.
+
+- Escolha a base, intervalo (até 60 meses), conta ou escopo: todas, ativas ou exibidas no painel. Pagamento aceita dias exatos inclusive; competência/exibição aceita mês e ano. Atalhos de mês e ano atual.
+- Indicadores de abertura efetiva, movimento líquido efetivo, fechamento efetivo e projetado. Gráfico com evolução das duas curvas e demonstrativos por conta e mês, mostrando receitas, despesas e transferências recebidas/enviadas.
+- Abertura = saldo inicial cadastrado + movimento anterior ao intervalo. Fechamento = abertura + movimento do intervalo. Efetivo usa a data de pagamento até hoje (ou situação legada na ausência de data válida, nas bases de competência); projetado inclui os registros programados até o fim do intervalo. Uma transferência vinculada é apurada uma vez a partir da origem, com crédito na conta destino. Se as duas contas estiverem no escopo, o movimento líquido consolidado da transferência é zero.
+- A visão por competência não equivale a um extrato de caixa histórico: um pagamento realizado hoje pode atualizar retrospectivamente o efetivo na competência passada. Para conferir um saldo por data, escolha pagamento. Não há data de referência do saldo inicial no cadastro original. Registros sem data válida na base são sinalizados e excluídos dessa apuração. Datas inválidas de pagamento e competências de exibição incompletas usam a mesma regra de interpretação também nos relatórios.
+- Exportação CSV do demonstrativo por conta ou mês, gerada no servidor e registrada na auditoria. Impressão pelo navegador; não é um PDF dedicado.
+- Aba **Conferência de dados**: lista paginada e filtros por transferências sem vínculo ou com par divergente, data de pagamento inválida/ausente, competência inválida, competência de exibição parcial e subcategoria incompatível. Os registros são identificados por ID, descrição, conta, valor e orientações. A consulta é somente leitura; transferência antiga de ponta única pode ser legítima. Não faz pareamento automático, deduplicação ou ajuste de valores.
+- Manteve-se a preferência do usuário de não importar Excel e de não preencher forma de pagamento ou situação paga manualmente.
+
+### Validação v0.20
+132 testes automatizados aprovados (seis novos testes específicos e ampliação da API/DOM simulado). Conferência em 243 combinações de mês, base e escopo em cópia privada do banco original: valores coincidentes com o relatório financeiro, evolução mensal compatível com os saldos e identificadores/registros preservados. A verificação não comprova equivalência byte a byte do cálculo do C# original (que usa o campo Pago e possui diferenças de tratamento de transferências); a versão web preserva as regras solicitadas pelo proprietário. O banco original permaneceu intacto. Navegador Windows/celular ainda precisa de teste real.
 
 ## Novidades da v0.19 — Auditoria administrativa
 

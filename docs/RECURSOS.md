@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.19.0
+# Manual de recursos — MCA Finance Web v0.20.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -228,3 +228,15 @@ Atalhos não são garantidos quando o navegador ou sistema operacional intercept
 - São monitoradas as ações administrativas e financeiras reconhecidas pelo servidor. Consultas normais, simulações/prévias e CSVs gerados apenas pelo navegador ficam de fora. Operações automáticas de recorrência, backup e cotações registram resultados reais em melhor esforço; verifique o histórico de entregas em Notificações.
 - Os bancos `data/audit.db` e `data/audit-demo.db` são independentes do SQLite financeiro. Restaurações não apagam o histórico administrativo. Para copiar a auditoria, encerre todas as instâncias, copie o banco e arquivos associados (`-wal`, `-shm`, se existirem), ou exporte CSV. Mantenha-os privados. Não há botão de exclusão do histórico. O servidor é de uso pessoal; a origem não identifica uma pessoa ou dispositivo individual, e o histórico não é inviolável contra acesso direto ao disco.
 - O histórico começa quando a versão 0.19 é instalada.
+
+
+## Saldos por período (v0.20)
+1. Clique em **Saldos por período**, no menu ou em Contas. Escolha a base: pagamento (intervalo de dias inclusivo), competência contábil ou de exibição (intervalo de meses). Até 60 meses.
+2. Escolha todas as contas, ativas ou ativas exibidas no painel; opcionalmente uma conta do escopo. Mês atual e Ano atual preenchem o intervalo; clique em Consultar saldos para aplicar.
+3. Confira abertura, movimento e fechamento; diferencie efetivo (pagamento até hoje) de projetado (inclui programados dentro do período). Para registros legados sem data válida, a base por competência mantém a situação original quando necessário; a base pagamento exclui esses registros e exibe aviso. Transferências não são receita nem despesa e se compensam se origem e destino estiverem no conjunto.
+4. A tabela por conta inclui saldo inicial cadastrado, abertura efetiva e projetada, receitas, despesas, transferências recebidas/enviadas, movimento líquido e fechamento efetivo e projetado. Mesmo contas sem movimentação podem aparecer. O detalhamento mensal e o gráfico somam as contas selecionadas; em início/fim parcial, somente os dias filtrados.
+5. Exportar CSV gera dados da consulta aplicada, em centavos convertidos para reais, com metadados e proteção contra fórmulas em texto. A exportação aparece na auditoria. Imprimir visão usa a impressão do navegador.
+6. O saldo inicial cadastrado do sistema original não tem uma data de referência: é tratado como anterior a todos os registros. A situação efetiva por competência usa pagamentos até hoje, não uma fotografia imutável do passado. Para saldo de uma data específica use a base pagamento e finalize nessa data. Não confundir com conciliação de extrato externo.
+
+## Conferência de dados
+Acesse **Saldos por período → Conferência de dados**. Escolha todos os apontamentos ou um tipo: transferência sem vínculo, par divergente, data inválida/ausente, competência inválida, exibição incompleta ou classificação incompatível. Uma transferência com vínculo recíproco divergente é exibida uma vez, identificada pelo menor ID. Uma transferência sem vínculo pode ser registro histórico legítimo e permanece contabilizada como origem única. Os critérios não comprovam que um lançamento é duplicado. A consulta não altera o banco nem corrige automaticamente; compare o ID e a descrição com o extrato e com Lançamentos. Se necessário, faça backup antes de uma edição manual. Não use este verificador como prova de que todas as integrações estão livres de problemas.

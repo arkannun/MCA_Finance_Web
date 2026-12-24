@@ -1,3 +1,4 @@
+import {balanceHistory,balanceCsv,ledgerReview} from './balance-history.ts';
 import {AuditStore,auditRoute,auditSource} from './audit.ts';
 import {reportQuery,reportCsv} from './report-export.ts';
 import {buildReportPdf} from './report-pdf.ts';
@@ -245,6 +246,12 @@ const handler=async(req:any,res:any)=>{
    return json(res,200,{...classificationApply(db,b),backup:file});
   }
   if(path==='/api/accounts/order'&&method==='POST'){const b=await body(req);return json(res,200,{count:reorderAccounts(db,b.ids)});}
+  if(path==='/api/balance-history'&&method==='GET')return json(res,200,balanceHistory(db,Object.fromEntries(url.searchParams)));
+  if(path==='/api/balance-history/export'&&method==='GET'){
+   const q=Object.fromEntries(url.searchParams),data=Buffer.from(balanceCsv(balanceHistory(db,q),q.view||'accounts'),'utf8');
+   res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="MCA-Saldos.csv"','Content-Length':data.length,'Cache-Control':'no-store'});res.end(data);return;
+  }
+  if(path==='/api/ledger-review'&&method==='GET')return json(res,200,ledgerReview(db,Object.fromEntries(url.searchParams)));
   if(path==='/api/accounts'&&method==='GET')return json(res,200,accountBalances(db));
   if(path==='/api/accounts'&&method==='POST')return json(res,201,{id:saveAccount(db,await body(req))});
   match=path.match(/^\/api\/accounts\/(\d+)$/);

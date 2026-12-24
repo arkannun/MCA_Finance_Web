@@ -16,6 +16,8 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  let r=await fetch(origin+'/api/dashboard');assert.equal(r.status,401);
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':'http://evil.invalid'},body:JSON.stringify({password:pw})});assert.equal(r.status,403);
  r=await fetch(origin+'/api/audit');assert.equal(r.status,401);
+ r=await fetch(origin+'/api/balance-history');assert.equal(r.status,401);
+ r=await fetch(origin+'/api/ledger-review');assert.equal(r.status,401);
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify({password:'wrong-audit-secret'})});assert.equal(r.status,401);
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify({password:pw})});assert.equal(r.status,200);
  const cookie=r.headers.get('set-cookie')!.split(';')[0];const headers={'Content-Type':'application/json','Origin':origin,'Cookie':cookie};
@@ -31,6 +33,13 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  const lk=await (await call('/lookups')).json() as any;assert.equal(lk.accounts.length,3);
  r=await call('/dashboard');assert.equal(r.status,200);
  const summary=await r.json() as any;assert.ok(summary.receitas>0);
+ r=await call('/balance-history?base=competencia&from=2026-01&to=2027-01');assert.equal(r.status,200);const balances=await r.json() as any;assert.equal(balances.items.length,3);assert.equal(balances.monthly.length,13);
+ assert.equal(balances.monthly.at(-1).closing,balances.sum.closing);assert.equal(balances.sum.transferIn,balances.sum.transferOut);
+ r=await call('/balance-history/export?base=competencia&from=2026-01&to=2027-01&view=accounts');assert.equal(r.status,200);assert.match(await r.text(),/Fechamento efetivo/);
+ r=await call('/audit?area=accounts');assert.equal(r.status,200);assert.ok((await r.json() as any).items.some((x:any)=>x.action==='Exportar saldos por período'&&x.result==='ok'));
+ r=await call('/ledger-review');assert.equal(r.status,200);assert.ok((await r.json() as any).counts);
+ r=await call('/balance-history?from=2026-02-31&to=2026-03-01');assert.equal(r.status,400);
+
  r=await call('/transactions','POST',{tipo:2,valor:'123.45',conta:lk.accounts[0].ContaId,categoria:lk.categories[0].CategoriaId,descricao:'Teste API',competencia:'2026-12-22',pago:false});assert.equal(r.status,201);const ids=(await r.json() as any).ids;
  r=await call('/transactions/paid','POST',{ids,pago:true,pagamento:'2026-12-22'});assert.equal(r.status,200);
  const rows=await (await call('/transactions?period=2026-12')).json() as any[];assert.equal(rows.find(x=>x.LancamentoId===ids[0]).Pago,1);assert.equal(rows.find(x=>x.LancamentoId===ids[0]).FormaPagamento,8);

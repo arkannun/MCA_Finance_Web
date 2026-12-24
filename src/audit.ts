@@ -57,6 +57,7 @@ for(const [path,label] of Object.entries({workers:'trabalhador',categories:'cate
 route('household','PUT','household/rules','Editar regra de rateio');
 route('household','DELETE','household/rules','Excluir regra de rateio');
 route('reports','GET','report/export','Exportar relatório financeiro');
+route('accounts','GET','balance-history/export','Exportar saldos por período');
 route('reports','GET','report/specialized','Exportar relatório especializado');
 for(const [method,path,action] of [['POST','backup','Criar backup'],['PUT','backups/policy','Configurar backups automáticos'],['GET','backups/download','Baixar backup'],['POST','backups/import','Importar backup'],['POST','backups/delete','Excluir backup'],['POST','backups/restore','Restaurar banco financeiro']])route('backups',method,path,action);
 for(const [method,path,action] of [['PUT','email','Configurar e-mail'],['PUT','push','Configurar notificações push'],['POST','devices','Inscrever dispositivo'],['DELETE','devices/'+uuid,'Remover dispositivo'],['POST','test-email','Testar e-mail'],['POST','test-push','Testar notificação push'],['POST','rules','Cadastrar lembrete'],['PUT','rules/'+uuid,'Editar lembrete'],['DELETE','rules/'+uuid,'Excluir lembrete']])route('notifications',method,'notifications/'+path,action);

@@ -11,7 +11,10 @@ export type DB = DatabaseSync;
 export const root = resolve(import.meta.dirname,'..');
 export const iso = () => new Date().toISOString();
 export const localDate = () => new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
-export function effectivePaid(row:any, today=localDate()){const d=String(row.DataPagamento||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)?d<=today:!!row.Pago;}
+export function ledgerDay(value:unknown){const s=String(value??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(s)||Number(s.slice(0,4))<1900)return '';const d=new Date(s+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s?s:'';}
+export function ledgerMonth(y:unknown,m:unknown){return Number.isInteger(y)&&Number(y)>=1900&&Number(y)<=9999&&Number.isInteger(m)&&Number(m)>=1&&Number(m)<=12?String(y)+'-'+String(m).padStart(2,'0'):'';}
+export function ledgerPeriod(row:any,basis:string){return basis==='pagamento'?ledgerDay(String(row.DataPagamento??'').slice(0,10)):basis==='exibicao'?(ledgerMonth(row.AnoExibicao,row.MesExibicao)||ledgerMonth(row.Ano,row.Mes)):ledgerMonth(row.Ano,row.Mes);}
+export function effectivePaid(row:any, today=localDate()){const d=ledgerPeriod(row,'pagamento');return d?d<=today:!!row.Pago;}
 export const localTimestamp = () => new Date().toLocaleString('sv-SE',{timeZone:'America/Sao_Paulo',hourCycle:'h23'}).replace(' ','T');
 export const moneyCents = (value:unknown) => {
  const s=String(value ?? '').trim();
@@ -624,7 +627,7 @@ export function financialReport(db:DB,b:any){
  const eligible=(id:any)=>{const a=accountMap.get(id);return !!a&&(!account||id===account)&&(scope==='all'||!!a.Ativo&&(scope!=='dashboard'||!!a.MostrarNoDashBoard));};
  if(account&&!eligible(account))throw Error('A conta selecionada está fora do escopo escolhido.');
  const included=(l:any)=>eligible(l.ContaId)||l.TipoTransacao===3&&eligible(l.ContaDestinoId);
- const from=(l:any)=>{const raw=basis==='pagamento'?String(l.DataPagamento||'').slice(0,7):basis==='exibicao'?(rowInput(l).exibicao||rowInput(l).competencia):rowInput(l).competencia;return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw)?raw:'';};
+ const from=(l:any)=>ledgerPeriod(l,basis).slice(0,7);
  const allRows=transactions(db).filter(isOrigin).map(l=>({...l,period:from(l),amount:Math.abs(fromDb(l.Valor))}));
  const match=(l:any)=>included(l)&&
   (!category||l.TipoTransacao!==3&&(category==='none'?l.CategoriaId==null:l.CategoriaId===category))&&
