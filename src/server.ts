@@ -1,6 +1,7 @@
+import {systemDiagnostics} from './diagnostics.ts';
 import {getCatalogImage} from './catalog-images.ts';
 import {catalogDeletionPreview,catalogDelete,catalogCsv} from './catalog-deletion.ts';
-import {balanceHistory,balanceCsv,ledgerReview} from './balance-history.ts';
+import {balanceHistory,balanceCsv,ledgerReview,ledgerReviewCsv} from './balance-history.ts';
 import {AuditStore,auditRoute,auditSource} from './audit.ts';
 import {reportQuery,reportCsv} from './report-export.ts';
 import {buildReportPdf} from './report-pdf.ts';
@@ -18,7 +19,7 @@ import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {BackupManager} from './backups.ts';
 import {NotificationManager,saveNotificationRule,deleteNotificationRule} from './notifications.ts';
-import {root,openDb,getLookups,transactions,transactionById,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
+import {ruleDeletionPreview,ruleDeletionApply,duplicateSuggestionGroups,suggestionMergePreview,suggestionMergeApply,legacyTransferPreview,legacyTransferApply,root,openDb,getLookups,transactions,transactionById,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
 import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,completeFuel,saveRecharge,deleteRecharge,saveFuelExtra,deleteFuelExtra} from './vehicles.ts';
@@ -210,6 +211,12 @@ const handler=async(req:any,res:any)=>{
   if(path==='/api/transactions/bulk-apply'&&method==='POST')return json(res,200,bulkEditApply(db,await body(req)));
   if(path==='/api/budgets/alerts'&&method==='GET')return json(res,200,{...notifier.budgetSettings(),secure:protectedConnection(req)});
   if(path==='/api/budgets/alerts'&&method==='PUT'){requireProtected(req);return json(res,200,notifier.saveBudgetSettings(await body(req)));}
+  const deleteRuleMatch=path.match(/^\/api\/(budgets|recurrences)\/(\d+)\/delete-preview$/);
+  if(deleteRuleMatch&&method==='GET')return json(res,200,ruleDeletionPreview(db,deleteRuleMatch[1],Number(deleteRuleMatch[2])));
+  const deleteRule=path.match(/^\/api\/(budgets|recurrences)\/(\d+)$/);
+  if(deleteRule&&method==='DELETE'){const kind=deleteRule[1],id=Number(deleteRule[2]),b=await body(req),p=ruleDeletionPreview(db,kind,id);
+   if(!p.allowed||p.fingerprint!==b.fingerprint||p.name!==b.confirmation)throw Error('Confira a prévia e confirme o nome da regra.');
+   const file=(await backups.create(db,'pre-change')).name;return json(res,200,{...ruleDeletionApply(db,kind,id,b),backup:file});}
   if(path==='/api/budgets'&&method==='GET')return json(res,200,listBudgets(db,url.searchParams.get('reference')||localDate()));
   if(path==='/api/budgets'&&method==='POST')return json(res,201,{id:saveBudget(db,await body(req))});
   const budgetMatch=path.match(/^\/api\/budgets\/(\d+)$/);
@@ -272,6 +279,18 @@ const handler=async(req:any,res:any)=>{
    const q=Object.fromEntries(url.searchParams),data=Buffer.from(balanceCsv(balanceHistory(db,q),q.view||'accounts'),'utf8');
    res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="MCA-Saldos.csv"','Content-Length':data.length,'Cache-Control':'no-store'});res.end(data);return;
   }
+  if(path==='/api/ledger-review/export'&&method==='GET'){
+   const data=Buffer.from(ledgerReviewCsv(db,Object.fromEntries(url.searchParams)),'utf8');
+   res.writeHead(200,{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="MCA-Conferencia.csv"','Content-Length':data.length,'Cache-Control':'no-store'});res.end(data);return;
+  }
+  const normalizeTransfer=path.match(/^\/api\/ledger-review\/transfer\/(\d+)$/);
+  if(normalizeTransfer&&method==='GET')return json(res,200,legacyTransferPreview(db,Number(normalizeTransfer[1])));
+  if(normalizeTransfer&&method==='POST'){
+   const id=Number(normalizeTransfer[1]),b=await body(req),p=legacyTransferPreview(db,id);
+   if(!p.allowed||b.fingerprint!==p.fingerprint||b.confirmation!==String(id))throw Error('Confirme a prévia válida antes de regularizar.');
+   const file=(await backups.create(db,'pre-change')).name;return json(res,200,{...legacyTransferApply(db,id,b),backup:file});
+  }
+  if(path==='/api/diagnostics'&&method==='GET'){const p=backups.list();return json(res,200,systemDiagnostics(db,{version:JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version,demo,protected:protectedConnection(req),backupCount:p.items.length,lastBackup:p.items[0]?.created??null,scheduled:p.policy.enabled}));}
   if(path==='/api/ledger-review'&&method==='GET')return json(res,200,ledgerReview(db,Object.fromEntries(url.searchParams)));
   if(path==='/api/accounts'&&method==='GET')return json(res,200,accountBalances(db));
   if(path==='/api/accounts'&&method==='POST')return json(res,201,{id:saveAccount(db,await body(req))});
@@ -287,6 +306,13 @@ const handler=async(req:any,res:any)=>{
   match=path.match(/^\/api\/types\/(\d+)$/);
   if(match&&method==='PUT')return json(res,200,{id:saveAccountType(db,await body(req),Number(match[1]))});
   if(path==='/api/suggestions'&&method==='GET')return json(res,200,findSuggestions(db,url.searchParams.get('q')));
+  if(path==='/api/automatic-rules/duplicates'&&method==='GET')return json(res,200,duplicateSuggestionGroups(db));
+  if(path==='/api/automatic-rules/merge-preview'&&method==='POST')return json(res,200,suggestionMergePreview(db,await body(req)));
+  if(path==='/api/automatic-rules/merge-apply'&&method==='POST'){
+   const b=await body(req),p=suggestionMergePreview(db,b);
+   if(b.fingerprint!==p.fingerprint||b.confirmation!==p.keep.Descricao)throw Error('Confira a prévia e confirme a descrição mantida.');
+   const file=(await backups.create(db,'pre-change')).name;return json(res,200,{...suggestionMergeApply(db,b),backup:file});
+  }
   if(path==='/api/automatic-rules'&&method==='GET')return json(res,200,automaticRules(db));
   if(path==='/api/automatic-rules'&&method==='POST')return json(res,201,{id:saveAutomaticRule(db,await body(req))});
   if(path==='/api/automatic-rules/delete'&&method==='POST')return json(res,200,deleteAutomaticRules(db,(await body(req)).ids));

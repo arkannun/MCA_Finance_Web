@@ -26,6 +26,8 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
   addEventListener(){}
   focus(){}
   scrollIntoView(){}
+  querySelectorAll(_selector:string){return [];}
+  querySelector(_selector:string){return null;}
   open=false;hidden=false;
   showModal(){this.open=true;}
   close(){this.open=false;}
@@ -152,6 +154,16 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext("vehTab='charge';drawVehicles(electricDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Km por carga/);assert.match(byId.get('veh-body').innerHTML,/40 km/);assert.match(byId.get('veh-body').innerHTML,/Exportar CSV/);
  runInContext("vehTab='report';drawVehicles(electricDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Recargas elétricas/);
  runInContext("drawAutomaticRules(rulesDemo)",context);assert.match(byId.get('rule-list').innerHTML,/Posto demonstração/);assert.equal(typeof byId.get('rule-new').onclick,'function');
+ assert.equal(typeof byId.get('rule-duplicates').onclick,'function');
+ Object.assign(context,{fetch:async(path:string)=>{if(path.includes('/lookups'))return {ok:true,json:async()=>getLookups(db)};if(path.includes('/suggestions'))return {ok:true,json:async()=>automaticRules(db).filter(x=>x.Descricao==='Posto demonstração')};throw Error(path);}});
+ await runInContext("transactionDialog(null,{recurring:true})",context);
+ assert.match(byId.get('dialog-body').innerHTML,/Criar recorrência junto/);assert.equal(byId.get('tx-repeat').checked,true);assert.equal(byId.get('tx-parcel-count').disabled,true);
+ byId.get('tx-repeat').checked=false;byId.get('tx-repeat').onchange();assert.equal(byId.get('tx-parcel-count').disabled,false);
+ byId.get('tx-desc').value='posto';byId.get('tx-desc').oninput();await new Promise(r=>setTimeout(r,200));
+ assert.match(byId.get('suggestions').innerHTML,/Posto demonstração/);const key=(k:string)=>({key:k,preventDefault(){},stopPropagation(){}});
+ byId.get('tx-desc').onkeydown(key('ArrowDown'));byId.get('tx-desc').onkeydown(key('Enter'));
+ assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('suggestion-feedback').textContent,/Sugestão aplicada/);
+ byId.get('dialog').close();
  assert.match(runInContext("fuelCaptureHtml()",context),/Odômetro no abastecimento/);
 
 
@@ -180,7 +192,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext('drawBalanceHistory(balanceDemo)',context);
  assert.match(byId.get('content').innerHTML,/Fechamento projetado/);assert.match(byId.get('content').innerHTML,/Demonstrativo por conta/);assert.equal(typeof byId.get('balance-form').onsubmit,'function');assert.equal(typeof byId.get('balance-csv').onclick,'function');
  runInContext('drawLedgerReview(reviewDemo)',context);
- assert.match(byId.get('content').innerHTML,/Nenhum lançamento será criado/);assert.match(byId.get('content').innerHTML,/Transferência sem vínculo/);assert.equal(typeof byId.get('review-kind').onchange,'function');
+ assert.match(byId.get('content').innerHTML,/A consulta não altera dados/);assert.match(byId.get('content').innerHTML,/Transferência sem vínculo/);assert.equal(typeof byId.get('review-kind').onchange,'function');
 
  const notifications=new NotificationManager(tmp,true);
  try{saveNotificationRule(db,{title:'Lembrete de teste',message:'& <teste>',kind:'monthly',start:'2026-01-01',time:'09:00',active:true,email:true,push:true});

@@ -1,18 +1,32 @@
-# MCA Finance Web — versão 0.21.0 (logos, ícones e cadastros protegidos)
+# MCA Finance Web — versão 1.0.0
 
-**Aplicação em desenvolvimento.** Controle financeiro pessoal para computador e celular na rede doméstica. Esta versão amplia a migração do sistema Windows Forms, sem substituir seus dados originais. Nenhum banco pessoal ou credencial é distribuído.
+**Primeira versão funcional completa para homologação pelo proprietário.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
 
-## Atualização direta (v0.21.0)
+## Atualização direta (v1.0.0)
 
-Esta entrega acrescenta imagens personalizadas, exclusão protegida e exportação dos cadastros. Na primeira abertura, o servidor cria automaticamente a tabela adicional de imagens, sem reescrever lançamentos, configurações de HTTPS, credenciais, backups, favoritos ou dispositivos inscritos. Não é necessário reimportar o banco.
+Esta entrega conclui os refinamentos de sugestões, recorrências, atalhos, exclusão de regras e revisão assistida. O servidor cria a tabela adicional McaSugestaoUso na primeira abertura (e as migrações anteriores, se necessárias), sem reescrever lançamentos, configurações HTTPS, credenciais, favoritos, backups ou dispositivos inscritos. Não é necessário reimportar o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v0.21.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v1.0.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v1.0 — fechamento do escopo de migração
+
+- Sugestões personalizadas no formulário de lançamento, com busca por trechos/palavras sem acentos, relevância e prioridade de último uso efetivamente salvo, prévia da classificação e contas, navegação por setas e Enter, opção de clicar/tocar. Correspondência exata única aplica os campos enquanto o foco estiver na descrição; variantes ambíguas precisam de escolha. Sugestões não preenchem contas inativas, não apagam valores ou datas e respeitam a conta de origem fixada pelo filtro quando não for transferência. Descrições de parcelas geradas não são aprendidas como sugestões.
+- Revisão de duplicadas em Categorias automáticas: agrupa variantes de maiúsculas/acentos/espaços, mostra os dados das regras, permite escolher a que fica, gera prévia e exige confirmação e backup. A mescla altera apenas regras, nunca o histórico.
+- Novo lançamento recorrente pode ser criado numa única operação com regra mensal ou anual. A competência original não se repete, os próximos períodos são gerados pelas rotinas existentes e a transação inteira é revertida se a regra for inválida. Não combina com parcelamento nem ciclo automático de fatura. O usuário pode editar, pausar, reativar ou excluir definitivamente a regra após conferência, confirmação e backup, mantendo os lançamentos anteriores. Também é possível excluir apenas a definição de um orçamento e seus vínculos, preservando os lançamentos.
+- Atalhos contextuais: F9 para novo cadastro nas telas de contas, categorias, sugestões e recorrências; F2 para edição pelo botão em foco ou seleção visível de lançamento; F3/Ctrl+Enter para formulários suportados; F8 para filtros salvos/mesclas; / para pesquisa contextual; Ctrl+Alt+M (ou Ctrl+M) para recorrência; Ctrl+Alt+P (ou Ctrl+P) para parcelas; Ctrl+Shift+S para saldos por período. Botões equivalentes no celular. Teclas reservadas pelo navegador/SO podem ser interceptadas.
+- Conferência de dados: CSV dos apontamentos, abertura de lançamento a partir da lista e regularização **opcional** de transferência antiga simples de ponta única. O usuário consulta o extrato, confirma o ID e o sistema cria uma contraparte vinculada com backup e rechecagem. O registro original/valor/data e o saldo apurado são preservados; somente vínculos e data de modificação da origem mudam. Candidatos espelhados, referências, data/classificação inválida ou grupos ambíguos bloqueiam a operação. Pares inconsistentes não são corrigidos automaticamente, nem editados como se fossem pares válidos.
+- Configurações → Verificar instalação: diagnóstico somente leitura da integridade SQLite, tabelas esperadas, referências, apontamentos, existência de backups, agendamento e conexão protegida. Não testa a confiança do certificado no celular nem a entrega real de notificações.
+- Sem alterações nas escolhas anteriores do proprietário: lançamento com competência mês/ano, data de lançamento automática, data de pagamento inicialmente igual a hoje, sem campo pago manual ou forma de pagamento, sem importação de Excel; notificações somente push/e-mail.
+
+### Validação v1.0
+
+148 testes automatizados aprovados, incluindo API autenticada/CSRF, DOM simulado, relatórios, restauração, recorrências, sugestões, conciliação de transferências, salvaguardas e diagnóstico. Em cópia privada do banco original, 222 combinações de base, competência e escopo foram comparadas com apuração independente do financeiro e dos saldos históricos; consultas dos módulos especializados também foram executadas. Conteúdo das sete tabelas financeiras/cadastrais verificadas e checksum do banco original intactos; SQLite íntegro e sem violações de chaves estrangeiras na cópia. O ambiente de execução não possui Chromium funcional, portanto não houve validação visual de navegador real nesta etapa. O roteiro de homologação lista os testes locais necessários antes de abandonar definitivamente o WinForms.
 
 ## Novidades da v0.21 — Logos, ícones e cadastros protegidos
 

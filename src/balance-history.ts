@@ -61,7 +61,7 @@ export function balanceCsv(r:ReturnType<typeof balanceHistory>,view:string){
 export const reviewKinds={unlinked:'Transferência sem vínculo',pair:'Transferência com vínculo divergente',payment:'Data de pagamento ausente ou inválida',competency:'Competência inválida',display:'Competência de exibição incompleta',classification:'Classificação divergente'} as const;
 type Kind=keyof typeof reviewKinds;
 type Issue={kind:Kind,id:number,related?:number,description:string,account:string,destination:string|null,amount:number,payment:string,period:string,reason:string};
-export function ledgerReview(db:DB,q:any={}){
+export function ledgerReview(db:DB,q:any={},exportAll=false){
  const kind=String(q.kind||'all'),requested=Number(q.page??1);
  if(kind!=='all'&&!Object.hasOwn(reviewKinds,kind)||!Number.isSafeInteger(requested)||requested<1)throw Error('Filtro de conferência inválido.');
  const list=all(db,'SELECT l.*, a.NomeConta, d.NomeConta Destino FROM Lancamentos l LEFT JOIN Contas a ON a.ContaId=l.ContaId LEFT JOIN Contas d ON d.ContaId=l.ContaDestinoId ORDER BY l.LancamentoId DESC');
@@ -88,5 +88,12 @@ export function ledgerReview(db:DB,q:any={}){
   if(l.SubCategoriaId!=null&&cats.get(l.SubCategoriaId)!==l.CategoriaId)mark(l,'classification','A subcategoria não pertence à categoria registrada.');
  }
  const pages=Math.max(1,Math.ceil(issues.length/50)),page=Math.min(requested,pages);
- return {kinds:reviewKinds,counts,total:issues.length,page,pages,items:issues.slice((page-1)*50,page*50)};
+ return {kinds:reviewKinds,counts,total:issues.length,page,pages,items:exportAll?issues.slice(0,25000):issues.slice((page-1)*50,page*50)};
+}
+
+export function ledgerReviewCsv(db:DB,q:any){
+ const r=ledgerReview(db,q,true);
+ if(r.total>25000)throw Error('Há mais de 25 mil apontamentos. Filtre por tipo para exportar.');
+ const safe=(v:unknown)=>{let s=String(v??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+ return '\uFEFF'+[['ID','Vínculo','Descrição','Conta','Destino','Valor (R$)','Competência','Pagamento','Apontamento','Orientação'],...r.items.map(x=>[x.id,x.related,x.description,x.account,x.destination,(x.amount/100).toFixed(2).replace('.',','),x.period,x.payment,r.kinds[x.kind],x.reason])].map(row=>row.map(safe).join(';')).join('\r\n')+'\r\n';
 }

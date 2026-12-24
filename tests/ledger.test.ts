@@ -91,6 +91,7 @@ test('atalhos do navegador: dependem de sessão, foco e contexto e não executam
  assert.equal(cmd({key:'F3'},{dialog:true,form:'transaction'}),'save');assert.equal(cmd({key:'F3'},{dialog:true,form:'other'}),'');
  assert.equal(cmd({key:'Enter',ctrlKey:true},{dialog:true,form:'filter'}),'save');assert.equal(cmd({key:'r',ctrlKey:true,altKey:true},{dialog:true,form:'transaction',newEntry:true}),'type-r');
  assert.equal(cmd({key:'r',ctrlKey:true},{dialog:true,form:'transaction',newEntry:false}),'');assert.equal(cmd({key:'F5'},{dialog:true,form:'other'}),'dialog-refresh');assert.equal(cmd({key:'F5'}),'refresh');
+ assert.equal(cmd({key:'F9'},{page:'accounts'}),'new-catalog');assert.equal(cmd({key:'F8'},{page:'automatic'}),'merge-catalog');assert.equal(cmd({key:'F2'},{page:'categories',catalogFocused:true}),'edit-focused');assert.equal(cmd({key:'/'},{page:'categories'}),'catalog-search');assert.equal(cmd({key:'m',ctrlKey:true,altKey:true},{dialog:true,form:'transaction',newEntry:true}),'repeat');assert.equal(cmd({key:'F3'},{dialog:true,form:'catalog'}),'save');assert.equal(cmd({key:'s',ctrlKey:true,shiftKey:true}),'balance');
  assert.equal(cmd({key:'F9',repeat:true}),'');assert.equal(cmd({key:'F9',metaKey:true}),'');
 });
 test('seleção fora do filtro exige autorização explícita antes de abrir uma ação',()=>{

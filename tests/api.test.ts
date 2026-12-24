@@ -18,6 +18,7 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await fetch(origin+'/api/audit');assert.equal(r.status,401);
  r=await fetch(origin+'/api/balance-history');assert.equal(r.status,401);
  r=await fetch(origin+'/api/ledger-review');assert.equal(r.status,401);
+ r=await fetch(origin+'/api/diagnostics');assert.equal(r.status,401);
  r=await fetch(origin+'/api/catalog-images/accounts/1');assert.equal(r.status,401);
  r=await fetch(origin+'/api/catalog-export/accounts');assert.equal(r.status,401);
  r=await fetch(origin+'/api/login',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin},body:JSON.stringify({password:'wrong-audit-secret'})});assert.equal(r.status,401);
@@ -33,6 +34,7 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/ledger-presets/'+preset.id,'DELETE');assert.equal(r.status,200);
  r=await call('/ledger-presets');assert.deepEqual(await r.json(),[]);
  const lk=await (await call('/lookups')).json() as any;assert.equal(lk.accounts.length,3);
+ r=await call('/diagnostics');assert.equal(r.status,200);const diagnostics=await r.json() as any;assert.equal(diagnostics.integrity,true);assert.equal(diagnostics.demo,true);assert.deepEqual(diagnostics.missing,[]);
  r=await call('/dashboard');assert.equal(r.status,200);
  const summary=await r.json() as any;assert.ok(summary.receitas>0);
  r=await call('/balance-history?base=competencia&from=2026-01&to=2027-01');assert.equal(r.status,200);const balances=await r.json() as any;assert.equal(balances.items.length,3);assert.equal(balances.monthly.length,13);
@@ -178,6 +180,13 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  r=await call('/suggestions?q=sugestao%20teste%20API');assert.equal((await r.json() as any[])[0].CategoriaAutomaticaId,rule);
  r=await call('/automatic-rules/'+rule,'PUT',{descricao:'Sugestão editada API',tipo:2,categoria:vehCat});assert.equal(r.status,200);
  r=await call('/automatic-rules');assert.ok((await r.json() as any[]).some(x=>x.CategoriaAutomaticaId===rule));
+ r=await call('/automatic-rules','POST',{descricao:'Sugestao editada API',tipo:1,categoria:vehCat});assert.equal(r.status,201);const duplicate=(await r.json() as any).id;
+ r=await call('/automatic-rules/duplicates');assert.ok((await r.json() as any[]).some(x=>x.items.some((y:any)=>y.CategoriaAutomaticaId===duplicate)));
+ r=await call('/automatic-rules/merge-preview','POST',{target:rule,sources:[duplicate]});assert.equal(r.status,200);const rulePreview=await r.json() as any;
+ r=await call('/automatic-rules/merge-apply','POST',{...rulePreview,confirmation:'incorreta'});assert.equal(r.status,400);
+ r=await call('/automatic-rules/merge-apply','POST',{...rulePreview,confirmation:'Sugestão editada API'});assert.equal(r.status,200);assert.ok((await r.json() as any).backup);
+ r=await call('/ledger-review/export?kind=all');assert.equal(r.status,200);assert.match(r.headers.get('content-type')!,/text\/csv/);
+ r=await fetch(origin+'/api/ledger-review/export');assert.equal(r.status,401);
  r=await call('/automatic-rules/delete','POST',{ids:[rule]});assert.equal(r.status,200);
  r=await fetch(origin+'/api/automatic-rules/delete',{method:'POST',headers:{...headers,Origin:'http://evil.invalid'},body:JSON.stringify({ids:[rule]})});assert.equal(r.status,403);
 

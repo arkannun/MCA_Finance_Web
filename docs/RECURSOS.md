@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v0.21.0
+# Manual de recursos — MCA Finance Web v1.0.0
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -251,3 +251,23 @@ Acesse **Saldos por período → Conferência de dados**. Escolha todos os apont
 5. O logo/ícone aparece nas visões web relacionadas; cores, cálculos e relatórios financeiros permanecem independentes. PDF e CSV não possuem o conteúdo binário de imagens.
 6. Para excluir um cadastro sem uso, abra sua edição e clique em Excluir cadastro. A prévia lista referências ou valores que impedem exclusão. Se estiver livre, confirme pelo nome; o sistema faz backup e verifica novamente antes de excluir. Imagens do próprio cadastro acompanham sua exclusão, nunca lançamentos. Mesclagens preservam imagens de destino e de subcategorias movidas, avisando sobre as imagens das origens descartadas.
 7. Exportar CSV nas telas Contas, Tipos de conta e Categorias (há arquivos separados para categorias e subcategorias). Não é necessário usar Excel e não há importação de planilha.
+
+
+## Refinamentos e homologação v1.0
+
+### Sugestões no lançamento
+Digite parte da descrição: a lista mostra a categoria, subcategoria, conta e tipo da regra. Use ↑/↓ e Enter ou toque em uma opção. Uma correspondência exata única é aplicada enquanto digita; confira os campos. A data de pagamento, a competência e o valor não são preenchidos pela sugestão. Conta inativa não é aplicada; na lista filtrada por conta, uma despesa ou receita mantém a conta do filtro. A chave de busca ignora acentos, maiúsculas e combina palavras. O uso é gravado ao salvar, não ao pesquisar/cancelar. O checkbox Salvar sugestão automática controla se a classificação será aprendida/atualizada. Não são criadas sugestões para descrições com sufixo de parcela.
+
+Em Categorias automáticas → Revisar duplicadas, escolha o grupo e a regra a preservar. Compare as classificações e contas, clique em Conferir mesclagem e confirme pelo nome exato. O sistema cria backup, revalida a prévia e remove somente as demais regras do grupo.
+
+### Recorrências e orçamentos
+No novo lançamento, marque Criar recorrência junto deste lançamento, escolha mensal/anual e o dia de pagamento futuro. Não combine com parcelamento ou ciclo automático de cartão. A regra e o lançamento são salvos juntos, ou nenhum é salvo. Na aba Recorrências, Novo recorrente abre o formulário já marcado. A partir de lançamento existente continua disponível. Excluir regra pede confirmação e backup, preserva os lançamentos e suas marcas históricas de recorrência; pause se quiser voltar a gerar. Para excluir um orçamento, confirme o nome: a regra e seus vínculos são removidos, não o financeiro. A pausa continua disponível.
+
+### Conferência assistida
+Em Saldos por período → Conferência de dados, CSV exporta os apontamentos do filtro (até 25 mil). Abra o lançamento ou, no caso de ponta única, revise a operação Regularizar vínculo. Só prossiga após conferir o extrato. Se houver contraparte possível, dependência, data/classificação inválida ou vínculo inconsistente, o sistema bloqueia. A regularização válida cria uma linha espelhada vinculada, sem alterar os valores dos saldos. É necessário confirmar o ID e há backup prévio. Não existe reparo automático dos casos ambíguos.
+
+### Verificação da instalação
+Em Configurações → Verificar instalação, confira integridade SQLite, tabelas esperadas, chaves estrangeiras, apontamentos legados, backups e estado da conexão. A verificação não grava dados nem envia informações externas. Vá à Conferência de dados ou Backups pelos botões da janela. O diagnóstico não certifica o navegador/celular; siga o [roteiro de homologação](HOMOLOGACAO.md).
+
+### Atalhos adicionais
+F9 cria cadastro na tela de contas/categorias/sugestões/recorrências; F2 aciona a edição do cadastro com botão em foco; F3 ou Ctrl+Enter salva formulários compatíveis; F8 abre mesclas de categorias/sugestões ou filtros salvos; / foca pesquisa; Ctrl+Alt+M liga/desliga recorrência e Ctrl+Alt+P foca parcelas; Ctrl+Shift+S abre saldos. Navegadores/SO podem reservar algumas combinações; os botões permanecem disponíveis.

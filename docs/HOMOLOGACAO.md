@@ -1,0 +1,55 @@
+# MCA Finance Web 1.0 — roteiro de homologação
+
+Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
+
+## Atualização segura
+
+- [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
+- [ ] Feche o servidor. Extraia o ZIP da v1.0 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.0.0 em Configurações.
+- [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
+- [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
+
+## Testes em demonstração (DEMONSTRACAO.bat, banco separado)
+
+| Módulo | Cenário a conferir |
+|---|---|
+| Painel e contas | Saldo efetivo/projetado, datas, tema, ordem de contas, ícone PNG/JPG/WebP e remoção de imagem. |
+| Lançamentos | Receita/despesa/transferência; data de lançamento atual e pagamento inicialmente hoje; pagamento em mês seguinte define competência; competência independente; seleção múltipla e alteração em lote; parcelas. |
+| Sugestões e cadastros | Buscar por trecho, escolher sugestão com teclado e toque; verificar conta/classificação; salvar uso; mesclar duplicadas com prévia; exportar CSV. |
+| Recorrências | Criar junto do lançamento; gerar mês seguinte duas vezes (não duplicar); editar, pausar, reativar e excluir regra com histórico preservado. |
+| Cartões | Ciclo, fechamento, pagamento parcial/adiantado, parcelas futuras de 200 com antecipação individual 190/195/199, relatórios e gráficos coerentes. |
+| Orçamentos | Limite, categorias, período; pausa/exclusão sem alterar financeiro, histórico do gasto. |
+| Investimentos | Carteira, ativo, aporte, resgate, proventos, conciliação; posição coerente com lançamento e avulsos. |
+| Veículos | Despesa classificada vinculada ao principal; abastecimento com/s/odômetro, completar depois, abastecimento pago por terceiro, recarga Citycoco e consumo. |
+| Obras | Associação de despesas e parcelas, materiais e responsáveis, avulso e orçamento. |
+| Rateio | Seleção de regras e vigências, totais; divisão dos centavos e gráficos. |
+| Relatórios | Árvore expandível, filtros, períodos, saldos, PDF analítico/completo, PDF especializado e CSV. |
+| Conferência | Lista/CSV sem alterações automáticas; regularização apenas de transferência de ponta única confirmada pelo extrato. |
+| Backup | Backup manual, download, prévia, restauração em demonstração, imagens preservadas. Não restaure demonstração em produção. |
+| Auditoria | Histórico de login, operações financeiras e administrativas, exportação. |
+
+## Testes no computador e no celular (rede doméstica)
+
+- [ ] Confirmar visualização, gráficos, formulários, rolagem, teclado/seleção e upload de logos/ícones.
+- [ ] Acessar usando a rede Wi-Fi privada, sem encaminhar portas do roteador. HTTPS precisa de certificado confiável e endereço correspondente em ambos os aparelhos.
+- [ ] Configurar e testar Web Push: permissão do navegador, inscrição do celular, teste explícito. No iOS, se necessário, usar instalação na tela inicial e versão compatível do sistema.
+- [ ] Configurar SMTP com credenciais próprias, destinatário autorizado e testar envio por e-mail.
+- [ ] Testar cotações/CDI com os serviços externos e as opções locais. Verificar fonte, data e mensagens de falha. Não supor que uma cotação ausente foi atualizada.
+- [ ] Conferir resultados reais de cartões, rateio, veículos, obras e investimentos com os registros existentes; não alterar divergências ambíguas sem extrato/documento correspondente.
+
+## Limites e decisões de escopo
+
+- Não há importação Excel, mensagens internas, Telegram, preenchimento de forma de pagamento ou checkbox Pago. O status é derivado da data.
+- CSV é o formato de exportação tabular. Os PDFs/CSVs não incorporam logos cadastrados. Imagens antigas por caminho do WinForms devem ser selecionadas novamente.
+- Não há login separado por membro da família, nuvem pública, integração automática de operadoras de cartão ou corretoras, nem sincronização bancária. Não exponha o servidor à internet.
+- As frequências recorrentes suportadas são mensal e anual. Registros legados conflitantes são sinalizados para inspeção. A regularização assistida de transferência não corrige pares ambíguos ou altera valores.
+- A homologação deve ocorrer antes de desativar o programa WinForms e apagar qualquer cópia original. Depois do aceite, os próximos lançamentos podem ser feitos exclusivamente na Web.
+
+## Registro de aceite (preencher localmente)
+
+- Data do teste: ___________________
+- Versão conferida: 1.0.0
+- Computador / celular: ___________________
+- Pendências observadas: ___________________
+- Aceite do proprietário: ___________________

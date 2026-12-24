@@ -60,6 +60,7 @@ export function openDb(path:string) {
  ensureVehicleSchema(db);
  ensureNotificationSchema(db);
  ensureCatalogImages(db);
+ db.exec("CREATE TABLE IF NOT EXISTS McaSugestaoUso (RegraId INTEGER PRIMARY KEY REFERENCES CategoriasAutomaticas(CategoriaAutomaticaId) ON DELETE CASCADE, UltimoUso TEXT NOT NULL)");
  return db;
 }
 export function all(db:DB,sql:string,...params:any[]): any[] {return db.prepare(sql).all(...params) as any[];}
@@ -187,10 +188,19 @@ export function createTransaction(db:DB,b:any,cardOptions?:{payDate:(period:stri
   }
   if(vehicleOverride)for(const n of ids)run(db,"INSERT INTO McaVeiculoLancamentos(LancamentoId,VeiculoId,Modo) VALUES(?,?,'manual') ON CONFLICT(LancamentoId) DO UPDATE SET VeiculoId=excluded.VeiculoId,Modo='manual'",n,vehicleOverride);
   captureFuel(db,ids,b.fuelCapture,b.compra||localDate());
-  if(b.sugerir!==false){
+  if(b.sugerir!==false&&!/ - Parcela \d+\/\d+$/i.test(v.desc)){
    const exact=one(db,'SELECT CategoriaAutomaticaId FROM CategoriasAutomaticas WHERE Descricao=?',v.desc),matches=exact?[]:all(db,'SELECT CategoriaAutomaticaId,Descricao FROM CategoriasAutomaticas').filter(x=>suggestionKey(x.Descricao)===suggestionKey(v.desc)),existing=exact||(matches.length===1?matches[0]:null);
-   if(existing)run(db,'UPDATE CategoriasAutomaticas SET CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',v.cat,v.sub,v.type,v.account,v.dest,existing.CategoriaAutomaticaId);
-   else if(!matches.length)run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES (?,?,?,?,?,?)',v.desc,v.cat,v.sub,v.type,v.account,v.dest);
+   let ruleId=existing?.CategoriaAutomaticaId;
+   if(existing)run(db,'UPDATE CategoriasAutomaticas SET CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',v.cat,v.sub,v.type,v.account,v.dest,ruleId);
+   else if(!matches.length)ruleId=Number(run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES (?,?,?,?,?,?)',v.desc,v.cat,v.sub,v.type,v.account,v.dest).lastInsertRowid);
+   if(ruleId)touchSuggestion(db,ruleId);
+
+  }
+  if(b.suggestionId!=null){const used=one(db,'SELECT Descricao FROM CategoriasAutomaticas WHERE CategoriaAutomaticaId=?',Number(b.suggestionId));if(used&&suggestionKey(used.Descricao)===suggestionKey(v.desc))touchSuggestion(db,Number(b.suggestionId));}
+  if(b.recorrencia!=null){
+   if(count!==1||cardOptions)throw Error('Recorrência não pode combinar parcelamento ou ciclo automático de cartão.');
+   if(typeof b.recorrencia!=='object'||Array.isArray(b.recorrencia))throw Error('Configuração de recorrência inválida.');
+   createRecurrenceInternal(db,ids[0],{...b.recorrencia,descricao:v.desc,valor:decimal(v.amount)});
   }
   cardOptions?.onCreated(ids);
   return ids;
@@ -201,10 +211,46 @@ function pairRows(db:DB,id:number){
  if(l.TipoTransacao===3&&l.LancamentoVinculadoId){const v=one(db,'SELECT * FROM Lancamentos WHERE LancamentoId=?',l.LancamentoVinculadoId);if(!v||v.LancamentoVinculadoId!==id)throw new Error('Transferência com vínculo inconsistente; exige revisão manual.');return [l,v].sort((a,b)=>a.LancamentoId-b.LancamentoId);}
  return [l];
 }
+// A historic single-sided transfer already represents both account movements.
+ // Add its counterpart only on explicit confirmation, without changing the original money.
+export function legacyTransferPreview(db:DB,id:number){
+ const r=transactionById(db,requiredId(id,'Lançamento'));
+ const blockers:string[]=[];
+ if(r.TipoTransacao!==3||r.LancamentoVinculadoId!=null||r.TransferenciaGrupoId)blockers.push('Não é transferência simples de ponta única.');
+ if(r.Parcelado||r.Recorrente||r.LancamentoPaiId!=null||r.GrupoParcelamentoId||r.NumeroParcela!=null||r.TotalParcelas!=null||r.TipoRecorrencia!=null&&r.TipoRecorrencia!==0)blockers.push('Possui dados de parcelamento ou recorrência.');
+ if(!r.ContaDestinoId||r.ContaId===r.ContaDestinoId||!r.NomeConta||!r.Destino)blockers.push('As contas de origem e destino precisam ser válidas e diferentes.');
+ const payment=ledgerPeriod(r,'pagamento'),period=ledgerPeriod(r,'competencia');
+ if(!payment||!period||!r.Categoria||r.SubCategoriaId!=null&&!one(db,'SELECT 1 FROM SubCategorias WHERE SubCategoriaId=? AND CategoriaId=?',r.SubCategoriaId,r.CategoriaId)||!Number.isFinite(Number(r.Valor))||Number(r.Valor)<=0)blockers.push('Data, classificação ou valor exige conferência prévia.');
+ const inbound=one(db,'SELECT COUNT(*) n FROM Lancamentos WHERE LancamentoVinculadoId=? OR LancamentoPaiId=?',id,id).n;
+ if(inbound)blockers.push('Outro lançamento referencia este registro.');
+ const twins=all(db,'SELECT LancamentoId FROM Lancamentos WHERE LancamentoId<>? AND TipoTransacao=3 AND ContaId=? AND ContaDestinoId=? AND ((Ano=? AND Mes=?) OR substr(DataPagamento,1,10)=?) AND abs(CAST(Valor AS REAL)-?)<0.005',id,r.ContaDestinoId,r.ContaId,r.Ano,r.Mes,payment,Number(r.Valor));
+ if(twins.length)blockers.push('Há possível contraparte legada. Consulte o extrato e não crie outro registro.');
+ const references:string[]=[];
+ for(const t of all(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'Lancamentos'")){
+  const name=String(t.name),quoted='"'+name.replaceAll('"','""')+'"';
+  for(const col of all(db,'PRAGMA table_info('+quoted+')')){
+   if(!/^Lancamento(?:Origem|Vinculado|Pai)?Id$/i.test(col.name))continue;
+   const field='"'+String(col.name).replaceAll('"','""')+'"';
+   if(one(db,'SELECT 1 FROM '+quoted+' WHERE '+field+'=? LIMIT 1',id))references.push(name);
+  }
+ }
+ if(references.length)blockers.push('Registro possui dependências de outro módulo: revise seus vínculos antes de regularizar.');
+ const fingerprint=createHash('sha256').update(JSON.stringify([r,blockers,twins,references])).digest('hex');
+ return {id,allowed:!blockers.length,blockers,record:{description:r.Descricao,from:r.NomeConta,to:r.Destino,amount:fromDb(r.Valor),payment,period},fingerprint,candidates:twins.map(x=>x.LancamentoId)};
+}
+export function legacyTransferApply(db:DB,id:number,b:any){return atomic(db,()=>{
+ const p=legacyTransferPreview(db,id);
+ if(!p.allowed||b.fingerprint!==p.fingerprint||b.confirmation!==String(id))throw Error('A regularização exige prévia válida e confirmação pelo ID.');
+ const r=one(db,'SELECT * FROM Lancamentos WHERE LancamentoId=?',id),group=randomUUID();
+ const values={Ano:r.Ano,Mes:r.Mes,CategoriaId:r.CategoriaId,ContaId:r.ContaDestinoId,ContaDestinoId:r.ContaId,DataCompetencia:r.DataCompetencia,DataCriacao:r.DataCriacao,DataLancamento:r.DataLancamento,DataPagamento:r.DataPagamento,Descricao:r.Descricao,FormaPagamento:r.FormaPagamento,Observacao:r.Observacao,Pago:r.Pago,Parcelado:0,Recorrente:0,SubCategoriaId:r.SubCategoriaId,Tags:r.Tags,TipoTransacao:3,Valor:r.Valor,MesExibicao:r.MesExibicao,AnoExibicao:r.AnoExibicao,TransferenciaGrupoId:group,LancamentoVinculadoId:id};
+ const counterpart=Number(run(db,'INSERT INTO Lancamentos ('+Object.keys(values).join(',')+') VALUES ('+Object.keys(values).map(()=>'?').join(',')+')',...Object.values(values)).lastInsertRowid);
+ run(db,'UPDATE Lancamentos SET TransferenciaGrupoId=?,LancamentoVinculadoId=?,DataModificacao=? WHERE LancamentoId=?',group,counterpart,iso(),id);
+ strictPair(db,id);return {id,counterpart};
+});}
 export function updateTransaction(db:DB,id:number,b:any){
  const v=validateTransaction(db,b);
  return atomic(db,()=>{
-  const rows=pairRows(db,id),orig=rows[0];
+  const rows=strictPair(db,id),orig=rows[0];
   if((orig.Recorrente||one(db,'SELECT 1 FROM McaRecorrenciaOcorrencias WHERE LancamentoId=?',orig.LancamentoId)) && (orig.Ano!==Number(v.competencia.slice(0,4))||orig.Mes!==Number(v.competencia.slice(5,7))))throw new Error('Não altere a competência de um lançamento recorrente. Ajuste a regra para os próximos períodos.');
   if(orig.TipoTransacao!==v.type)throw new Error('Nesta versão, não é possível mudar o tipo de um lançamento existente.');
   if(v.type===3 && rows.length!==2)throw new Error('Transferência antiga sem par; edição bloqueada para preservar o vínculo.');
@@ -229,20 +275,48 @@ export function deleteTransaction(db:DB,id:number){
  return advancedTransactions(db,{ids:[id],acao:'delete'}).count;
 }
 // Rules are suggestions only; editing them never rewrites ledger entries.
-const suggestionKey=(v:any)=>String(v??'').trim().normalize('NFC').toLocaleLowerCase('pt-BR');
+const suggestionKey=(v:any)=>String(v??'').trim().replace(/\s+/g,' ').normalize('NFC').toLocaleLowerCase('pt-BR');
 const suggestionSearch=(v:any)=>suggestionKey(v).normalize('NFD').replace(/\p{Diacritic}/gu,'');
+function touchSuggestion(db:DB,id:number,at=iso()){run(db,'INSERT INTO McaSugestaoUso(RegraId,UltimoUso) VALUES (?,?) ON CONFLICT(RegraId) DO UPDATE SET UltimoUso=excluded.UltimoUso',id,at);}
 export function automaticRules(db:DB){
- return all(db,`SELECT r.*,c.Nome Categoria,c.Cor CategoriaCor,s.Nome SubCategoria,a.NomeConta Conta,d.NomeConta Destino
- FROM CategoriasAutomaticas r LEFT JOIN Categorias c ON c.CategoriaId=r.CategoriaId LEFT JOIN SubCategorias s ON s.SubCategoriaId=r.SubCategoriaId
+ return all(db,`SELECT r.*,c.Nome Categoria,c.Cor CategoriaCor,s.Nome SubCategoria,a.NomeConta Conta,d.NomeConta Destino,a.Ativo ContaAtiva,d.Ativo DestinoAtivo,s.CategoriaId SubCategoriaPai,u.UltimoUso
+ FROM CategoriasAutomaticas r LEFT JOIN McaSugestaoUso u ON u.RegraId=r.CategoriaAutomaticaId LEFT JOIN Categorias c ON c.CategoriaId=r.CategoriaId LEFT JOIN SubCategorias s ON s.SubCategoriaId=r.SubCategoriaId
  LEFT JOIN Contas a ON a.ContaId=r.ContaId LEFT JOIN Contas d ON d.ContaId=r.ContaDestinoId ORDER BY r.Descricao COLLATE NOCASE,r.CategoriaAutomaticaId`);
 }
 export function findSuggestions(db:DB,q:any){
- const key=suggestionSearch(String(q??'').slice(0,200));if(key.length<2)return [];
- return automaticRules(db).filter(r=>suggestionSearch(r.Descricao).includes(key)).sort((a,b)=>{
+ const key=suggestionSearch(String(q??'').slice(0,200));if(!key.length)return [];
+ const words=key.split(/\s+/);
+ return automaticRules(db).filter(r=>r.Categoria&&(!r.SubCategoriaId||r.SubCategoriaPai===r.CategoriaId)&&words.every(w=>suggestionSearch(r.Descricao).includes(w))).sort((a,b)=>{
   const rank=(x:any)=>suggestionSearch(x.Descricao)===key?0:suggestionSearch(x.Descricao).startsWith(key)?1:2;
-  return rank(a)-rank(b)||a.Descricao.localeCompare(b.Descricao,'pt-BR');
- }).slice(0,10);
+  const aTime=String(a.UltimoUso||a.DataCriacao||''),bTime=String(b.UltimoUso||b.DataCriacao||'');
+  return rank(a)-rank(b)||bTime.localeCompare(aTime)||b.CategoriaAutomaticaId-a.CategoriaAutomaticaId;
+ }).slice(0,12);
 }
+export function duplicateSuggestionGroups(db:DB){
+ const grouped=new Map<string,any[]>();
+ for(const r of automaticRules(db)){const k=suggestionSearch(r.Descricao);if(!k)continue;const g=grouped.get(k)||[];g.push(r);grouped.set(k,g);}
+ return [...grouped.values()].filter(g=>g.length>1).map(items=>({items, key:suggestionSearch(items[0].Descricao)}));
+}
+export function suggestionMergePreview(db:DB,b:any){
+ const target=requiredId(b.target,'Sugestão de destino');
+ if(!Array.isArray(b.sources)||!b.sources.length||b.sources.length>100)throw Error('Selecione de 1 a 100 regras de origem.');
+ const sources=[...new Set<number>(b.sources.map((x:any)=>requiredId(x,'Sugestão de origem')))].sort((a,b)=>a-b);
+ if(sources.includes(target))throw Error('A regra mantida não pode estar entre as excluídas.');
+ const rules=automaticRules(db),keep=rules.find(r=>r.CategoriaAutomaticaId===target),losers=sources.map(id=>rules.find(r=>r.CategoriaAutomaticaId===id));
+ if(!keep||losers.some(r=>!r))throw Error('Regras não encontradas. Atualize a lista.');
+ if(losers.some(r=>suggestionSearch(r.Descricao)!==suggestionSearch(keep.Descricao)))throw Error('Escolha apenas variantes da mesma descrição.');
+ if(!keep.Categoria||keep.SubCategoriaId&&keep.SubCategoriaPai!==keep.CategoriaId||![1,2,3].includes(keep.TipoTransacao))throw Error('Corrija os dados da regra de destino antes de mesclar.');
+ const fingerprint=createHash('sha256').update(JSON.stringify([keep,...losers])).digest('hex');
+ return {target,sources,keep,losers,fingerprint,conflicts:losers.filter(r=>['CategoriaId','SubCategoriaId','TipoTransacao','ContaId','ContaDestinoId'].some(k=>r[k]!==keep[k])).length};
+}
+export function suggestionMergeApply(db:DB,b:any){return atomic(db,()=>{
+ const p=suggestionMergePreview(db,b);
+ if(b.fingerprint!==p.fingerprint||b.confirmation!==p.keep.Descricao)throw Error('Confirmação inválida ou regras alteradas. Gere nova prévia.');
+ const newest=[p.keep,...p.losers].map(r=>r.UltimoUso).filter(Boolean).sort().at(-1);
+ if(newest)touchSuggestion(db,p.target,newest);
+ for(const id of p.sources)run(db,'DELETE FROM CategoriasAutomaticas WHERE CategoriaAutomaticaId=?',id);
+ return {kept:p.target,removed:p.sources.length};
+});}
 export function saveAutomaticRule(db:DB,b:any,id?:number){return atomic(db,()=>{
  const desc=text(b.descricao,200,true),cat=requiredId(b.categoria,'Categoria'),type=Number(b.tipo);
  if(![1,2,3].includes(type))throw Error('Escolha o tipo de transação.');
@@ -314,7 +388,7 @@ export async function copyDatabase(source:string,destination:string){
 function rowInput(l:any){return {tipo:l.TipoTransacao,valor:decimal(Math.abs(fromDb(l.Valor))),conta:l.ContaId,destino:l.ContaDestinoId,categoria:l.CategoriaId,subcategoria:l.SubCategoriaId,competencia:String(l.Ano)+'-'+String(l.Mes).padStart(2,'0'),exibicao:l.AnoExibicao&&l.MesExibicao?String(l.AnoExibicao)+'-'+String(l.MesExibicao).padStart(2,'0'):null,descricao:l.Descricao,observacao:l.Observacao,tags:l.Tags,pago:effectivePaid(l),pagamento:l.DataPagamento?.slice(0,10)||null};}
 function strictPair(db:DB,id:number){
  const list=pairRows(db,id);const a=list[0],b=list[1];
- if(a.TipoTransacao===3&&(!b||b.TipoTransacao!==3||a.ContaId!==b.ContaDestinoId||a.ContaDestinoId!==b.ContaId||fromDb(a.Valor)!==fromDb(b.Valor)||a.TransferenciaGrupoId!==b.TransferenciaGrupoId||a.Ano!==b.Ano||a.Mes!==b.Mes||String(a.DataPagamento??'').slice(0,10)!==String(b.DataPagamento??'').slice(0,10)||effectivePaid(a)!==effectivePaid(b)))throw new Error('Transferência antiga ou inconsistente: exige revisão manual.');
+ if(a.TipoTransacao===3&&(!b||b.TipoTransacao!==3||a.ContaId!==b.ContaDestinoId||a.ContaDestinoId!==b.ContaId||fromDb(a.Valor)!==fromDb(b.Valor)||!a.TransferenciaGrupoId||a.TransferenciaGrupoId!==b.TransferenciaGrupoId||one(db,'SELECT COUNT(*) n FROM Lancamentos WHERE TransferenciaGrupoId=?',a.TransferenciaGrupoId).n!==2||a.Ano!==b.Ano||a.Mes!==b.Mes||ledgerPeriod(a,'exibicao')!==ledgerPeriod(b,'exibicao')||String(a.DataPagamento??'').slice(0,10)!==String(b.DataPagamento??'').slice(0,10)||effectivePaid(a)!==effectivePaid(b)))throw new Error('Transferência antiga ou inconsistente: exige revisão manual.');
  return list;
 }
 export function listRecurrences(db:DB){
@@ -329,16 +403,15 @@ function validateRecurrence(b:any){
  const value=moneyCents(b.valor);if(!value)throw new Error('Valor precisa ser maior que zero.');
  return {freq,day,dueMonth,value,desc:text(b.descricao,200,true),active:b.ativo!==false?1:0};
 }
-export function createRecurrence(db:DB,originId:number,b:any){
+export function createRecurrence(db:DB,originId:number,b:any){return atomic(db,()=>createRecurrenceInternal(db,originId,b));}
+function createRecurrenceInternal(db:DB,originId:number,b:any){
  const v=validateRecurrence(b);
- return atomic(db,()=>{
   const pair=strictPair(db,requiredId(originId,'Lançamento'));const l=pair[0];
   if(l.Parcelado||l.Recorrente||one(db,'SELECT 1 FROM Recorrentes WHERE LancamentoOrigemId=?',l.LancamentoId))throw new Error('Este lançamento já integra uma recorrência ou parcelamento.');
   const id=Number(run(db,`INSERT INTO Recorrentes(Ativo,CategoriaId,ContaDestinoId,ContaId,DataCriacao,Descricao,DiaVencimento,LancamentoOrigemId,MesVencimento,Observacao,SubCategoriaId,Tags,TipoRecorrencia,TipoTransacao,UltimaGeracao,Valor) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,v.active,l.CategoriaId,l.ContaDestinoId,l.ContaId,localTimestamp(),v.desc,v.day,l.LancamentoId,v.dueMonth,l.Observacao,l.SubCategoriaId,l.Tags,v.freq,l.TipoTransacao,null,decimal(v.value)).lastInsertRowid);
   for(const row of pair)run(db,'UPDATE Lancamentos SET Recorrente=1,TipoRecorrencia=?,DataModificacao=? WHERE LancamentoId=?',v.freq,iso(),row.LancamentoId);
   run(db,'INSERT INTO McaRecorrenciaOcorrencias(RecorrenteId,Competencia,LancamentoId) VALUES (?,?,?)',id,rowInput(l).competencia,l.LancamentoId);
   return id;
- });
 }
 export function updateRecurrence(db:DB,id:number,b:any){
  const v=validateRecurrence(b);
@@ -611,6 +684,30 @@ export function saveBudget(db:DB,b:any,id?:number){
 export function setBudgetActive(db:DB,id:number,active:boolean){
  if(typeof active!=='boolean')throw new Error('Estado inválido.');exists(db,'Orcamentos','OrcamentoId',id);run(db,'UPDATE Orcamentos SET Ativo=? WHERE OrcamentoId=?',active?1:0,id);
 }
+// Remove policy definitions, never financial history. Explicitly enumerate
+// child tables; unexpected schema dependencies prevent destructive operations.
+export function ruleDeletionPreview(db:DB,kind:string,id:number){
+ id=requiredId(id,'Regra');
+ if(!['budgets','recurrences'].includes(kind))throw Error('Tipo de regra inválido.');
+ const budget=kind==='budgets',table=budget?'Orcamentos':'Recorrentes',pk=budget?'OrcamentoId':'RecorrenteId',children=budget?['OrcamentoContas','OrcamentoCategorias']:['McaRecorrenciaOcorrencias'];
+ const row=one(db,'SELECT * FROM '+table+' WHERE '+pk+'=?',id);if(!row)throw Error('Regra não encontrada.');
+ const links=children.map(t=>({table:t,rows:all(db,'SELECT * FROM '+t+' WHERE '+pk+'=? ORDER BY rowid',id)}));
+ const blockers:string[]=[];
+ for(const t of all(db,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")){
+  if(children.includes(t.name))continue;const quoted='"'+String(t.name).replaceAll('"','""')+'"';
+  for(const fk of all(db,'PRAGMA foreign_key_list('+quoted+')').filter(x=>String(x.table).toLowerCase()===table.toLowerCase())){
+   const col='"'+String(fk.from).replaceAll('"','""')+'"';
+   if(one(db,'SELECT 1 FROM '+quoted+' WHERE '+col+'=? LIMIT 1',id))blockers.push('Vínculo adicional em '+t.name);
+  }
+ }
+ return {kind,id,name:budget?row.Nome:row.Descricao,allowed:!blockers.length,blockers,linked:links.reduce((n,x)=>n+x.rows.length,0),fingerprint:createHash('sha256').update(JSON.stringify([row,links,blockers])).digest('hex')};
+}
+export function ruleDeletionApply(db:DB,kind:string,id:number,b:any){return atomic(db,()=>{
+ const p=ruleDeletionPreview(db,kind,id);if(!p.allowed||p.fingerprint!==b.fingerprint||p.name!==b.confirmation)throw Error('Confira a prévia novamente e confirme o nome.');
+ if(kind==='budgets'){run(db,'DELETE FROM OrcamentoContas WHERE OrcamentoId=?',id);run(db,'DELETE FROM OrcamentoCategorias WHERE OrcamentoId=?',id);run(db,'DELETE FROM Orcamentos WHERE OrcamentoId=?',id);}
+ else{run(db,'DELETE FROM McaRecorrenciaOcorrencias WHERE RecorrenteId=?',id);run(db,'DELETE FROM Recorrentes WHERE RecorrenteId=?',id);}
+ return {id,removed:p.linked};
+});}
 export function financialReport(db:DB,b:any){
  const start=month(b.inicio),end=month(b.fim),basis=String(b.base||'competencia'),account=b.conta?requiredId(b.conta,'Conta'):null;
  if(!['competencia','exibicao','pagamento'].includes(basis)||end<start)throw Error('Escolha um período e uma base válidos.');
