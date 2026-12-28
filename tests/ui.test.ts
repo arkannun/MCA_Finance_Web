@@ -13,7 +13,7 @@ import {createContext,runInContext} from 'node:vm';
 import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment,saveRecharge,saveFuelExtra} from '../src/vehicles.ts';
 import {worksOverview,saveWork,saveWorkRegistry,saveWorkExpense,saveWorkLocal} from '../src/works.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
-import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,transactions,cardAdvancePreview,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
+import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,transactions,cardAdvancePreview,registerCardPayment,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
 // and runtime exceptions in the actual application render functions.
 test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
@@ -95,12 +95,32 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  runInContext("invTab='history';drawInvestments(demoInvestments)",context);
  await new Promise(r=>setTimeout(r,0));assert.match(byId.get('inv-history-data').innerHTML,/Evolução do custo em carteira/);assert.match(byId.get('inv-history-data').innerHTML,/Demonstrativo mensal/);assert.equal(byId.get('inv-hist-csv').disabled,false);
  runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);assert.match(byId.get('content').innerHTML,/card-other-key/);assert.match(byId.get('content').innerHTML,/card-installment-bar/);assert.match(byId.get('content').innerHTML,/Laranja com listras/);assert.match(byId.get('content').innerHTML,/Pagamentos por fatura/);assert.match(byId.get('content').innerHTML,/card-scheduled-bar/);assert.match(byId.get('card-detail').innerHTML,/Fechar \/ conferir/);assert.match(byId.get('card-detail').innerHTML,/Antecipar parcelas/);assert.match(byId.get('card-detail').innerHTML,/Pagar fatura/);assert.equal(typeof byId.get('card-cycle').onclick,'function');assert.equal(typeof byId.get('card-close').onclick,'function');
+ // Payment dialog toggles account and category requirements without a fake origin.
+ byId.get('card-payment').onclick();
+ assert.match(byId.get('dialog-body').innerHTML,/Pagamento avulso/);
+ assert.equal(byId.get('card-pay-mode').value,'account');
+ byId.get('card-pay-mode').value='external';byId.get('card-pay-mode').onchange();
+ assert.equal(byId.get('card-pay-account').disabled,true);assert.equal(byId.get('card-pay-category').required,false);
+ assert.match(byId.get('card-pay-help').textContent,/sem debitar nenhuma conta/);
+ byId.get('card-pay-mode').value='account';byId.get('card-pay-mode').onchange();assert.equal(byId.get('card-pay-account').required,true);
+ runInContext("lookup={...lookup,accounts:lookup.accounts.filter(x=>demoCards.accounts.some(a=>a.id===x.ContaId))};cardPaymentDialog(demoCards.accounts[0],demoCards.accounts[0].months[0],demoCards)",context);
+ assert.equal(byId.get('card-pay-mode').value,'external');assert.equal(byId.get('card-pay-account').disabled,true);
+ runInContext("lookup=demoLookup",context);
+ byId.get('dialog').close();
  assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:25,due:5},'2026-12-26'))",context)),{period:'2027-02',due:'2027-02-05'});
  assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:5,due:31},'2024-01-06'))",context)),{period:'2024-02',due:'2024-02-29'});
  // Exercise the actual per-installment controls and API preview binding.
  const advCard=saveAccount(db,{nome:'Cartão teste individual',tipo:2,saldoInicial:'0'});
  const next=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),1)).toISOString().slice(0,7);
  const advIds=createTransaction(db,{tipo:2,conta:advCard,categoria:(context.demoLookup as any).categories[0].CategoriaId,descricao:'Teste 3 parcelas',competencia:next,pagamento:next+'-15',valor:'600',parcelas:3});
+ const extCard=saveAccount(db,{nome:'Cartão teste avulso',tipo:2,saldoInicial:'0'});
+ createTransaction(db,{tipo:2,conta:extCard,categoria:(context.demoLookup as any).categories[0].CategoriaId,descricao:'Compra teste avulso',competencia:period,pagamento:localDate(),valor:'300'});
+ const extInvoice=cardStatements(db,{period,months:1}).accounts.find(a=>a.id===extCard)!.months[0].invoice;
+ registerCardPayment(db,extCard,{mode:'external',period,revision:extInvoice.revision,valor:'50',pagamento:localDate(),observacao:'Pagamento por terceiro'});
+ const extView=cardStatements(db,{period,months:1});
+ Object.assign(context,{extView,extCard});
+ runInContext("cardAccount=String(extCard);cardDetail=extView.start;drawCards(extView)",context);
+ assert.match(byId.get('card-detail').innerHTML,/Pagamento avulso de fatura/);assert.match(byId.get('card-detail').innerHTML,/Sem conta de origem/);assert.match(byId.get('card-detail').innerHTML,/Pagamento por terceiro/);assert.match(byId.get('card-detail').innerHTML,/data-card-edit-external/);assert.match(byId.get('card-detail').innerHTML,/data-card-cancel-external/);
  const advView=cardStatements(db,{period,months:6}).accounts.find(a=>a.id===advCard)!;
  Object.assign(context,{advView,fetch:async(path:string,options:any)=>{assert.match(path,/advance-preview/);return {ok:true,json:async()=>cardAdvancePreview(db,advCard,JSON.parse(options.body))};}});
  runInContext('cardAdvanceDialog(advView,advView.months[0])',context);

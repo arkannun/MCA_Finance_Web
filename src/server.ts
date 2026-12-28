@@ -21,7 +21,7 @@ import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {BackupManager} from './backups.ts';
 import {NotificationManager,saveNotificationRule,deleteNotificationRule} from './notifications.ts';
-import {ruleDeletionPreview,ruleDeletionApply,duplicateSuggestionGroups,suggestionMergePreview,suggestionMergeApply,legacyTransferPreview,legacyTransferApply,root,openDb,getLookups,transactions,transactionById,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
+import {ruleDeletionPreview,ruleDeletionApply,duplicateSuggestionGroups,suggestionMergePreview,suggestionMergeApply,legacyTransferPreview,legacyTransferApply,root,openDb,getLookups,transactions,transactionById,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,editCardExternalPayment,cancelCardExternalPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
 import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,completeFuel,saveRecharge,deleteRecharge,saveFuelExtra,deleteFuelExtra} from './vehicles.ts';
@@ -187,7 +187,7 @@ const handler=async(req:any,res:any)=>{
   }
   if(path==='/api/lookups'&&method==='GET')return json(res,200,getLookups(db));
   if(path==='/api/dashboard'&&method==='GET')return json(res,200,dashboard(db,period,display));
-  const cardMatch=path.match(/^\/api\/cards\/(\d+)\/(cycle|purchase|close|reopen|payment|payment-move|payment-date|advance-preview|advance-apply)$/);
+  const cardMatch=path.match(/^\/api\/cards\/(\d+)\/(cycle|purchase|close|reopen|payment|payment-edit|payment-cancel|payment-move|payment-date|advance-preview|advance-apply)$/);
   if(cardMatch){
    const id=Number(cardMatch[1]),action=cardMatch[2];
    if(action==='cycle'&&method==='PUT')return json(res,200,saveCardCycle(db,id,await body(req)));
@@ -197,6 +197,8 @@ const handler=async(req:any,res:any)=>{
     if(action==='close')return json(res,200,closeCardInvoice(db,id,b));
     if(action==='reopen')return json(res,200,reopenCardInvoice(db,id,b));
     if(action==='payment')return json(res,201,registerCardPayment(db,id,b));
+    if(action==='payment-edit')return json(res,200,editCardExternalPayment(db,id,b));
+    if(action==='payment-cancel')return json(res,200,cancelCardExternalPayment(db,id,b));
     if(action==='payment-move')return json(res,200,moveCardPayment(db,id,b));
     if(action==='payment-date')return json(res,200,changeCardPaymentDate(db,id,b));
     if(action==='advance-preview')return json(res,200,cardAdvancePreview(db,id,b));

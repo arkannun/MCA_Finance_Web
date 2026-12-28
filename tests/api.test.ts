@@ -252,5 +252,17 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  const monthly=await call('/monthly-summary?period=2026-12&all=1');assert.equal(monthly.status,200);assert.ok((await monthly.json() as any).expenses.some((x:any)=>x.description.startsWith('Offline teste API')));
  const pageOffline=await fetch(origin+'/offline.html');assert.equal(pageOffline.status,200);assert.match(await pageOffline.text(),/Registre agora/);
 
+ // Payment without an origin is independent of the ledger, authenticated and reversible.
+ r=await call('/accounts','POST',{nome:'Cartão avulso API',tipo:2,saldoInicial:'0'});assert.equal(r.status,201);const extCard=(await r.json() as any).id;
+ const extDay=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'}),extPeriod=extDay.slice(0,7);
+ r=await call('/transactions','POST',{tipo:2,valor:'150',conta:extCard,categoria:lk.categories[0].CategoriaId,descricao:'Fatura avulsa API',competencia:extPeriod,pagamento:extDay,sugerir:false});assert.equal(r.status,201);
+ const getExtInvoice=async()=>{const res=await call('/cards?period='+extPeriod+'&months=1');assert.equal(res.status,200);return (await res.json() as any).accounts.find((a:any)=>a.id===extCard).months[0].invoice;};
+ const extRequest={mode:'external',period:extPeriod,revision:(await getExtInvoice()).revision,valor:'50',pagamento:extDay,observacao:'Terceiro'};
+ r=await call('/cards/'+extCard+'/payment','POST',extRequest);assert.equal(r.status,201);const ext=(await r.json() as any).externalId;
+ assert.equal((await getExtInvoice()).remaining,10000);
+ r=await call('/cards/'+extCard+'/payment','POST',extRequest);assert.equal(r.status,400);
+ r=await call('/cards/'+extCard+'/payment-edit','POST',{period:extPeriod,revision:(await getExtInvoice()).revision,lancamento:-ext,valor:'75',pagamento:extDay});assert.equal(r.status,200);
+ assert.equal((await getExtInvoice()).remaining,7500);
+ r=await call('/cards/'+extCard+'/payment-cancel','POST',{period:extPeriod,revision:(await getExtInvoice()).revision,lancamento:-ext,confirmation:'CANCELAR'});assert.equal(r.status,200);assert.equal((await getExtInvoice()).remaining,15000);
  r=await call('/logout','POST',{});assert.equal(r.status,200);r=await call('/dashboard');assert.equal(r.status,401);
 });

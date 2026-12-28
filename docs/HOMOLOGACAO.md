@@ -1,12 +1,12 @@
-# MCA Finance Web 1.1 — roteiro de homologação
+# MCA Finance Web 1.2 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.1 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.1.0 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.2 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.2.0 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -63,3 +63,10 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 - [ ] Verifique transferência, combustível sem odômetro e com odômetro; confirme os vínculos no módulo de veículos.
 - [ ] Se um cadastro mudou, confira o erro da fila e cancele online antes de refazer. Nenhum cancelamento pode excluir uma compra já registrada.
 - [ ] Confirme o modo offline no endereço e no navegador que serão usados na rua. O teste automatizado em Chromium real não pôde ser executado porque o binário do navegador estava indisponível no ambiente de desenvolvimento; teste físico obrigatório antes de utilizar com dados reais.
+
+
+## Homologação adicional v1.2 (somente demonstração)
+- [ ] Registre compra de R$ 1.500 em cartão; quitação avulsa de R$ 500 deve reduzir A pagar em R$ 500 sem movimento na conta bancária, sem receita e sem alterar a compra.
+- [ ] Registre o saldo de R$ 1.000 pela conta bancária; fatura zerada e banco debitado somente pelo pagamento próprio.
+- [ ] Teste quitação prevista, adiantamento, edição do avulso, mudança de competência, cancelamento e conferência da fatura. Valide saldos por conta, resumo mensal, relatórios e CSV.
+- [ ] Confira backup/restauração da demonstração contendo um pagamento avulso. Evite voltar a versões antigas que não interpretam esses créditos.

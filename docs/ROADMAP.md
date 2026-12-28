@@ -168,3 +168,8 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 - FrmPrincipalMaks / Ctrl+Shift+S: nova visão com dois livros, cartões de conta e indicadores, preservando semântica Web das datas e transferências.
 - Fila offline local criptografada, sincronização em primeiro plano, recibo transacional idempotente, cancelamento seguro, identidade persistente do banco e auditoria.
 - Próximos passos opcionais: homologação em Windows/Android/iOS e, se desejado, acesso remoto por túnel privado autenticado. Não abrir portas públicas. Replicação integral e sincronização bidirecional de edições não fazem parte desta versão.
+
+
+## v1.2 — quitação externa de faturas
+- Pagamento avulso sem conta de origem, registro independente com vínculo apenas ao cartão e competência, parcial/integral/programado/antecipado, edição/movimentação/cancelamento e compatibilidade com fechamentos.
+- Saldos e relatórios por conta integram o ajuste, sem inflar receitas ou transferências e sem alterar o consumo. Migração aditiva, cópia/restauração SQLite, histórico de cancelamento e auditoria.

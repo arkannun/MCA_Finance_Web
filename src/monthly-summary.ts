@@ -29,5 +29,5 @@ export function monthlySummary(db:DB,q:any={},today=localDate()){
   }
  }
  const balances=accountBalances(db);
- return {period,current,today,base,scope,account:chosen,showTransfers,accounts:eligible,totals:{...totals,opening:history.sum.openingEffective,effective:history.sum.closingEffective,projected:history.sum.closing,remaining:totals.expenses-totals.paidExpenses,todayBalance:balances.filter(a=>selected.has(a.ContaId)).reduce((s,a)=>s+a.saldo,0)},receipts,expenses,cardsSelected:cardsSelected.items,cardsCurrent:cardsCurrent.items,warnings:history.warnings};
+ return {period,current,today,base,scope,account:chosen,showTransfers,accounts:eligible,totals:{...totals,opening:history.sum.openingEffective,effective:history.sum.closingEffective,projected:history.sum.closing,externalPayments:history.sum.externalPayments,remaining:totals.expenses-totals.paidExpenses,todayBalance:balances.filter(a=>selected.has(a.ContaId)).reduce((s,a)=>s+a.saldo,0)},receipts,expenses,cardsSelected:cardsSelected.items,cardsCurrent:cardsCurrent.items,warnings:history.warnings};
 }

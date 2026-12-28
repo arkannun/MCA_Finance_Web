@@ -1,18 +1,27 @@
-# MCA Finance Web — versão 1.1.0
+# MCA Finance Web — versão 1.2.0
 
-**Versão 1.1: resumo mensal clássico e modo offline.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+**Versão 1.2: pagamentos avulsos de faturas sem conta de origem.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
 
-## Atualização direta (v1.1.0)
+## Atualização direta (v1.2.0)
 
-Esta versão acrescenta o resumo mensal clássico e lançamentos offline no celular. A abertura do SQLite cria a tabela de recibos de sincronização e uma identidade persistente do banco, sem modificar lançamentos existentes. Os bancos, credenciais, configurações de HTTPS e backups permanecem na pasta data. Não reimporte o banco.
+Esta versão acrescenta pagamentos de faturas por terceiros, sem débito em nenhuma conta de origem. A inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. O saldo do cartão é ajustado separadamente. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v1.1.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v1.2.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
 O `ATUALIZAR.bat` permanece disponível como alternativa com backup automático dos arquivos de código e bancos: nesse caso, extraia em pasta separada e aponte para a instalação antiga. Para versões futuras que precisem de migração específica, siga as instruções de cada versão.
+
+## Novidades da v1.2 — pagamentos avulsos de faturas
+
+- Em **Cartões e faturas → Registrar pagamento**, selecione **Pagamento avulso (sem vínculo com contas de origem)**. Informe valor, data de pagamento e observação opcional. Não é necessário cadastrar uma conta para representar quem pagou.
+- Exemplo: fatura de R$ 1.500,00, R$ 500,00 pagos por terceiro e R$ 1.000,00 pagos pela sua conta: o saldo devedor do cartão fica zerado, a sua conta é debitada apenas em R$ 1.000,00, enquanto as despesas originais permanecem R$ 1.500,00. O pagamento avulso não cria lançamento de receita, despesa ou transferência; é um ajuste de quitação específico do cartão.
+- Suporta pagamentos parciais, integrais, previstos e antecipados, e credor excedente com confirmação. Pode editar valor, data, observação, mover para outra fatura ou cancelar o pagamento avulso pelo histórico da fatura. Cancelamento reverte a baixa e conserva o registro cancelado no banco; a auditoria registra as operações.
+- Saldos das contas, resumo mensal, relatórios por conta, histórico de saldos e exportações CSV/PDF mostram o efeito do avulso no cartão separadamente. Os relatórios de despesas e categorias continuam contabilizando as compras originais. Transferências bancárias mantêm seu funcionamento anterior.
+- O fechamento já conferido permanece válido se um pagamento posterior for registrado; alteração de pagamento previamente considerado no saldo conferido pode exigir nova conferência. A tabela via SQLite faz parte dos backups e restaurações. Pagamentos avulsos são registrados online na tela de faturas, não pelo formulário offline de lançamento comum.
+- Validação: **159 testes automatizados aprovados**, incluindo API, interface em DOM simulado, pagamentos mistos, saldo efetivo/projetado, relatórios, edição, cancelamento, fechamento, migração e backup. Confira a atualização no Windows e no navegador com uma fatura de demonstração.
 
 ## Novidades da v1.1 — resumo clássico e lançamentos sem conexão
 

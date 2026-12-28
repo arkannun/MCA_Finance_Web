@@ -1,13 +1,13 @@
-import {all,fromDb,effectivePaid,isOrigin,localDate,month,ledgerDay as day,ledgerMonth as keyMonth,ledgerPeriod as period,type DB} from './db.ts';
+import {all,cardExternalPayments,fromDb,effectivePaid,isOrigin,localDate,month,ledgerDay as day,ledgerMonth as keyMonth,ledgerPeriod as period,type DB} from './db.ts';
 
 type Basis='pagamento'|'competencia'|'exibicao';
 const payment=(r:any)=>period(r,'pagamento');
 const monthIndex=(s:string)=>Number(s.slice(0,4))*12+Number(s.slice(5,7))-1;
 const monthAt=(i:number)=>String(Math.floor(i/12)).padStart(4,'0')+'-'+String(i%12+1).padStart(2,'0');
-const zero=()=>({income:0,expense:0,transferIn:0,transferOut:0,netEffective:0});
-const net=(x:ReturnType<typeof zero>)=>x.income-x.expense+x.transferIn-x.transferOut;
-function add(x:ReturnType<typeof zero>,direction:'income'|'expense'|'transferIn'|'transferOut',value:number,paid:boolean){
- x[direction]+=value;if(paid)x.netEffective+=(direction==='income'||direction==='transferIn'?1:-1)*value;
+const zero=()=>({income:0,expense:0,transferIn:0,transferOut:0,externalPayments:0,netEffective:0});
+const net=(x:ReturnType<typeof zero>)=>x.income-x.expense+x.transferIn-x.transferOut+x.externalPayments;
+function add(x:ReturnType<typeof zero>,direction:'income'|'expense'|'transferIn'|'transferOut'|'externalPayments',value:number,paid:boolean){
+ x[direction]+=value;if(paid)x.netEffective+=(direction==='income'||direction==='transferIn'||direction==='externalPayments'?1:-1)*value;
 }
 export function balanceHistory(db:DB,q:any={},today=localDate()){
  const basis=String(q.base||'pagamento') as Basis,scope=String(q.scope||'all'),account=q.account==null||q.account===''?null:Number(q.account);
@@ -39,14 +39,22 @@ export function balanceHistory(db:DB,q:any={},today=localDate()){
   };
   apply(from,r.TipoTransacao===1?'income':r.TipoTransacao===2?'expense':'transferOut');apply(dest,'transferIn');
  }
+ // Third-party settlement adjusts the card balance only. The bank account
+ // and income/expense/transfer totals stay untouched.
+ for(const p of cardExternalPayments(db)){
+  const a=map.get(p.cardId);if(!a)continue;
+  const when=basis==='pagamento'?p.payment:p.period,paid=p.payment<=today;
+  if(when>end)continue;if(when<start){a.opening+=p.amount;if(paid)a.openingEffective+=p.amount;}
+  else{add(a,'externalPayments',p.amount,paid);add(buckets[monthIndex(when)-monthIndex(start)],'externalPayments',p.amount,paid);}
+ }
  const items=[...map.values()].map(a=>({...a,net:net(a),closing:a.opening+net(a),closingEffective:a.openingEffective+a.netEffective}));
  const sum=items.reduce((s,a)=>{for(const key of Object.keys(s) as (keyof typeof s)[])s[key]+=a[key];return s;},{initial:0,opening:0,openingEffective:0,...zero(),net:0,closing:0,closingEffective:0});
  let closing=sum.opening,closingEffective=sum.openingEffective;
  const monthly=buckets.map(b=>{const opening=closing,openingEffective=closingEffective;closing+=net(b);closingEffective+=b.netEffective;return {...b,opening,openingEffective,net:net(b),closing,closingEffective};});
  return {basis,scope,account,start,end,today,accounts:accounts.map(a=>({id:a.ContaId,name:a.NomeConta,active:!!a.Ativo,dashboard:!!a.MostrarNoDashBoard})),items,sum,monthly,warnings:{undated,unlinked}};
 }
-const fields=['initial','opening','openingEffective','income','expense','transferIn','transferOut','net','netEffective','closing','closingEffective'] as const;
-const headers=['Saldo inicial cadastrado','Abertura projetada','Abertura efetiva','Receitas','Despesas','Transferências recebidas','Transferências enviadas','Movimento líquido','Movimento líquido efetivo','Fechamento projetado','Fechamento efetivo'];
+const fields=['initial','opening','openingEffective','income','expense','transferIn','transferOut','externalPayments','net','netEffective','closing','closingEffective'] as const;
+const headers=['Saldo inicial cadastrado','Abertura projetada','Abertura efetiva','Receitas','Despesas','Transferências recebidas','Transferências enviadas','Pagamentos avulsos de cartão','Movimento líquido','Movimento líquido efetivo','Fechamento projetado','Fechamento efetivo'];
 export function balanceCsv(r:ReturnType<typeof balanceHistory>,view:string){
  if(!['accounts','monthly'].includes(view))throw Error('Modelo de exportação inválido.');
  const safe=(value:unknown)=>{let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)&&!/^[-]?\d+(,\d{2})?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};

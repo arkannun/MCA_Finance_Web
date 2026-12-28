@@ -10,7 +10,7 @@ const kinds={
  subcategories:{table:'SubCategorias',key:'SubCategoriaId',label:'Nome',fields:['SubCategoriaId','SubCategoriaOrigemId','SubCategoriaDestinoId']},
  types:{table:'TiposConta',key:'TipoId',label:'Tipo',fields:['TipoContaId']}
 } as const;
-const labels:Record<string,string>={Lancamentos:'Lançamentos (incluindo transferências)',Recorrentes:'Recorrências',CategoriasAutomaticas:'Sugestões automáticas',OrcamentoContas:'Vínculos de orçamento',OrcamentoCategorias:'Vínculos de orçamento',SubCategorias:'Subcategorias',Contas:'Contas',ObraLancamentosAvulsos:'Despesas avulsas de obras'};
+const labels:Record<string,string>={McaCardExternalPayments:'Histórico de pagamentos avulsos do cartão',Lancamentos:'Lançamentos (incluindo transferências)',Recorrentes:'Recorrências',CategoriasAutomaticas:'Sugestões automáticas',OrcamentoContas:'Vínculos de orçamento',OrcamentoCategorias:'Vínculos de orçamento',SubCategorias:'Subcategorias',Contas:'Contas',ObraLancamentosAvulsos:'Despesas avulsas de obras'};
 const q=(name:string)=>'"'+name.replaceAll('"','""')+'"';
 type Kind=keyof typeof kinds;
 export function catalogDeletionPreview(db:DB,kindValue:string,id:number){

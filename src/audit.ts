@@ -39,7 +39,7 @@ route('categories','POST','classification/apply','Aplicar classificação em lot
 registry('recurrences','recurrences','recorrência','POST PUT PATCH DELETE');
 route('recurrences','POST','recurrences/generate','Gerar recorrências');
 route('recurrences','POST','recurrences/auto','Configurar geração automática');
-for(const [path,action] of Object.entries({purchase:'Registrar compra',close:'Fechar fatura',reopen:'Reabrir fatura',payment:'Registrar pagamento de fatura','payment-move':'Mover pagamento de fatura','payment-date':'Alterar data do pagamento','advance-apply':'Antecipar parcelas'}))route('cards','POST','cards/'+id+'/'+path,action);
+for(const [path,action] of Object.entries({purchase:'Registrar compra',close:'Fechar fatura',reopen:'Reabrir fatura',payment:'Registrar pagamento de fatura','payment-edit':'Editar pagamento avulso','payment-cancel':'Cancelar pagamento avulso','payment-move':'Mover pagamento de fatura','payment-date':'Alterar data do pagamento','advance-apply':'Antecipar parcelas'}))route('cards','POST','cards/'+id+'/'+path,action);
 route('cards','PUT','cards/'+id+'/cycle','Configurar ciclo da fatura');
 registry('budgets','budgets','orçamento','POST PUT PATCH DELETE');
 route('budgets','PUT','budgets/alerts','Configurar alertas de orçamento');

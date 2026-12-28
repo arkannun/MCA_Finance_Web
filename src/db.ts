@@ -59,6 +59,12 @@ export function openDb(path:string) {
   INSERT OR IGNORE INTO McaWebConfiguracao(Chave,Valor) VALUES ('recorrenciasAutomaticas','0');`);
  db.exec("CREATE TABLE IF NOT EXISTS McaOfflineReceipts (Id TEXT PRIMARY KEY, Hash TEXT NOT NULL, Lancamentos TEXT NOT NULL, CriadoEm TEXT NOT NULL)");
  run(db,"INSERT OR IGNORE INTO McaWebConfiguracao(Chave,Valor) VALUES (?,?)","offlineDatabaseId",randomUUID());
+ db.exec(`CREATE TABLE IF NOT EXISTS McaCardExternalPayments (
+  Id INTEGER PRIMARY KEY AUTOINCREMENT, ContaId INTEGER NOT NULL REFERENCES Contas(ContaId) ON DELETE RESTRICT,
+  Competencia TEXT NOT NULL, ValorCentavos INTEGER NOT NULL CHECK(ValorCentavos>0),
+  DataPagamento TEXT NOT NULL, Observacao TEXT NOT NULL DEFAULT '', CriadoEm TEXT NOT NULL,
+  AlteradoEm TEXT, CanceladoEm TEXT);
+  CREATE INDEX IF NOT EXISTS idx_mca_external_card_period ON McaCardExternalPayments(ContaId,Competencia,CanceladoEm);`);
  ensureVehicleSchema(db);
  ensureNotificationSchema(db);
  ensureCatalogImages(db);
@@ -98,6 +104,12 @@ export function transactionById(db:DB,id:number){
 export function isOrigin(l:any){
  return l.TipoTransacao!==3 || l.LancamentoVinculadoId==null || l.LancamentoId<l.LancamentoVinculadoId;
 }
+// An external payment settles the card liability, without a withdrawal from a
+// registered account or a fictitious income/transfer in the ledger.
+export function cardExternalPayments(db:DB){
+ return all(db,`SELECT Id id,ContaId cardId,Competencia period,ValorCentavos amount,DataPagamento payment,Observacao notes
+  FROM McaCardExternalPayments WHERE CanceladoEm IS NULL ORDER BY Id`) as {id:number,cardId:number,period:string,amount:number,payment:string,notes:string}[];
+}
 export function accountBalances(db:DB) {
  const today=localDate();const accounts=all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId ORDER BY c.DisplayOrder,c.NomeConta');
  const paid=new Map<number,number>(); const planned=new Map<number,number>();
@@ -110,6 +122,7 @@ export function accountBalances(db:DB) {
   if(effectivePaid(l,today)) apply(paid,l.ContaId,amount*sign);
   if(l.TipoTransacao===3 && l.ContaDestinoId){apply(planned,l.ContaDestinoId,amount);if(effectivePaid(l,today))apply(paid,l.ContaDestinoId,amount);}
  }
+ for(const p of cardExternalPayments(db)){apply(planned,p.cardId,p.amount);if(p.payment<=today)apply(paid,p.cardId,p.amount);}
  return accounts.map(a=>({...a,saldo:paid.get(a.ContaId)??0,projetado:planned.get(a.ContaId)??0}));
 }
 export function dashboard(db:DB,period:string,display=false){
@@ -129,8 +142,8 @@ export function dashboard(db:DB,period:string,display=false){
   const r=transactions(db,p,display);
   return {period:p,receitas:r.filter(l=>l.TipoTransacao===1).reduce((s,l)=>s+Math.abs(fromDb(l.Valor)),0),despesas:r.filter(l=>l.TipoTransacao===2).reduce((s,l)=>s+Math.abs(fromDb(l.Valor)),0)};
  });
- const accounts=accountBalances(db);
- return {period,receitas,despesas,resultado:receitas-despesas,entradasPagas,saidasPagas,pendentes,transferencias,totalSaldo:accounts.filter(x=>x.Ativo).reduce((n,x)=>n+x.saldo,0),accounts,trend,categories:[...byCat.values()].sort((a,b)=>b.value-a.value),recent:rows.slice(0,8)};
+ const accounts=accountBalances(db),externalPayments=cardExternalPayments(db).filter(p=>p.period===period).reduce((sum,p)=>sum+p.amount,0);
+ return {period,externalPayments,receitas,despesas,resultado:receitas-despesas,entradasPagas,saidasPagas,pendentes,transferencias,totalSaldo:accounts.filter(x=>x.Ativo).reduce((n,x)=>n+x.saldo,0),accounts,trend,categories:[...byCat.values()].sort((a,b)=>b.value-a.value),recent:rows.slice(0,8)};
 }
 function requiredId(v:unknown,name:string){const id=Number(v);if(!Number.isSafeInteger(id)||id<1)throw new Error(name+' inválido.');return id;}
 function exists(db:DB,table:string,key:string,id:number){if(!one(db,`SELECT 1 FROM ${table} WHERE ${key}=?`,id))throw new Error('Registro de referência não encontrado.');}
@@ -382,7 +395,7 @@ export function saveAccount(db:DB,b:any,id?:number){return atomic(db,()=>{
  const color=/^#[0-9a-f]{6}$/i.test(b.cor)?b.cor:'#64748b';
  const raw=String(b.saldoInicial??'0');const cents=raw.startsWith('-')?-moneyCents(raw.slice(1)):moneyCents(raw);
  const duplicate=one(db,'SELECT ContaId FROM Contas WHERE lower(NomeConta)=lower(?) AND ContaId<>?',name,id??0);if(duplicate)throw new Error('Já existe uma conta com esse nome.');
- if(id){exists(db,'Contas','ContaId',id);run(db,'UPDATE Contas SET NomeConta=?,TipoContaId=?,Cor=?,SaldoInicial=?,Ativo=?,MostrarNoDashBoard=? WHERE ContaId=?',name,type,color,decimal(cents),b.ativo===false?0:1,b.dashboard===false?0:1,id);writeCatalogImage(db,'accounts',id,b.image);return id;}
+ if(id){exists(db,'Contas','ContaId',id);if(one(db,'SELECT 1 FROM McaCardExternalPayments WHERE ContaId=?',id)&&!isCreditAccount({NomeConta:name,Tipo:one(db,'SELECT Tipo FROM TiposConta WHERE TipoId=?',type)?.Tipo}))throw Error('Esta conta possui histórico de pagamentos avulsos de cartão e deve permanecer como cartão de crédito.');run(db,'UPDATE Contas SET NomeConta=?,TipoContaId=?,Cor=?,SaldoInicial=?,Ativo=?,MostrarNoDashBoard=? WHERE ContaId=?',name,type,color,decimal(cents),b.ativo===false?0:1,b.dashboard===false?0:1,id);writeCatalogImage(db,'accounts',id,b.image);return id;}
  const newId=Number(run(db,'INSERT INTO Contas(NomeConta,TipoContaId,Cor,SaldoInicial,Ativo,MostrarNoDashBoard) VALUES (?,?,?,?,?,?)',name,type,color,decimal(cents),b.ativo===false?0:1,b.dashboard===false?0:1).lastInsertRowid);writeCatalogImage(db,'accounts',newId,b.image);return newId;
 });}
 export function saveCategory(db:DB,b:any,id?:number){return atomic(db,()=>{
@@ -803,7 +816,7 @@ export function financialReport(db:DB,b:any){
  let cumulative=0;
  const monthly=Array.from({length:duration},(_,i)=>{const period=shifted(start+'-01',i).slice(0,7),s=summary(monthGroups.get(period)||[]);cumulative+=s.resultado;return {period,...s,cumulative};});
  const complete=!category&&!subcategory&&type==='all'&&status==='all'&&installment==='all'&&!needle;
- const acc=new Map(names.filter(a=>eligible(a.ContaId)).map(a=>[a.ContaId,{id:a.ContaId,name:a.NomeConta,color:a.Cor,active:!!a.Ativo,receitas:0,despesas:0,transfIn:0,transfOut:0,count:0,opening:fromDb(a.SaldoInicial),openingEffective:fromDb(a.SaldoInicial),netEffective:0}]));
+ const acc=new Map(names.filter(a=>eligible(a.ContaId)).map(a=>[a.ContaId,{id:a.ContaId,name:a.NomeConta,color:a.Cor,active:!!a.Ativo,receitas:0,despesas:0,transfIn:0,transfOut:0,externalPayments:0,count:0,opening:fromDb(a.SaldoInicial),openingEffective:fromDb(a.SaldoInicial),netEffective:0}]));
  const netMove=(l:any,fn:(a:any,v:number)=>void)=>{const a=acc.get(l.ContaId),dest=acc.get(l.ContaDestinoId);if(a)fn(a,l.TipoTransacao===1?l.amount:-l.amount);if(l.TipoTransacao===3&&dest)fn(dest,l.amount);};
  if(complete)for(const l of allRows)if(l.period&&l.period<start)netMove(l,(a,v)=>{a.opening+=v;if(l.Pago)a.openingEffective+=v;});
  for(const l of rows){const a=acc.get(l.ContaId),dest=acc.get(l.ContaDestinoId);
@@ -811,8 +824,16 @@ export function financialReport(db:DB,b:any){
   if(l.TipoTransacao===3&&dest){dest.transfIn+=l.amount;if(dest!==a)dest.count++;}
   if(l.Pago)netMove(l,(a,v)=>a.netEffective+=v);
  }
- const accounts=[...acc.values()].filter(a=>a.count||account===a.id||complete&&(a.opening||a.openingEffective)).map(a=>{const net=a.receitas-a.despesas+a.transfIn-a.transfOut;return {...a,net,opening:complete?a.opening:null,closing:complete?a.opening+net:null,openingEffective:complete?a.openingEffective:null,closingEffective:complete?a.openingEffective+a.netEffective:null};});
- const accountTotals=accounts.reduce((a,x)=>{for(const k of ['receitas','despesas','transfIn','transfOut','net','netEffective'])a[k]+=x[k];if(complete){for(const k of ['opening','closing','openingEffective','closingEffective'])a[k]+=x[k];}return a;},{receitas:0,despesas:0,transfIn:0,transfOut:0,net:0,netEffective:0,opening:complete?0:null,closing:complete?0:null,openingEffective:complete?0:null,closingEffective:complete?0:null} as any);
+ const externalToday=localDate();
+ // Account balance adjustments belong to the card; not to cash income, expenses, categories or transfer routes.
+ for(const p of cardExternalPayments(db)){
+  const a=acc.get(p.cardId);if(!a)continue;
+  const when=basis==='pagamento'?p.payment.slice(0,7):p.period,paid=p.payment<=externalToday;
+  if(complete&&when<start){a.opening+=p.amount;if(paid)a.openingEffective+=p.amount;}
+  if(when>=start&&when<=end&&type==='all'&&!category&&!subcategory&&installment==='all'&&(status==='all'||(status==='effective')===paid)&&(!needle||norm('Pagamento avulso '+p.notes).includes(needle))){a.externalPayments+=p.amount;if(paid)a.netEffective+=p.amount;}
+ }
+ const accounts=[...acc.values()].filter(a=>a.count||a.externalPayments||account===a.id||complete&&(a.opening||a.openingEffective)).map(a=>{const net=a.receitas-a.despesas+a.transfIn-a.transfOut+a.externalPayments;return {...a,net,opening:complete?a.opening:null,closing:complete?a.opening+net:null,openingEffective:complete?a.openingEffective:null,closingEffective:complete?a.openingEffective+a.netEffective:null};});
+ const accountTotals=accounts.reduce((a,x)=>{for(const k of ['receitas','despesas','transfIn','transfOut','externalPayments','net','netEffective'])a[k]+=x[k];if(complete){for(const k of ['opening','closing','openingEffective','closingEffective'])a[k]+=x[k];}return a;},{receitas:0,despesas:0,transfIn:0,transfOut:0,externalPayments:0,net:0,netEffective:0,opening:complete?0:null,closing:complete?0:null,openingEffective:complete?0:null,closingEffective:complete?0:null} as any);
  const [ey,em]=end.split('-').map(Number),[sy,sm]=start.split('-').map(Number);const dayCount=Math.round((Date.UTC(ey,em,1)-Date.UTC(sy,sm-1,1))/86400000);
  const sortedTop=(type:number)=>rows.filter(l=>l.TipoTransacao===type).sort((a,b)=>b.amount-a.amount||b.LancamentoId-a.LancamentoId).slice(0,10);
  const descriptions=(type:number)=>{const m=new Map<string,any>();for(const l of rows)if(l.TipoTransacao===type){const name=String(l.Descricao||'Sem descrição').trim()||'Sem descrição',k=norm(name),x=m.get(k)||{name,value:0,count:0};x.value+=l.amount;x.count++;m.set(k,x);}return [...m.values()].sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name,'pt-BR'));};
@@ -888,30 +909,32 @@ export function cardStatements(db:DB,b:any,today=localDate()){
  if(!Number.isInteger(count)||count<1||count>36||!['competencia','exibicao'].includes(basis))throw new Error('Informe de 1 a 36 meses e uma base válida.');
  const end=shifted(start+'-01',count-1).slice(0,7);
  const accounts=all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId ORDER BY c.Ativo DESC,c.DisplayOrder,c.NomeConta').filter(isCreditAccount);
- const logical=transactions(db).filter(isOrigin);
+ const logical=transactions(db).filter(isOrigin),externalPayments=cardExternalPayments(db);
  const purchaseMeta=new Map(all(db,"SELECT Chave,Valor FROM McaWebConfiguracao WHERE Chave LIKE 'cardPurchase:%'").map(r=>{let v=null;try{v=JSON.parse(r.Valor);}catch{}return [r.Chave,v];}));
  const periodOf=(l:any)=>basis==='exibicao'?invoicePeriod(l):rowInput(l).competencia;
  const toCard=(a:any)=>{
   const id=a.ContaId,cycle=cardCycle(db,id);
-  const movements=logical.filter(l=>l.ContaId===id||(l.TipoTransacao===3&&l.ContaDestinoId===id)).map(l=>{
+  const movements:any[]=logical.filter(l=>l.ContaId===id||(l.TipoTransacao===3&&l.ContaDestinoId===id)).map(l=>{
    const valor=Math.abs(fromDb(l.Valor)),entrada=l.TipoTransacao===1||(l.TipoTransacao===3&&l.ContaDestinoId===id&&l.ContaId!==id);
    const originalPurchase=purchaseMeta.get(cardPurchaseKey(l.LancamentoId));
    return {id:l.LancamentoId,period:periodOf(l),competencia:rowInput(l).competencia,exibicao:rowInput(l).exibicao,valor,entrada,tipo:l.TipoTransacao,descricao:l.Descricao,categoria:l.Categoria,subcategoria:l.SubCategoria,contaOrigem:l.NomeConta,contaDestino:l.Destino,pagamento:l.DataPagamento?String(l.DataPagamento).slice(0,10):null,efetivado:effectivePaid(l,today),parcela:l.Parcelado?l.NumeroParcela:null,totalParcelas:l.TotalParcelas,compra:originalPurchase?.card===id&&l.TipoTransacao===2?originalPurchase.date:null,legacy:l.TipoTransacao===3&&!l.LancamentoVinculadoId};
   });
+  for(const p of externalPayments.filter(p=>p.cardId===id))movements.push({id:-p.id,external:true,period:p.period,competencia:p.period,exibicao:null,valor:p.amount,entrada:true,tipo:4,descricao:'Pagamento avulso de fatura',categoria:null,subcategoria:null,contaOrigem:null,contaDestino:a.NomeConta,pagamento:p.payment,efetivado:p.payment<=today,parcela:null,totalParcelas:null,compra:null,legacy:false,observacao:p.notes});
+  const isPayment=(l:any)=>l.entrada&&(l.tipo===3||l.external===true);
   const saldoInicial=fromDb(a.SaldoInicial);
   let openingProjected=saldoInicial,openingEffective=saldoInicial,openingInvoice=saldoInicial;
   // A purchase belongs to its invoice even if the card's payment date is future.
-  // Only incoming transfers require actual cash settlement to reduce invoice debt.
-  const invoiceDelta=(l:any)=>l.entrada?(l.tipo===3?(l.efetivado?l.valor:0):l.valor):-l.valor;
+  // Payments from accounts or third parties reduce actual invoice debt only on their payment date.
+  const invoiceDelta=(l:any)=>l.entrada?(isPayment(l)?(l.efetivado?l.valor:0):l.valor):-l.valor;
   for(const l of movements.filter(x=>x.period<start)){const sign=l.entrada?1:-1;openingProjected+=l.valor*sign;if(l.efetivado)openingEffective+=l.valor*sign;openingInvoice+=invoiceDelta(l);}
   let accumulatedProjected=openingProjected,accumulatedEffective=openingEffective,accumulatedInvoice=openingInvoice;
   const months=Array.from({length:count},(_,i)=>{
    const period=shifted(start+'-01',i).slice(0,7),items=movements.filter(x=>x.period===period).sort((a,b)=>String(a.pagamento||'').localeCompare(String(b.pagamento||''))||a.id-b.id);
-   let despesas=0,parcelados=0,transferenciasSaida=0,creditosEfetivos=0,creditosProgramados=0,saidasEfetivas=0,saidasProgramadas=0,estornos=0,pagamentosEfetivos=0,pagamentosProgramados=0;
+   let despesas=0,parcelados=0,transferenciasSaida=0,creditosEfetivos=0,creditosProgramados=0,saidasEfetivas=0,saidasProgramadas=0,estornos=0,pagamentosEfetivos=0,pagamentosProgramados=0,externalPaid=0,externalScheduled=0;
    for(const l of items){
     if(l.entrada){
      if(l.efetivado)creditosEfetivos+=l.valor;else creditosProgramados+=l.valor;
-     if(l.tipo===3){if(l.efetivado)pagamentosEfetivos+=l.valor;else pagamentosProgramados+=l.valor;}else estornos+=l.valor;
+     if(isPayment(l)){if(l.efetivado){pagamentosEfetivos+=l.valor;if(l.external)externalPaid+=l.valor;}else{pagamentosProgramados+=l.valor;if(l.external)externalScheduled+=l.valor;}}else estornos+=l.valor;
     }else {if(l.tipo===2){despesas+=l.valor;if(l.parcela!=null)parcelados+=l.valor;}else transferenciasSaida+=l.valor;if(l.efetivado)saidasEfetivas+=l.valor;else saidasProgramadas+=l.valor;}
    }
    const before=accumulatedProjected,priorInvoice=accumulatedInvoice;
@@ -919,15 +942,15 @@ export function cardStatements(db:DB,b:any,today=localDate()){
    accumulatedProjected+=creditosEfetivos+creditosProgramados-saidasEfetivas-saidasProgramadas;
    accumulatedEffective+=creditosEfetivos-saidasEfetivas;
    accumulatedInvoice=-invoiceGrossSigned+pagamentosEfetivos;
-   // Ignore bank transfers in content signature: payments made afterwards are not a change in the closed purchase list.
-   const contentHash=createHash('sha256').update(JSON.stringify(items.filter(l=>!(l.entrada&&l.tipo===3)).map(l=>[l.id,l.tipo,l.valor,l.entrada,l.period]).sort((a,b)=>Number(a[0])-Number(b[0])))).digest('hex');
+   // Ignore incoming invoice payments in content signature: settlements made afterwards do not change the closed purchase list.
+   const contentHash=createHash('sha256').update(JSON.stringify(items.filter(l=>!isPayment(l)).map(l=>[l.id,l.tipo,l.valor,l.entrada,l.period]).sort((a,b)=>Number(a[0])-Number(b[0])))).digest('hex');
    const dates=cardCycleDates(cycle,period);
    const closure=basis==='exibicao'?cardRead(db,cardClosingKey(id,period)):null;
    const gross=Math.max(0,invoiceGrossSigned),remaining=Math.max(0,-accumulatedInvoice);
-   // Scheduled card credits/refunds already count as statement lines. Only scheduled transfers reduce the projected amount due.
+   // Scheduled card credits/refunds already count as statement lines. Scheduled settlements reduce the projected amount due.
    const projected=Math.max(0,-accumulatedProjected);
    const difference=closure?closure.reported-closure.systemTotal:null;
-   const paidSnapshot=items.filter(l=>l.entrada&&l.tipo===3&&l.efetivado).map(l=>[l.id,l.valor,l.pagamento]);
+   const paidSnapshot=items.filter(l=>isPayment(l)&&l.efetivado).map(l=>[l.id,l.valor,l.pagamento]);
    const paidChanged=closure?.mode==='remaining'&&Array.isArray(closure.paidSnapshot)&&closure.paidSnapshot.some((p:any)=>!paidSnapshot.some(x=>JSON.stringify(x)===JSON.stringify(p)));
    const revised=!!closure&&(closure.contentHash!==contentHash||closure.systemSigned!==invoiceGrossSigned||paidChanged);
    const closeState=closure?(difference!==0||revised?'review':'closed'):dates.closing&&dates.closing<=today?'awaiting':'open';
@@ -935,7 +958,7 @@ export function cardStatements(db:DB,b:any,today=localDate()){
    const paymentState=remaining===0?(accumulatedInvoice>0?'credit':gross||pagamentosEfetivos||despesas||transferenciasSaida?'paid':'none'):due&&due<today?'overdue':pagamentosEfetivos?'partial':'unpaid';
    const revision=createHash('sha256').update(JSON.stringify({id,period,basis,cycle,closure,priorInvoice,before,items,today})).digest('hex');
    return {period,despesas,parcelados,transferenciasSaida,creditosEfetivos,creditosProgramados,saidasEfetivas,saidasProgramadas,openingProjected:before,saldoProjetado:accumulatedProjected,saldoEfetivo:accumulatedEffective,items,
-    invoice:{...dates,due,closing:closure?.closedOn||dates.closing,priorBalance:priorInvoice,total:gross,totalSigned:invoiceGrossSigned,refunds:estornos,paid:pagamentosEfetivos,scheduled:pagamentosProgramados,remaining,projected,credit:Math.max(0,accumulatedInvoice),projectedCredit:Math.max(0,accumulatedProjected),closure,closeState,paymentState,difference,revised,revision,contentHash,paidSnapshot}};
+    invoice:{...dates,due,closing:closure?.closedOn||dates.closing,priorBalance:priorInvoice,total:gross,totalSigned:invoiceGrossSigned,refunds:estornos,paid:pagamentosEfetivos,scheduled:pagamentosProgramados,externalPaid,externalScheduled,remaining,projected,credit:Math.max(0,accumulatedInvoice),projectedCredit:Math.max(0,accumulatedProjected),closure,closeState,paymentState,difference,revised,revision,contentHash,paidSnapshot}};
   });
   const future=movements.filter(x=>x.period>start&&x.tipo===2&&!x.entrada);
   return {id,nome:a.NomeConta,tipo:a.Tipo,cor:a.Cor,ativo:!!a.Ativo,cycle,openingProjected,openingEffective,months,futureExpenses:future.reduce((n,l)=>n+l.valor,0),futureInstallments:future.filter(l=>l.parcela!=null).reduce((n,l)=>n+l.valor,0),futureBeyondRange:future.filter(l=>l.period>end).reduce((n,l)=>n+l.valor,0),legacyCount:movements.filter(l=>l.legacy).length};
@@ -970,13 +993,46 @@ export function reopenCardInvoice(db:DB,id:number,b:any){
 export function registerCardPayment(db:DB,id:number,b:any){
  return atomic(db,()=>{
   const card=cardAccount(db,id,true),period=month(b.period),m=invoiceMonth(db,id,period);verifyInvoiceRevision(m,b);
-  const source=one(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.ContaId=?',requiredId(b.conta,'Conta de origem'));
-  if(!source||!source.Ativo||source.ContaId===id||isCreditAccount(source))throw Error('Selecione uma conta de origem ativa que não seja outro cartão.');
-  const amount=moneyCents(b.valor);
+  const mode=b.mode??'account';if(!['account','external'].includes(mode))throw Error('Origem do pagamento inválida.');
+  const amount=moneyCents(b.valor),pay=date(b.pagamento)!,notes=text(b.observacao,1000);
   if(!amount)throw Error('Informe valor maior que zero.');
   if(amount>m.invoice.projected&&b.allowCredit!==true)throw Error('O valor supera o saldo após pagamentos já programados. Confirme o crédito/adiantamento excedente ou revise os pagamentos.');
-  const v=validateTransaction(db,{tipo:3,conta:source.ContaId,destino:id,categoria:b.categoria,valor:decimal(amount),descricao:'Pagamento de fatura '+period+' — '+card.NomeConta,competencia:period,exibicao:null,pagamento:date(b.pagamento)!,observacao:b.observacao});
+  if(mode==='external'){
+   if(b.conta||b.categoria)throw Error('Um pagamento avulso não possui conta de origem nem categoria de transferência.');
+   const externalId=Number(run(db,'INSERT INTO McaCardExternalPayments(ContaId,Competencia,ValorCentavos,DataPagamento,Observacao,CriadoEm) VALUES (?,?,?,?,?,?)',id,period,amount,pay,notes,iso()).lastInsertRowid);
+   return {ids:[],externalId,period,amount};
+  }
+  const source=one(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.ContaId=?',requiredId(b.conta,'Conta de origem'));
+  if(!source||!source.Ativo||source.ContaId===id||isCreditAccount(source))throw Error('Selecione uma conta de origem ativa que não seja outro cartão.');
+  const v=validateTransaction(db,{tipo:3,conta:source.ContaId,destino:id,categoria:b.categoria,valor:decimal(amount),descricao:'Pagamento de fatura '+period+' — '+card.NomeConta,competencia:period,exibicao:null,pagamento:pay,observacao:notes});
   return {ids:createPair(db,v),period,amount};
+ });
+}
+// Negative movement identifiers belong only to the statement's external payment
+// records; never pass them to a general transaction endpoint.
+function externalCardPayment(db:DB,id:number,period:string,movement:unknown){
+ const paymentId=requiredId(-Number(movement),'Pagamento avulso');
+ const p=one(db,'SELECT * FROM McaCardExternalPayments WHERE Id=? AND ContaId=? AND Competencia=? AND CanceladoEm IS NULL',paymentId,id,period);
+ if(!p)throw Error('Pagamento avulso não encontrado nesta fatura.');
+ return p;
+}
+export function editCardExternalPayment(db:DB,id:number,b:any){
+ return atomic(db,()=>{
+  cardAccount(db,id);const period=month(b.period),m=invoiceMonth(db,id,period);verifyInvoiceRevision(m,b);
+  const p=externalCardPayment(db,id,period,b.lancamento),amount=moneyCents(b.valor),pay=date(b.pagamento)!,notes=text(b.observacao,1000);
+  if(!amount)throw Error('Informe valor maior que zero.');
+  if(amount>p.ValorCentavos+m.invoice.projected&&b.allowCredit!==true)throw Error('O valor supera o saldo após pagamentos já programados. Confirme o crédito excedente.');
+  run(db,'UPDATE McaCardExternalPayments SET ValorCentavos=?,DataPagamento=?,Observacao=?,AlteradoEm=? WHERE Id=?',amount,pay,notes,iso(),p.Id);
+  return {externalId:p.Id,period,amount};
+ });
+}
+export function cancelCardExternalPayment(db:DB,id:number,b:any){
+ return atomic(db,()=>{
+  cardAccount(db,id);const period=month(b.period),m=invoiceMonth(db,id,period);verifyInvoiceRevision(m,b);
+  if(b.confirmation!=='CANCELAR')throw Error('Confirme o cancelamento do pagamento avulso.');
+  const p=externalCardPayment(db,id,period,b.lancamento);
+  run(db,'UPDATE McaCardExternalPayments SET CanceladoEm=?,AlteradoEm=? WHERE Id=?',iso(),iso(),p.Id);
+  return {externalId:p.Id,period,cancelled:true};
  });
 }
 // Reassign an existing transfer to the intended invoice; keep the actual cash date and both legs.
@@ -985,6 +1041,8 @@ export function moveCardPayment(db:DB,id:number,b:any){
   cardAccount(db,id);const source=month(b.period),target=month(b.target);
   if(source===target)throw Error('Escolha outra fatura.');
   const m=invoiceMonth(db,id,source);verifyInvoiceRevision(m,b);
+  if(Number(b.lancamento)<0){const p=externalCardPayment(db,id,source,b.lancamento);run(db,'UPDATE McaCardExternalPayments SET Competencia=?,AlteradoEm=? WHERE Id=?',target,iso(),p.Id);return {ids:[],externalId:p.Id,period:target};}
+
   const rows=strictPair(db,requiredId(b.lancamento,'Pagamento')),l=rows.find(isOrigin);
   if(rows.length!==2||!l||l.TipoTransacao!==3||l.ContaDestinoId!==id||l.ContaId===id||invoicePeriod(l)!==source)throw Error('Selecione uma transferência recebida e vinculada desta fatura.');
   const ids=new Set<number>(rows.map(x=>x.LancamentoId));for(const r of rows)hasReference(db,r,ids);
@@ -996,6 +1054,7 @@ export function moveCardPayment(db:DB,id:number,b:any){
 export function changeCardPaymentDate(db:DB,id:number,b:any){
  return atomic(db,()=>{
   cardAccount(db,id);const period=month(b.period),m=invoiceMonth(db,id,period);verifyInvoiceRevision(m,b);
+  if(Number(b.lancamento)<0){const p=externalCardPayment(db,id,period,b.lancamento),pay=date(b.pagamento)!;run(db,'UPDATE McaCardExternalPayments SET DataPagamento=?,AlteradoEm=? WHERE Id=?',pay,iso(),p.Id);return {ids:[],externalId:p.Id,period,pagamento:pay};}
   const rows=strictPair(db,requiredId(b.lancamento,'Pagamento')),l=rows.find(isOrigin);
   if(rows.length!==2||!l||l.TipoTransacao!==3||l.ContaDestinoId!==id||l.ContaId===id||invoicePeriod(l)!==period)throw Error('Selecione uma transferência recebida e vinculada desta fatura.');
   const pay=date(b.pagamento)!,stamp=iso();
@@ -1014,7 +1073,7 @@ function cardAdvancePlan(db:DB,id:number,b:any){
  const allMoves=transactions(db).filter(isOrigin);
  for(const period of sources){
   if(cardRead(db,cardClosingKey(id,period)))throw Error('Há parcela em fatura de origem fechada. Reabra antes de antecipar.');
-  if(allMoves.some(l=>l.TipoTransacao===3&&l.ContaDestinoId===id&&l.ContaId!==id&&invoicePeriod(l)===period))throw Error('Uma fatura de origem já tem pagamento registrado. Revise/altere a competência desse pagamento antes de antecipar a parcela.');
+  if(allMoves.some(l=>l.TipoTransacao===3&&l.ContaDestinoId===id&&l.ContaId!==id&&invoicePeriod(l)===period)||one(db,'SELECT 1 FROM McaCardExternalPayments WHERE ContaId=? AND Competencia=? AND CanceladoEm IS NULL',id,period))throw Error('Uma fatura de origem já tem pagamento registrado. Revise/altere a competência desse pagamento antes de antecipar a parcela.');
  }
  const beforeTotal=rows.reduce((n,l)=>n+Math.abs(fromDb(l.Valor)),0);
  if(!Number.isSafeInteger(beforeTotal)||beforeTotal<rows.length)throw Error('Valores originais das parcelas inválidos.');
@@ -1149,7 +1208,7 @@ export function classificationApply(db:DB,b:any){
 export function saveAccountType(db:DB,b:any,id?:number){
  const name=text(b.nome,100,true);
  if(all(db,'SELECT TipoId,Tipo FROM TiposConta').some(r=>r.TipoId!==id&&String(r.Tipo).trim().toLocaleLowerCase('pt-BR')===name.toLocaleLowerCase('pt-BR')))throw new Error('Já existe um tipo com este nome.');
- if(id){exists(db,'TiposConta','TipoId',id);run(db,'UPDATE TiposConta SET Tipo=? WHERE TipoId=?',name,id);return id;}
+ if(id){exists(db,'TiposConta','TipoId',id);if(all(db,'SELECT c.NomeConta FROM Contas c WHERE c.TipoContaId=? AND EXISTS(SELECT 1 FROM McaCardExternalPayments p WHERE p.ContaId=c.ContaId)',id).some(a=>!isCreditAccount({...a,Tipo:name})))throw Error('Este tipo possui cartões com histórico de pagamentos avulsos. Preserve a classificação como cartão de crédito.');run(db,'UPDATE TiposConta SET Tipo=? WHERE TipoId=?',name,id);return id;}
  return Number(run(db,'INSERT INTO TiposConta(Tipo) VALUES (?)',name).lastInsertRowid);
 }
 export function reorderAccounts(db:DB,ids:any){
