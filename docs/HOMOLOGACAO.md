@@ -15,7 +15,7 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 | Módulo | Cenário a conferir |
 |---|---|
 | Painel e contas | Saldo efetivo/projetado, datas, tema, ordem de contas, ícone PNG/JPG/WebP e remoção de imagem. |
-| Lançamentos | Receita/despesa/transferência; data de lançamento atual e pagamento inicialmente hoje; pagamento em mês seguinte define competência; competência independente; seleção múltipla e alteração em lote; parcelas. |
+| Lançamentos | Receita/despesa/transferência; data de lançamento atual e pagamento inicialmente hoje; pagamento em mês seguinte define competência; competência independente; seleção múltipla e alteração em lote; parcelas (R$ 500 em 10 × R$ 50; R$ 100 em 1 × R$ 33,34 + 2 × R$ 33,33). |
 | Sugestões e cadastros | Buscar por trecho, escolher sugestão com teclado e toque; verificar conta/classificação; salvar uso; mesclar duplicadas com prévia; exportar CSV. |
 | Recorrências | Criar junto do lançamento; gerar mês seguinte duas vezes (não duplicar); editar, pausar, reativar e excluir regra com histórico preservado. |
 | Cartões | Ciclo, fechamento, pagamento parcial/adiantado, parcelas futuras de 200 com antecipação individual 190/195/199, relatórios e gráficos coerentes. |

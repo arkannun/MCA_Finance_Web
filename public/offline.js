@@ -1,3 +1,4 @@
+import {wireInstallmentPreview} from './installment-preview.js';
 import {deriveKey,seal,unseal,openVault,vaultOp} from './offline-core.js';
 const $=id=>document.getElementById(id);
 const day=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
@@ -24,7 +25,8 @@ function catalog(){const c=profile.catalog;options($('account'),c.accounts);opti
 function fuelVisibility(){$('fuel').hidden=$('type').value!=='2'||!(isFuel($('category').selectedOptions[0]?.text)||isFuel($('subcategory').selectedOptions[0]?.text));}
 function subcategories(){options($('subcategory'),profile.catalog.subcategories.filter(x=>String(x.parent)===$('category').value),true);fuelVisibility();}
 function typeChange(){$('destination-label').hidden=$('type').value!=='3';$('destination').required=$('type').value==='3';fuelVisibility();}
-function dates(){manualCompetence=false;$('payment').value=day();$('competence').value=day().slice(0,7);$('fuel-date').value=day();}
+const refreshInstallments=wireInstallmentPreview($('amount'),$('installments'),$('installment-preview'));
+function dates(){refreshInstallments();manualCompetence=false;$('payment').value=day();$('competence').value=day().slice(0,7);$('fuel-date').value=day();}
 $('type').onchange=typeChange;$('category').onchange=subcategories;$('subcategory').onchange=fuelVisibility;$('competence').onchange=()=>{manualCompetence=true;};$('payment').onchange=()=>{if(!manualCompetence)$('competence').value=$('payment').value.slice(0,7);};
 async function renderQueue(){
  if(!key)return;const gen=epoch,items=await pending();if(gen!==epoch||!key)return;
@@ -51,7 +53,7 @@ async function initialize(){
  try{
   if(!globalThis.isSecureContext||!crypto.subtle||!navigator.serviceWorker||!window.indexedDB)throw Error('Modo offline exige HTTPS com certificado confiável ou localhost. Abra pelo endereço seguro do servidor.');
   // Existing activated service worker serves the offline page even when the PC is unreachable.
-  const hasAssets=async()=>!!(await caches.match('/offline.html')&&await caches.match('/offline.js')&&await caches.match('/offline-core.js')&&await caches.match('/offline.css'));
+  const hasAssets=async()=>!!(await caches.match('/offline.html')&&await caches.match('/offline.js')&&await caches.match('/offline-core.js')&&await caches.match('/offline.css')&&await caches.match('/installment-preview.js'));
   const existing=await navigator.serviceWorker.getRegistration('/');
   if(!existing?.active||!await hasAssets()){
    await navigator.serviceWorker.register('/sw.js');
@@ -71,7 +73,7 @@ $('setup-form').onsubmit=async e=>{e.preventDefault();if(!ready||busy)return;bus
  }catch(e){say(e.status===401?'Entre no sistema principal e volte a esta página para ativar.':e.message,true);}finally{busy=false;button.disabled=false;}
 };
 $('unlock-form').onsubmit=async e=>{e.preventDefault();if(!ready||busy)return;busy=true;e.submitter.disabled=true;try{const r=await get('profile'),k=await deriveKey($('unlock-password').value,r.salt),p=await unseal(k,r);$('unlock-form').reset();busy=false;await unlock(k,p);}catch{say('Senha offline incorreta ou armazenamento danificado.',true);}finally{busy=false;e.submitter.disabled=false;}};
-$('lock').onclick=()=>{if(busy||syncing){say('Aguarde a operação atual antes de bloquear.',true);return;}epoch++;key=profile=null;$('entry-form').reset();$('queue').replaceChildren();$('profile-info').textContent='';for(const id of ['account','destination','category','subcategory'])$(id).replaceChildren();$('server-password').value='';$('login-form').hidden=true;show('unlock');say('');state('Modo offline bloqueado.');};
+$('lock').onclick=()=>{if(busy||syncing){say('Aguarde a operação atual antes de bloquear.',true);return;}epoch++;key=profile=null;$('entry-form').reset();refreshInstallments();$('queue').replaceChildren();$('profile-info').textContent='';for(const id of ['account','destination','category','subcategory'])$(id).replaceChildren();$('server-password').value='';$('login-form').hidden=true;show('unlock');say('');state('Modo offline bloqueado.');};
 $('entry-form').onsubmit=async e=>{e.preventDefault();if(!key||busy)return;busy=true;$('save').disabled=true;try{
  const valor=$('amount').value.trim().replace(',','.');if(!/^\d+(\.\d{1,2})?$/.test(valor)||Number(valor)<=0||Number(valor)>10000000000)throw Error('Informe um valor válido, com até duas casas decimais.');
  const parcelas=Number($('installments').value);if(!Number.isInteger(parcelas)||parcelas<1||parcelas>360||Math.round(Number(valor)*100)<parcelas)throw Error('Quantidade ou valor por parcela inválido.');

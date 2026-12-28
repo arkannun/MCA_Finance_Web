@@ -63,7 +63,7 @@ test('service worker: não intercepta API, fallback offline e arquivos estático
  const self={location:{origin:'https://mca.example'},addEventListener:(event:string,handler:any)=>listeners.set(event,handler),skipWaiting:async()=>{},clients:{claim:async()=>{}}};
  const RequestMock=class {url:string;constructor(url:string){this.url=url;}};
  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>{}},Request:RequestMock,URL,AbortController,setTimeout,clearTimeout,fetch:async()=>{throw Error('offline');}});
- let job:any;listeners.get('install')({waitUntil:(p:any)=>job=p});await job;assert.ok(assets.has('/offline.html'));assert.ok(assets.has('/offline-core.js'));
+ let job:any;listeners.get('install')({waitUntil:(p:any)=>job=p});await job;assert.ok(assets.has('/offline.html'));assert.ok(assets.has('/offline-core.js'));assert.ok(assets.has('/installment-preview.js'));
  let response:any;const call=(url:string,method='GET',mode='navigate')=>listeners.get('fetch')({request:{url,method,mode},respondWith:(p:any)=>response=p});
  call('https://mca.example/api/transactions');assert.equal(response,undefined);call('https://mca.example/api/offline/sync','POST');assert.equal(response,undefined);
  call('https://mca.example/');assert.equal(await response,fallback);response=undefined;

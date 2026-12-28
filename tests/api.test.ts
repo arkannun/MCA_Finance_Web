@@ -250,6 +250,7 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  const [first,second]=await Promise.all([call('/offline/sync','POST',payload),call('/offline/sync','POST',payload)]);
  assert.equal(first.status,200);assert.equal(second.status,200);const [a1,a2]=await Promise.all([first.json(),second.json()]) as any[];assert.deepEqual(a1.ids,a2.ids);assert.notEqual(a1.duplicate,a2.duplicate);
  const monthly=await call('/monthly-summary?period=2026-12&all=1');assert.equal(monthly.status,200);assert.ok((await monthly.json() as any).expenses.some((x:any)=>x.description.startsWith('Offline teste API')));
+ const previewAsset=await fetch(origin+'/installment-preview.js');assert.equal(previewAsset.status,200);assert.match(await previewAsset.text(),/wireInstallmentPreview/);
  const pageOffline=await fetch(origin+'/offline.html');assert.equal(pageOffline.status,200);assert.match(await pageOffline.text(),/Registre agora/);
 
  // Payment without an origin is independent of the ledger, authenticated and reversible.

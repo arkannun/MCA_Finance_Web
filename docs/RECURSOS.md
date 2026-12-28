@@ -11,6 +11,7 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 - Receitas/despesas/transferências com descrição, conta, categoria, subcategoria, observações e tags. A forma de pagamento é representada pela conta escolhida (não existe campo de preenchimento).
 - A data de lançamento é automática; data de pagamento padrão igual a hoje, competência inicialmente acompanha pagamento (mês/ano), independente quando editada. Competência de exibição é alternativa opcional. Até hoje = efetivado; futuro = programado; sem checkbox de pagamento.
 - Transferências em pares atômicos, sem duplicar a receita/despesa ou o saldo consolidado. Parcelas vinculadas, divisão de centavos e ajuste de vencimento ao fim do mês.
+- Ao preencher valor total e quantidade de parcelas, a prévia mostra imediatamente o valor unitário (ou a divisão exata dos centavos); se houver parcela inicial diferente de 1, mostra apenas as restantes. Disponível também nas compras com ciclo de cartão e nos lançamentos offline.
 - Busca, ordenação, filtros e seleção múltipla. Alteração em lote de competência, exibição, pagamento, valor por parcela ou total, conta, categoria/subcategoria e descrição: prévia de impacto, redistribuição de centavos, confirmação e validação.
 - Duplicação, deslocamento de competência, pagamento/adiantamento, exclusão, conversão e unificação quando compatíveis. Vínculos, legados e recorrências são protegidos. Sugestões por descrição.
 - CSV de lançamentos filtrados.

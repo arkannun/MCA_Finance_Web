@@ -1,6 +1,6 @@
 // Cache only public offline assets; never intercept API calls or store credentials.
-const CACHE='mca-offline-1.1.0';
-const ASSETS=['/offline.html','/offline.js','/offline-core.js','/offline.css','/icon-192.png','/icon-512.png','/manifest.webmanifest'];
+const CACHE='mca-offline-1.2.0-installment-preview';
+const ASSETS=['/offline.html','/offline.js','/offline-core.js','/installment-preview.js','/offline.css','/icon-192.png','/icon-512.png','/manifest.webmanifest'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})));await self.skipWaiting();})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('mca-offline-')&&name!==CACHE)await caches.delete(name);await self.clients.claim();})()));
 self.addEventListener('fetch',event=>{

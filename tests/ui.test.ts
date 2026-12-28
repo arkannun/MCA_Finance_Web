@@ -1,3 +1,4 @@
+import {installmentPreview,wireInstallmentPreview} from '../public/installment-preview.js';
 import {monthlySummary} from '../src/monthly-summary.ts';
 import {balanceHistory,ledgerReview} from '../src/balance-history.ts';
 import {AuditStore,auditRoute} from '../src/audit.ts';
@@ -18,7 +19,7 @@ import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,acco
 // and runtime exceptions in the actual application render functions.
 test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
  const tmp=mkdtempSync(join(tmpdir(),'mca-ui-'));const db=openDb(join(tmp,'demo.db'));t.after(()=>{db.close();rmSync(tmp,{recursive:true,force:true});});seedDemo(db);
- const dir=resolve(import.meta.dirname,'../public'),html=readFileSync(join(dir,'index.html'),'utf8'),js=readFileSync(join(dir,'app.js'),'utf8').replace("api('/session').then(showApp).catch(showLogin);","");
+ const dir=resolve(import.meta.dirname,'../public'),html=readFileSync(join(dir,'index.html'),'utf8'),js=readFileSync(join(dir,'app.js'),'utf8').replace("import {wireInstallmentPreview} from './installment-preview.js';","").replace("api('/session').then(showApp).catch(showLogin);","");
  const byId=new Map<string,any>(),nodes:any[]=[];
  class Element{
   id='';value='';dataset:any={};style:any={};attrs:any={};className='';textContent='';owner:any;_html='';onclick:any;onchange:any;oninput:any;
@@ -38,16 +39,16 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  function parse(markup:string,owner:any){
   for(const m of markup.matchAll(/<([a-z][\w-]*)([^<>]*)>/gi)){
    const attrs=Object.fromEntries([...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(x=>[x[1],x[2]]));
-   if(!attrs.id&&!Object.keys(attrs).some(k=>k.startsWith('data-')))continue;
+   if(!attrs.id&&!attrs.name&&!Object.keys(attrs).some(k=>k.startsWith('data-')))continue;
    const el=new Element();el.attrs=attrs;el.id=attrs.id||'';el.className=attrs.class||'';el.owner=owner;el.value=attrs.value||'';
    for(const [k,v] of Object.entries(attrs))if(k.startsWith('data-'))el.dataset[k.slice(5).replace(/-([a-z])/g,(_,a)=>a.toUpperCase())]=v;
-   if(el.id)byId.set(el.id,el);nodes.push(el);
+   if(el.id)byId.set(el.id,el);if(attrs.name&&owner?.id==='dialog-body'&&byId.has('modal-form'))byId.get('modal-form')[attrs.name]=el;nodes.push(el);
   }
  }
  parse(html,null);
  const doc={addEventListener(){},documentElement:{dataset:{}},getElementById:(id:string)=>byId.get(id)||null,querySelectorAll:(sel:string)=>{const m=/^\[([^\]]+)\]$/.exec(sel);return m?nodes.filter(x=>x.attrs[m[1]]!==undefined):[];}};
  const storage=new Map<string,string>();
- const context=createContext({document:doc,window:{addEventListener(){}},localStorage:{getItem:(k:string)=>storage.get(k),setItem:(k:string,v:string)=>storage.set(k,v)},console,setTimeout,clearTimeout,Intl,Date,URLSearchParams});
+ const context=createContext({wireInstallmentPreview,document:doc,window:{addEventListener(){}},localStorage:{getItem:(k:string)=>storage.get(k),setItem:(k:string,v:string)=>storage.set(k,v)},console,setTimeout,clearTimeout,Intl,Date,URLSearchParams});
  runInContext(js,context);
  assert.equal(doc.documentElement.dataset.theme,'dark');byId.get('theme-toggle').onclick();assert.equal(doc.documentElement.dataset.theme,'light');assert.equal(storage.get('mca-theme'),'light');
  const period=localDate().slice(0,7);
@@ -180,10 +181,24 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  await runInContext("transactionDialog(null,{recurring:true})",context);
  assert.match(byId.get('dialog-body').innerHTML,/Criar recorrência junto/);assert.equal(byId.get('tx-repeat').checked,true);assert.equal(byId.get('tx-parcel-count').disabled,true);
  byId.get('tx-repeat').checked=false;byId.get('tx-repeat').onchange();assert.equal(byId.get('tx-parcel-count').disabled,false);
+ const installmentAmount=byId.get('tx-value'),installmentCount=byId.get('tx-parcel-count'),installmentStart=byId.get('tx-parcel-start'),installmentOutput=byId.get('tx-parcel-preview');
+ installmentAmount.value='500';installmentAmount.oninput();assert.equal(installmentOutput.hidden,true);
+ installmentCount.value='10';installmentCount.oninput();assert.match(installmentOutput.textContent,/10 × R\s?\$\s?50,00/);assert.equal(installmentOutput.hidden,false);
+ installmentAmount.value='100,00';installmentCount.value='3';installmentAmount.oninput();assert.match(installmentOutput.textContent,/33,34.*33,33/);
+ installmentStart.value='2';installmentStart.oninput();assert.match(installmentOutput.textContent,/Parcelas restantes: 2 ×/);assert.doesNotMatch(installmentOutput.textContent,/33,34/);
+ byId.get('tx-repeat').checked=true;byId.get('tx-repeat').onchange();assert.equal(installmentOutput.hidden,true);assert.equal(installmentStart.value,'1');
+ byId.get('tx-repeat').checked=false;byId.get('tx-repeat').onchange();
+
  byId.get('tx-desc').value='posto';byId.get('tx-desc').oninput();await new Promise(r=>setTimeout(r,200));
  assert.match(byId.get('suggestions').innerHTML,/Posto demonstração/);const key=(k:string)=>({key:k,preventDefault(){},stopPropagation(){}});
  byId.get('tx-desc').onkeydown(key('ArrowDown'));byId.get('tx-desc').onkeydown(key('Enter'));
  assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('suggestion-feedback').textContent,/Sugestão aplicada/);
+ byId.get('dialog').close();
+ runInContext("cardPurchaseDialog({id:demoCards.accounts[0].id,nome:'Cartão teste',cycle:{cutoff:25,due:5}})",context);
+ const cardPurchaseAmount=byId.get('card-buy-value'),cardPurchaseCount=byId.get('card-buy-count'),cardPurchaseOutput=byId.get('card-buy-preview');
+ cardPurchaseCount.value='10';cardPurchaseCount.oninput();assert.equal(cardPurchaseOutput.hidden,true);
+ cardPurchaseAmount.value='500';cardPurchaseAmount.oninput();assert.match(cardPurchaseOutput.textContent,/10 × R\s?\$\s?50,00/);
+ cardPurchaseAmount.value='100,01';cardPurchaseCount.value='3';cardPurchaseCount.onchange();assert.match(cardPurchaseOutput.textContent,/2 × .*33,34.*1 × .*33,33/);
  byId.get('dialog').close();
  assert.match(runInContext("fuelCaptureHtml()",context),/Odômetro no abastecimento/);
 
@@ -280,4 +295,22 @@ test('interface: conversão local redimensiona imagens com proporção, alfa e l
  fail=false;w=16001;await assert.rejects(rasterize({size:100}),/Imagem muito grande/);
  await assert.rejects(rasterize({size:13*1024*1024}),/12 MB/);
  assert.equal(created,4);assert.equal(revoked,created);
+});
+
+
+test('prévia de parcelas: divisão exata, parcela inicial, valores inválidos e atualização do formulário',()=>{
+ const normalize=(s:string)=>s.replace(/\u00a0/g,' ');
+ assert.equal(normalize(installmentPreview('500','10')),'10 × R$ 50,00');
+ assert.equal(normalize(installmentPreview('100,00','3')),'1 × R$ 33,34 + 2 × R$ 33,33');
+ assert.equal(normalize(installmentPreview('100.01','3','2')),'Parcelas restantes: 1 × R$ 33,34 + 1 × R$ 33,33');
+ assert.equal(normalize(installmentPreview('100,01','3','3')),'Parcelas restantes: 1 × R$ 33,33');
+ assert.match(installmentPreview('0,01','3'),/insuficiente/);
+ for(const [value,count,start] of [['','10','1'],['500','1','1'],['500','361','1'],['500','2.5','1'],['500','3','4'],['1.234,56','3','1'],['100,001','3','1'],['10000000001','3','1']])assert.equal(installmentPreview(value,count,start),'');
+ const input:any={value:'500'},quantity:any={value:'10'},output:any={};
+ const refresh=wireInstallmentPreview(input,quantity,output);
+ assert.equal(normalize(output.textContent),'10 × R$ 50,00');assert.equal(output.hidden,false);
+ quantity.value='5';quantity.oninput();assert.equal(normalize(output.textContent),'5 × R$ 100,00');
+ input.value='600';input.onchange();assert.equal(normalize(output.textContent),'5 × R$ 120,00');
+ quantity.disabled=true;refresh();assert.equal(output.hidden,true);
+ quantity.disabled=false;input.value='';quantity.value='1';refresh();assert.equal(output.hidden,true);
 });

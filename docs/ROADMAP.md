@@ -173,3 +173,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.2 — quitação externa de faturas
 - Pagamento avulso sem conta de origem, registro independente com vínculo apenas ao cartão e competência, parcial/integral/programado/antecipado, edição/movimentação/cancelamento e compatibilidade com fechamentos.
 - Saldos e relatórios por conta integram o ajuste, sem inflar receitas ou transferências e sem alterar o consumo. Migração aditiva, cópia/restauração SQLite, histórico de cancelamento e auditoria.
+
+## Desenvolvimento posterior à v1.2.0
+
+- Prévia em tempo real do valor das parcelas nos lançamentos comuns, compras de cartão e modo offline, com distribuição exata de centavos e parcela inicial. Sem alterações no banco ou regra de gravação.

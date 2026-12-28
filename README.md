@@ -2,6 +2,10 @@
 
 **Versão 1.2: pagamentos avulsos de faturas sem conta de origem.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
 
+## Alterações em desenvolvimento (próximo pacote)
+
+- Prévia instantânea do valor das parcelas ao informar o total ou quantidade, no lançamento normal, compra pelo cartão e formulário offline. Mostra os valores exatos quando a divisão dos centavos não é uniforme e respeita a parcela inicial. Nenhum cálculo financeiro existente foi modificado.
+
 ## Atualização direta (v1.2.0)
 
 Esta versão acrescenta pagamentos de faturas por terceiros, sem débito em nenhuma conta de origem. A inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. O saldo do cartão é ajustado separadamente. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
