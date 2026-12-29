@@ -300,7 +300,10 @@ test('movimentação de subcategoria conserva ID e reconecta categoria nos vínc
  saveBudget(db,{nome:'Amplo',tipo:3,valor:'1000',contas:[],categorias:[{categoria:c}]});
  saveBudget(db,{nome:'Específico',tipo:3,valor:'1000',contas:[],categorias:[{categoria:c,subcategoria:sub}]});
  const b={kind:'move',sources:[sub],target};const p=classificationPreview(db,b);assert.equal(p.budgetsAffected,2);
- classificationApply(db,{...b,fingerprint:p.fingerprint});assert.equal(one(db,'SELECT CategoriaId FROM SubCategorias WHERE SubCategoriaId=?',sub).CategoriaId,target);
+ assert.throws(()=>saveSubcategory(db,{nome:'Mover',categoria:target},sub),/prévia/);
+ saveSubcategory(db,{nome:'Movido e renomeado',categoria:target,moveFingerprint:p.fingerprint},sub);
+ assert.equal(one(db,'SELECT CategoriaId FROM SubCategorias WHERE SubCategoriaId=?',sub).CategoriaId,target);
+ assert.equal(one(db,'SELECT Nome FROM SubCategorias WHERE SubCategoriaId=?',sub).Nome,'Movido e renomeado');
  for(const table of ['Lancamentos','CategoriasAutomaticas','Recorrentes','OrcamentoCategorias'])assert.equal(one(db,'SELECT CategoriaId FROM '+table+' WHERE SubCategoriaId=?',sub).CategoriaId,target);
  assert.equal(all(db,'PRAGMA foreign_key_check').length,0);
 });

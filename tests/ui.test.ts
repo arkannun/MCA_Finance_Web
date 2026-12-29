@@ -102,9 +102,9 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.match(byId.get('dialog-body').innerHTML,/Pagamento avulso/);
  assert.equal(byId.get('card-pay-mode').value,'account');
  byId.get('card-pay-mode').value='external';byId.get('card-pay-mode').onchange();
- assert.equal(byId.get('card-pay-account').disabled,true);assert.equal(byId.get('card-pay-category').required,false);
+ assert.equal(byId.get('card-pay-account').disabled,true);assert.equal(byId.get('card-pay-category').required,false);assert.equal(byId.get('card-pay-subcategory').disabled,true);
  assert.match(byId.get('card-pay-help').textContent,/sem debitar nenhuma conta/);
- byId.get('card-pay-mode').value='account';byId.get('card-pay-mode').onchange();assert.equal(byId.get('card-pay-account').required,true);
+ byId.get('card-pay-mode').value='account';byId.get('card-pay-mode').onchange();assert.equal(byId.get('card-pay-account').required,true);assert.equal(byId.get('card-pay-subcategory').disabled,false);
  runInContext("lookup={...lookup,accounts:lookup.accounts.filter(x=>demoCards.accounts.some(a=>a.id===x.ContaId))};cardPaymentDialog(demoCards.accounts[0],demoCards.accounts[0].months[0],demoCards)",context);
  assert.equal(byId.get('card-pay-mode').value,'external');assert.equal(byId.get('card-pay-account').disabled,true);
  runInContext("lookup=demoLookup",context);
@@ -132,7 +132,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  const projectionView=cardStatements(db,{period,months:4});
  Object.assign(context,{projectionView,projectionCard});
  runInContext("cardAccount=String(projectionCard);cardDetail=projectionView.start;drawCards(projectionView)",context);
- const projectionHtml=byId.get('content').innerHTML;
+ const projectionHtml=byId.get('content').innerHTML;assert.match(projectionHtml,/card-credit-balance green-text[^>]*><span>Crédito disponível<\/span> <b>R[^<]+500,00/);
  assert.match(projectionHtml,/card-balance-positive-bar" style="height:100%"/);
  assert.match(projectionHtml,/card-balance-positive-bar" style="height:50%"/);
  assert.match(projectionHtml,/card-balance-zero-bar" style="height:0%"/);
@@ -192,15 +192,15 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  const electric=saveVehicle(db,{type:2,brand:'Citycoco',model:'Moto elétrica',electric:true,powerW:'1000'});
  saveRecharge(db,electric,{date:'2020-01-01',odometer:'100',full:true,kwh:'1.5',tariff:'1'});
  saveRecharge(db,electric,{date:'2020-01-02',odometer:'140',full:true,kwh:'1.5',tariff:'1'});
- saveAutomaticRule(db,{descricao:'Posto demonstração',tipo:2,categoria:vehicleCat,subcategoria:fuelSub});
+ saveAutomaticRule(db,{descricao:'Posto demonstração',tipo:2,categoria:vehicleCat,subcategoria:fuelSub,tags:'carro, combustível'});
  Object.assign(context,{vehicleDemo:vehiclesOverview(db,{id:vehicleId}),electricDemo:vehiclesOverview(db,{id:electric}),demoLookup:getLookups(db),rulesDemo:automaticRules(db)});
  runInContext("lookup=demoLookup;vehTab='fuel';drawVehicles(vehicleDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Abastecimentos a completar/);assert.match(byId.get('veh-body').innerHTML,/Combustível pendente demo/);
  runInContext("vehTab='charge';drawVehicles(electricDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Km por carga/);assert.match(byId.get('veh-body').innerHTML,/40 km/);assert.match(byId.get('veh-body').innerHTML,/Exportar CSV/);
  runInContext("vehTab='report';drawVehicles(electricDemo)",context);assert.match(byId.get('veh-body').innerHTML,/Recargas elétricas/);
  runInContext("drawAutomaticRules(rulesDemo)",context);assert.match(byId.get('rule-list').innerHTML,/Posto demonstração/);assert.equal(typeof byId.get('rule-new').onclick,'function');
- assert.equal(typeof byId.get('rule-duplicates').onclick,'function');
+ assert.equal(typeof byId.get('rule-duplicates').onclick,'function');assert.match(byId.get('rule-list').innerHTML,/carro, combustível/);
  Object.assign(context,{fetch:async(path:string)=>{if(path.includes('/lookups'))return {ok:true,json:async()=>getLookups(db)};if(path.includes('/suggestions'))return {ok:true,json:async()=>automaticRules(db).filter(x=>x.Descricao==='Posto demonstração')};throw Error(path);}});
- await runInContext("transactionDialog(null,{recurring:true})",context);
+ await runInContext("transactionDialog(null,{})",context);
  const assertFieldOrder=(html:string,fields:string[])=>{
   const positions=fields.map(field=>html.indexOf(field));
   assert.ok(positions.every((position,i)=>position>=0&&(i===0||position>positions[i-1])),fields.join(' -> '));
@@ -209,20 +209,18 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assertFieldOrder(byId.get('dialog-body').innerHTML,transactionFields);
  assert.match(byId.get('dialog-body').innerHTML,/id="tx-launch-date" readonly tabindex="-1"/);
 
- assert.match(byId.get('dialog-body').innerHTML,/Criar recorrência junto/);assert.equal(byId.get('tx-repeat').checked,true);assert.equal(byId.get('tx-parcel-count').disabled,true);
- byId.get('tx-repeat').checked=false;byId.get('tx-repeat').onchange();assert.equal(byId.get('tx-parcel-count').disabled,false);
+ assert.doesNotMatch(byId.get('dialog-body').innerHTML,/Criar recorrência junto/);assert.doesNotMatch(byId.get('nav').innerHTML,/Recorrências/);
  const installmentAmount=byId.get('tx-value'),installmentCount=byId.get('tx-parcel-count'),installmentStart=byId.get('tx-parcel-start'),installmentOutput=byId.get('tx-parcel-preview');
  installmentAmount.value='500';installmentAmount.oninput();assert.equal(installmentOutput.hidden,true);
  installmentCount.value='10';installmentCount.oninput();assert.match(installmentOutput.textContent,/10 × R\s?\$\s?50,00/);assert.equal(installmentOutput.hidden,false);
  installmentAmount.value='100,00';installmentCount.value='3';installmentAmount.oninput();assert.match(installmentOutput.textContent,/33,34.*33,33/);
  installmentStart.value='2';installmentStart.oninput();assert.match(installmentOutput.textContent,/Parcelas restantes: 2 ×/);assert.doesNotMatch(installmentOutput.textContent,/33,34/);
- byId.get('tx-repeat').checked=true;byId.get('tx-repeat').onchange();assert.equal(installmentOutput.hidden,true);assert.equal(installmentStart.value,'1');
- byId.get('tx-repeat').checked=false;byId.get('tx-repeat').onchange();
+
 
  byId.get('tx-desc').value='posto';byId.get('tx-desc').oninput();await new Promise(r=>setTimeout(r,200));
  assert.match(byId.get('suggestions').innerHTML,/Posto demonstração/);const key=(k:string)=>({key:k,preventDefault(){},stopPropagation(){}});
  byId.get('tx-desc').onkeydown(key('ArrowDown'));byId.get('tx-desc').onkeydown(key('Enter'));
- assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('suggestion-feedback').textContent,/Sugestão aplicada/);
+ assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('suggestion-feedback').textContent,/Sugestão aplicada/);assert.equal(byId.get('modal-form').tags.value,'carro, combustível');
  byId.get('dialog').close();
  // Selecting a credit card suggests competence even with optional due calculation OFF.
  const cycleTestCard=saveAccount(db,{nome:'Master NU teste',tipo:2,saldoInicial:'0',cor:'#943cf3'});
@@ -303,10 +301,10 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(byId.get('tx-cat').value,'');assert.equal(byId.get('tx-sub').value,'');assert.equal(byId.get('tx-parcel-count').value,'1');assert.equal(byId.get('tx-parcel-start').value,'1');
  assert.equal(form.fuelDate.value,'2028-09-01');assert.equal(form.fuelKind.value,'Etanol');assert.equal(form.fuelFull.value,'yes');
  cyclePay.value='2028-09-02';cyclePay.onchange();assert.equal(form.fuelDate.value,'2028-09-02');cyclePay.value='2028-09-01';cyclePay.onchange();
- assert.equal(form.tags.value,'');assert.equal(form.observacao.value,'');assert.equal(byId.get('tx-repeat').checked,false);assert.match(byId.get('entry-saved').textContent,/Lançamento salvo/);assert.equal(byId.get('tx-parcel-preview').hidden,true);
+ assert.equal(form.tags.value,'');assert.equal(form.observacao.value,'');assert.doesNotMatch(byId.get('dialog-body').innerHTML,/tx-repeat/);assert.match(byId.get('entry-saved').textContent,/Lançamento salvo/);assert.equal(byId.get('tx-parcel-preview').hidden,true);
  // Saved-account context beats description suggestions in subsequent entries.
  byId.get('tx-desc').value='posto';byId.get('tx-desc').oninput();await new Promise(r=>setTimeout(r,200));byId.get('tx-desc').onkeydown(key('ArrowDown'));byId.get('tx-desc').onkeydown(key('Enter'));
- assert.equal(cycleAccount.value,String(cycleTestCard));
+ assert.equal(cycleAccount.value,String(cycleTestCard));assert.equal(form.tags.value,'carro, combustível');
  byId.get('tx-value').value='20';rejectNext=true;await submit();
  assert.equal(byId.get('dialog').open,true);assert.equal(byId.get('tx-value').value,'20');assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('modal-error').textContent,/Falha de teste/);
  assert.equal(refreshes,1);await submit();assert.equal(refreshes,2);assert.equal(byId.get('tx-value').value,'');assert.equal(cycleComp.value,'2029-06');

@@ -1,6 +1,16 @@
-# MCA Finance Web — versão 1.3.12
+# MCA Finance Web — versão 1.3.13
 
-**Versão 1.3.12: preenchimento automático de abastecimentos.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+**Versão 1.3.13: sugestões com tags, crédito de cartão e simplificação dos lançamentos.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+
+## Novidades da v1.3.13
+
+- A opção Salvar sugestão automática memoriza também as tags. Ao selecionar a descrição, elas são preenchidas e podem ser editadas. Em Categorias automáticas, é possível pesquisar, editar e comparar as tags. A migração acrescenta uma coluna de tags às regras existentes; os lançamentos históricos permanecem intactos, e as antigas regras sem tags devem ser complementadas na tela ou no próximo lançamento.
+- Nos cartões, o saldo credor efetivamente disponível na fatura selecionada aparece em verde abaixo de A pagar quando é positivo. Pagamentos programados não são tratados como crédito já efetivado.
+- Editar subcategoria permite mudar a categoria pai e o nome/ícone na mesma operação. A confirmação mostra a prévia; o servidor cria backup e atualiza atomicamente todos os vínculos diretos, mantendo o ID original e recalculando classificações nos relatórios.
+- Registrar pagamento de fatura permite escolher a subcategoria opcional da categoria de transferência; nas duas pontas da transferência é salva a mesma subcategoria. Pagamento avulso permanece sem categoria, subcategoria ou origem.
+- Recorrências: módulo, criação e atalhos retirados; geração manual e automática desativadas. Regras legadas e lançamentos existentes permanecem no banco, assim como a classificação histórica dos relatórios. As sugestões automáticas e os lembretes de notificações continuam disponíveis.
+
+183 testes automatizados aprovados (migração, API, regras financeiras, movimentação de vínculos e DOM simulado). A homologação visual no navegador do proprietário permanece necessária.
 
 ## Novidades da v1.3.12 — abastecimentos
 
@@ -82,13 +92,13 @@
 - O saldo é o saldo inicial mais os movimentos anteriores e os de cada competência: pagamentos efetivados/programados (inclusive avulsos), estornos e demais créditos, menos compras, parcelas e demais saídas. Não representa limite de crédito nem pressupõe pagamentos futuros não cadastrados. Respeita a base Fatura ou Competência contábil e o intervalo de 6/12/24/36 meses. O saldo com sinal também está na tabela, no detalhe, CSV da projeção e impressão/PDF do navegador.
 - Validação: 161 testes automatizados aprovados, incluindo o cenário de crédito decrescente, saldo zero, dívida, pagamentos avulsos e programados, bases alternativas, cartões independentes e interação da interface simulada.
 
-## Atualização direta (v1.3.12)
+## Atualização direta (v1.3.13)
 
-A v1.3 não exige migração de dados em relação à v1.2. A atualização é cumulativa: caso venha de uma versão anterior à v1.2, a inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
+A v1.3.13 acrescenta automaticamente a coluna Tags à tabela de sugestões no primeiro início; não é necessário reimportar nem executar um script de migração separado. A atualização é cumulativa: caso venha de uma versão anterior à v1.2, a inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v1.3.12 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v1.3.13 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 

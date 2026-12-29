@@ -231,3 +231,8 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.12 — padrões de abastecimento
 
 - Data real segue automaticamente pagamento (ou data da compra no formulário específico do cartão) até edição manual; novos abastecimentos sugerem Etanol e tanque cheio. Restauração dos padrões nas entradas em sequência e no modo offline, sem modificar dados existentes ou regras de consumo.
+
+
+## v1.3.13 — melhorias de uso diário
+
+- Tags memorizadas nas sugestões automáticas, migração aditiva SQLite, saldo credor nas fichas dos cartões, edição de categoria pai com prévia e backup, subcategoria em transferências de pagamento de fatura. Recorrências financeiras removidas da interface e desativadas no servidor; dados históricos preservados.

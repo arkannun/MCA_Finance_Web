@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.12
+# Manual de recursos — MCA Finance Web v1.3.13
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -332,3 +332,12 @@ A interface online e offline utiliza caminhos de JS e CSS com a versão do pacot
 ## Preenchimento de abastecimentos (v1.3.12)
 
 Ao lançar uma despesa de combustível, a data real é sugerida pela data de pagamento e acompanha suas mudanças até que o usuário edite o campo de abastecimento. Etanol e Sim (tanque cheio) são escolhidos inicialmente, mas podem ser alterados. Odômetro e volume permanecem opcionais. Após salvar, o próximo lançamento usa novamente esses padrões, sem transportar dados técnicos do anterior. No formulário Compra no cartão, a referência é a data da compra; no offline, a data de pagamento. Em novos abastecimentos avulsos, a data é a atual e os padrões de combustível/tanque também se aplicam. Abastecimentos anteriores são preservados. Se a data sugerida for futura, ajuste a data real antes de salvar.
+
+
+## Sugestões, cartões e cadastros (v1.3.13)
+
+- **Tags nas sugestões:** mantenha Salvar sugestão automática marcado e informe as tags. O próximo autopreenchimento recupera essas tags, editáveis antes de salvar. Com a opção desmarcada, o lançamento não atualiza a sugestão. As regras existentes não tinham tags memorizadas; edite-as em Categorias automáticas ou salve novamente um lançamento com tags. Não se alteram as tags de lançamentos antigos.
+- **Crédito nos cartões:** a linha Crédito disponível, abaixo de A pagar, usa o saldo credor da fatura da competência selecionada. Exibe apenas o crédito positivo e não inclui pagamentos programados ainda não efetivados.
+- **Mover subcategoria editando:** selecione outra categoria pai, salve, confira o impacto e confirme. Será criado backup, e os lançamentos, sugestões, regras históricas e vínculos específicos de orçamento serão atualizados preservando o ID, os valores e as datas. O botão Mover da lista continua disponível.
+- **Pagamento de fatura:** selecione a categoria de transferência e, opcionalmente, sua subcategoria. Ao mudar a categoria, a lista de subcategorias é atualizada. Pagamentos avulsos não exibem esses campos.
+- **Recorrências:** a partir desta versão o módulo de recorrências financeiras e os comandos de geração/criação deixam de estar disponíveis. Mantêm-se os registros históricos e suas referências, sem novas gerações. As seções anteriores sobre recorrências descrevem as versões antigas. A recorrência de lembretes, nas notificações, é independente e permanece.

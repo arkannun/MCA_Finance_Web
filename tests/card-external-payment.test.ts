@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openDb,saveAccount,saveAccountType,saveCategory,createTransaction,registerCardPayment,editCardExternalPayment,cancelCardExternalPayment,changeCardPaymentDate,moveCardPayment,cardStatements,cardExternalPayments,cardAdvancePreview,closeCardInvoice,accountBalances,financialReport,dashboard,one,all,localDate,copyDatabase,transactions} from '../src/db.ts';
+import {openDb,saveAccount,saveAccountType,saveCategory,saveSubcategory,createTransaction,registerCardPayment,editCardExternalPayment,cancelCardExternalPayment,changeCardPaymentDate,moveCardPayment,cardStatements,cardExternalPayments,cardAdvancePreview,closeCardInvoice,accountBalances,financialReport,dashboard,one,all,localDate,copyDatabase,transactions} from '../src/db.ts';
 import {balanceHistory,balanceCsv} from '../src/balance-history.ts';
 import {monthlySummary} from '../src/monthly-summary.ts';
 import {catalogDeletionPreview} from '../src/catalog-deletion.ts';
@@ -125,4 +125,21 @@ test('projeção assinada do cartão: saldo anterior, parcelas, crédito zero, d
  cancelCardExternalPayment(db,card,{...req(third),lancamento:-scheduled.externalId!,confirmation:'CANCELAR'});
  assert.deepEqual(view(period,6).months.map(m=>m.saldoProjetado),[50000,30000,10000,-10000,-16000,-16000]);
  assert.equal(accountBalances(db).find(a=>a.ContaId===bank)!.projetado,210000);
+});
+
+
+test('1.3.13 pagamento vinculado aceita subcategoria válida nas duas pontas e rejeita categoria incompatível',t=>{
+ const {db,bank,card,cat,period,next,today,inv,req,buy,external}=fixture(t);
+ const sub=saveSubcategory(db,{nome:'Faturas',categoria:cat}),other=saveCategory(db,{nome:'Outra'}),wrong=saveSubcategory(db,{nome:'Outra subcategoria',categoria:other});
+ buy('100');
+ const base={...req(),mode:'account',conta:bank,categoria:cat,valor:'150',pagamento:today,allowCredit:true};
+ assert.throws(()=>registerCardPayment(db,card,{...base,subcategoria:wrong}),/não pertence/);
+ assert.throws(()=>external('150',period,today,{allowCredit:true,subcategoria:sub}),/avulso/);
+ const paid=registerCardPayment(db,card,{...base,subcategoria:sub});
+ assert.equal(paid.ids.length,2);
+ for(const id of paid.ids){const item=one(db,'SELECT CategoriaId,SubCategoriaId,Valor,TipoTransacao FROM Lancamentos WHERE LancamentoId=?',id);assert.equal(item.CategoriaId,cat);assert.equal(item.SubCategoriaId,sub);assert.equal(Number(item.Valor),150);assert.equal(item.TipoTransacao,3);}
+ assert.equal(inv().remaining,0);assert.equal(inv().credit,5000);
+ external('20',period,next+'-15',{allowCredit:true});
+ assert.equal(inv().credit,5000);assert.equal(inv().projectedCredit,7000);
+ buy('15',next,next+'-15');assert.equal(inv(next).credit,3500);
 });

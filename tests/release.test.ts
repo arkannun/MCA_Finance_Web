@@ -107,3 +107,27 @@ test('1.0 exclusão de regra recorrente e orçamento mantém cada lançamento, e
  const b=ruleDeletionPreview(db,'budgets',budget);assert.equal(b.linked,2);
  ruleDeletionApply(db,'budgets',budget,{...b,confirmation:'Limite'});assert.equal(one(db,'SELECT COUNT(*) n FROM Orcamentos').n,0);assert.deepEqual(all(db,'SELECT * FROM Lancamentos ORDER BY LancamentoId'),before);
 });
+
+
+test('1.3.13 sugestões preservam tags, atualizam apenas quando solicitado e permitem limpar',t=>{
+ const {db,tx,cat}=fixture(t);
+ const [id]=createTransaction(db,{...tx,descricao:'Assinatura',sugerir:true,tags:'digital, lazer'});
+ const rule=findSuggestions(db,'assinatura')[0];assert.equal(rule.Tags,'digital, lazer');
+ createTransaction(db,{...tx,descricao:'Assinatura',sugerir:false,tags:'outro'});assert.equal(findSuggestions(db,'assinatura')[0].Tags,'digital, lazer');
+ createTransaction(db,{...tx,descricao:'Assinatura',sugerir:true});assert.equal(findSuggestions(db,'assinatura')[0].Tags,'digital, lazer');
+ createTransaction(db,{...tx,descricao:'Assinatura',sugerir:true,tags:'streaming'});assert.equal(findSuggestions(db,'assinatura')[0].Tags,'streaming');
+ saveAutomaticRule(db,{descricao:'Assinatura',tipo:2,categoria:cat,tags:'música'},rule.CategoriaAutomaticaId);
+ assert.equal(findSuggestions(db,'assinatura')[0].Tags,'música');
+ saveAutomaticRule(db,{descricao:'Assinatura',tipo:2,categoria:cat},rule.CategoriaAutomaticaId);assert.equal(findSuggestions(db,'assinatura')[0].Tags,'música');
+ createTransaction(db,{...tx,descricao:'Assinatura',sugerir:true,tags:''});assert.equal(findSuggestions(db,'assinatura')[0].Tags,'');
+ assert.equal(one(db,'SELECT Tags FROM Lancamentos WHERE LancamentoId=?',id).Tags,'digital, lazer');
+ assert.throws(()=>createTransaction(db,{...tx,descricao:'Assinatura',sugerir:true,tags:'x'.repeat(201)}));
+});
+test('1.3.13 migração da base antiga adiciona tags sem apagar regras nem lançamentos',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'mca-tags-legacy-')),path=join(dir,'financeiro.db');t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ let db=openDb(path);
+ const a=saveAccount(db,{nome:'Banco',tipo:1}),cat=saveCategory(db,{nome:'Compras'}),rule=saveAutomaticRule(db,{descricao:'Teste antigo',tipo:2,categoria:cat,conta:a});
+ const [id]=createTransaction(db,{tipo:2,valor:'15',descricao:'Teste antigo',conta:a,categoria:cat,tags:'histórico',sugerir:false});
+ db.exec('ALTER TABLE CategoriasAutomaticas DROP COLUMN Tags');db.close();db=openDb(path);
+ try{assert.equal(findSuggestions(db,'Teste antigo')[0].CategoriaAutomaticaId,rule);assert.equal(findSuggestions(db,'Teste antigo')[0].Tags,'');assert.equal(one(db,'SELECT Tags FROM Lancamentos WHERE LancamentoId=?',id).Tags,'histórico');assert.equal(all(db,'PRAGMA foreign_key_check').length,0);}finally{db.close();}
+});

@@ -70,6 +70,9 @@ export function openDb(path:string) {
  ensureNotificationSchema(db);
  ensureCatalogImages(db);
  db.exec("CREATE TABLE IF NOT EXISTS McaSugestaoUso (RegraId INTEGER PRIMARY KEY REFERENCES CategoriasAutomaticas(CategoriaAutomaticaId) ON DELETE CASCADE, UltimoUso TEXT NOT NULL)");
+ // Upgrade older and imported databases without modifying historical entries.
+ if(!all(db,'PRAGMA table_info(CategoriasAutomaticas)').some(c=>String(c.name).toLowerCase()==='tags'))
+  db.exec("ALTER TABLE CategoriasAutomaticas ADD COLUMN Tags TEXT NOT NULL DEFAULT ''");
  return db;
 }
 export function all(db:DB,sql:string,...params:any[]): any[] {return db.prepare(sql).all(...params) as any[];}
@@ -210,8 +213,8 @@ function createTransactionInternal(db:DB,b:any,cardOptions?:CardOptions,created?
   if(b.sugerir!==false&&!/ - Parcela \d+\/\d+$/i.test(v.desc)){
    const exact=one(db,'SELECT CategoriaAutomaticaId FROM CategoriasAutomaticas WHERE Descricao=?',v.desc),matches=exact?[]:all(db,'SELECT CategoriaAutomaticaId,Descricao FROM CategoriasAutomaticas').filter(x=>suggestionKey(x.Descricao)===suggestionKey(v.desc)),existing=exact||(matches.length===1?matches[0]:null);
    let ruleId=existing?.CategoriaAutomaticaId;
-   if(existing)run(db,'UPDATE CategoriasAutomaticas SET CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',v.cat,v.sub,v.type,v.account,v.dest,ruleId);
-   else if(!matches.length)ruleId=Number(run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES (?,?,?,?,?,?)',v.desc,v.cat,v.sub,v.type,v.account,v.dest).lastInsertRowid);
+   if(existing)run(db,'UPDATE CategoriasAutomaticas SET CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=?,Tags=COALESCE(?,Tags) WHERE CategoriaAutomaticaId=?',v.cat,v.sub,v.type,v.account,v.dest,b.tags===undefined?null:v.tags,ruleId);
+   else if(!matches.length)ruleId=Number(run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId,Tags) VALUES (?,?,?,?,?,?,?)',v.desc,v.cat,v.sub,v.type,v.account,v.dest,v.tags).lastInsertRowid);
    if(ruleId)touchSuggestion(db,ruleId);
 
   }
@@ -360,7 +363,7 @@ export function suggestionMergePreview(db:DB,b:any){
  if(losers.some(r=>suggestionSearch(r.Descricao)!==suggestionSearch(keep.Descricao)))throw Error('Escolha apenas variantes da mesma descrição.');
  if(!keep.Categoria||keep.SubCategoriaId&&keep.SubCategoriaPai!==keep.CategoriaId||![1,2,3].includes(keep.TipoTransacao))throw Error('Corrija os dados da regra de destino antes de mesclar.');
  const fingerprint=createHash('sha256').update(JSON.stringify([keep,...losers])).digest('hex');
- return {target,sources,keep,losers,fingerprint,conflicts:losers.filter(r=>['CategoriaId','SubCategoriaId','TipoTransacao','ContaId','ContaDestinoId'].some(k=>r[k]!==keep[k])).length};
+ return {target,sources,keep,losers,fingerprint,conflicts:losers.filter(r=>['CategoriaId','SubCategoriaId','TipoTransacao','ContaId','ContaDestinoId','Tags'].some(k=>r[k]!==keep[k])).length};
 }
 export function suggestionMergeApply(db:DB,b:any){return atomic(db,()=>{
  const p=suggestionMergePreview(db,b);
@@ -381,9 +384,9 @@ export function saveAutomaticRule(db:DB,b:any,id?:number){return atomic(db,()=>{
  if(account&&account===dest)throw Error('As contas precisam ser diferentes.');
  if(id&&!one(db,'SELECT 1 FROM CategoriasAutomaticas WHERE CategoriaAutomaticaId=?',id))throw Error('Sugestão não encontrada.');
  if(all(db,'SELECT CategoriaAutomaticaId,Descricao FROM CategoriasAutomaticas').some(x=>x.CategoriaAutomaticaId!==id&&suggestionKey(x.Descricao)===suggestionKey(desc)))throw Error('Já existe uma regra com esta descrição.');
- const vals=[desc,cat,sub,type,account,dest];
- if(id){run(db,'UPDATE CategoriasAutomaticas SET Descricao=?,CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=? WHERE CategoriaAutomaticaId=?',...vals,id);return id;}
- return Number(run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId) VALUES(?,?,?,?,?,?)',...vals).lastInsertRowid);
+ const tags=b.tags===undefined?null:text(b.tags,200),vals=[desc,cat,sub,type,account,dest];
+ if(id){run(db,'UPDATE CategoriasAutomaticas SET Descricao=?,CategoriaId=?,SubCategoriaId=?,TipoTransacao=?,ContaId=?,ContaDestinoId=?,Tags=COALESCE(?,Tags) WHERE CategoriaAutomaticaId=?',...vals,tags,id);return id;}
+ return Number(run(db,'INSERT INTO CategoriasAutomaticas(Descricao,CategoriaId,SubCategoriaId,TipoTransacao,ContaId,ContaDestinoId,Tags) VALUES(?,?,?,?,?,?,?)',...vals,tags??'').lastInsertRowid);
 });}
 export function deleteAutomaticRules(db:DB,ids:any){return atomic(db,()=>{
  if(!Array.isArray(ids)||!ids.length||ids.length>1000)throw Error('Selecione de 1 a 1000 sugestões.');
@@ -407,7 +410,7 @@ export function saveCategory(db:DB,b:any,id?:number){return atomic(db,()=>{
 });}
 export function saveSubcategory(db:DB,b:any,id?:number){return atomic(db,()=>{
  const name=text(b.nome,100,true),cat=requiredId(b.categoria,'Categoria');exists(db,'Categorias','CategoriaId',cat);
- if(id){const row=one(db,'SELECT CategoriaId FROM SubCategorias WHERE SubCategoriaId=?',id);if(!row)throw new Error('Subcategoria não encontrada.');if(row.CategoriaId!==cat)throw new Error('Use a opção Mover subcategoria para alterar o vínculo com segurança.');run(db,'UPDATE SubCategorias SET Nome=? WHERE SubCategoriaId=?',name,id);writeCatalogImage(db,'subcategories',id,b.image);return id;}
+ if(id){const row=one(db,'SELECT CategoriaId FROM SubCategorias WHERE SubCategoriaId=?',id);if(!row)throw new Error('Subcategoria não encontrada.');if(row.CategoriaId!==cat){const plan=classPlan(db,{kind:'move',sources:[id],target:cat});if(b.moveFingerprint!==plan.fingerprint)throw Error('Confira a prévia de mudança de categoria antes de salvar.');applyClassificationPlan(db,plan);}run(db,'UPDATE SubCategorias SET Nome=? WHERE SubCategoriaId=?',name,id);writeCatalogImage(db,'subcategories',id,b.image);return id;}
  const newId=Number(run(db,'INSERT INTO SubCategorias(Nome,CategoriaId) VALUES (?,?)',name,cat).lastInsertRowid);writeCatalogImage(db,'subcategories',newId,b.image);return newId;
 });}
 export function seedDemo(db:DB){
@@ -997,13 +1000,13 @@ export function registerCardPayment(db:DB,id:number,b:any){
   if(!amount)throw Error('Informe valor maior que zero.');
   if(amount>m.invoice.projected&&b.allowCredit!==true)throw Error('O valor supera o saldo após pagamentos já programados. Confirme o crédito/adiantamento excedente ou revise os pagamentos.');
   if(mode==='external'){
-   if(b.conta||b.categoria)throw Error('Um pagamento avulso não possui conta de origem nem categoria de transferência.');
+   if(b.conta||b.categoria||b.subcategoria)throw Error('Um pagamento avulso não possui conta de origem nem categoria de transferência.');
    const externalId=Number(run(db,'INSERT INTO McaCardExternalPayments(ContaId,Competencia,ValorCentavos,DataPagamento,Observacao,CriadoEm) VALUES (?,?,?,?,?,?)',id,period,amount,pay,notes,iso()).lastInsertRowid);
    return {ids:[],externalId,period,amount};
   }
   const source=one(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.ContaId=?',requiredId(b.conta,'Conta de origem'));
   if(!source||!source.Ativo||source.ContaId===id||isCreditAccount(source))throw Error('Selecione uma conta de origem ativa que não seja outro cartão.');
-  const v=validateTransaction(db,{tipo:3,conta:source.ContaId,destino:id,categoria:b.categoria,valor:decimal(amount),descricao:'Pagamento de fatura '+period+' — '+card.NomeConta,competencia:period,exibicao:null,pagamento:pay,observacao:notes});
+  const v=validateTransaction(db,{tipo:3,conta:source.ContaId,destino:id,categoria:b.categoria,subcategoria:b.subcategoria,valor:decimal(amount),descricao:'Pagamento de fatura '+period+' — '+card.NomeConta,competencia:period,exibicao:null,pagamento:pay,observacao:notes});
   return {ids:createPair(db,v),period,amount};
  });
 }
@@ -1180,6 +1183,10 @@ export function classificationApply(db:DB,b:any){
  return atomic(db,()=>{
   const p=classPlan(db,b);
   if(p.fingerprint!==b.fingerprint)throw new Error('Os registros mudaram. Gere outra prévia antes de confirmar.');
+  return applyClassificationPlan(db,p);
+ });
+}
+function applyClassificationPlan(db:DB,p:ReturnType<typeof classPlan>){
   if(p.kind==='category'){
    for(const t of classificationTables)if(tableExists(db,t))run(db,'UPDATE '+t+' SET CategoriaId=? WHERE CategoriaId IN ('+p.marks+')',p.target,...p.sources);
    run(db,'UPDATE SubCategorias SET CategoriaId=? WHERE CategoriaId IN ('+p.marks+')',p.target,...p.sources);
@@ -1201,7 +1208,6 @@ export function classificationApply(db:DB,b:any){
   if(tableExists(db,'OrcamentoCategorias'))run(db,'DELETE FROM OrcamentoCategorias WHERE CategoriaId=? AND OrcamentoCategoriaId NOT IN (SELECT MIN(OrcamentoCategoriaId) FROM OrcamentoCategorias WHERE CategoriaId=? GROUP BY OrcamentoId,CategoriaId,SubCategoriaId)',p.targetCategory,p.targetCategory);
   if(all(db,'PRAGMA foreign_key_check').length)throw new Error('A verificação de integridade falhou; operação revertida.');
   return p.preview;
- });
 }
 
 export function saveAccountType(db:DB,b:any,id?:number){

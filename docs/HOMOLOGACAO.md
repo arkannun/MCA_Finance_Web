@@ -1,12 +1,12 @@
-# MCA Finance Web 1.3.12 — roteiro de homologação
+# MCA Finance Web 1.3.13 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.3.12 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.12 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.3.13 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.13 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -137,3 +137,12 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 - [ ] Mude o pagamento: a data real acompanha. Edite a data real manualmente e mude novamente o pagamento: a edição deve ser mantida.
 - [ ] Salve e continue: a conta e o pagamento permanecem, o odômetro/volume são limpos e a data/Etanol/Sim voltam aos padrões. Repita no offline e, usando a data de compra, na tela de compra do cartão.
 - [ ] Abra um abastecimento existente, inclusive parcial ou de combustível diferente, e confirme que seus dados não foram substituídos. Uma data real futura continua inválida.
+
+
+## Tags, crédito, subcategorias e recorrências (v1.3.13)
+
+- [ ] Grave lançamento com tags e Salvar sugestão automática marcado. Reaplique a descrição: confira as tags. Altere ou limpe as tags e salve novamente; confira que a regra foi atualizada. Desmarcar a opção mantém a regra anterior.
+- [ ] Registre pagamento acima da fatura. Confira A pagar = R$ 0,00 e Crédito disponível no cartão; pagamentos programados não aumentam esse crédito antes da data efetiva.
+- [ ] Edite uma subcategoria existente e escolha outra categoria pai. Confira a prévia e confirme o backup. Verifique lançamentos, sugestões, filtros, relatórios e orçamentos na classificação nova.
+- [ ] Registre pagamentos de fatura com categoria e subcategoria; verifique os dois registros da transferência. Troque a categoria e confirme que a seleção anterior é limpa. Em pagamento avulso, os três campos de origem/classificação ficam ocultos.
+- [ ] Confirme ausência do menu Recorrências, botão de criação e antigos atalhos; confira que os lançamentos históricos continuam disponíveis. Não execute os passos antigos de criação/geração de recorrências desta documentação. Lembretes continuam funcionando.

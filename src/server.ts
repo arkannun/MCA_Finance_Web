@@ -21,7 +21,7 @@ import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {BackupManager} from './backups.ts';
 import {NotificationManager,saveNotificationRule,deleteNotificationRule} from './notifications.ts';
-import {ruleDeletionPreview,ruleDeletionApply,duplicateSuggestionGroups,suggestionMergePreview,suggestionMergeApply,legacyTransferPreview,legacyTransferApply,root,openDb,getLookups,transactions,transactionById,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,listRecurrences,createRecurrence,updateRecurrence,setRecurrenceActive,recurrenceAuto,setRecurrenceAuto,recurrencePeriods,generateRecurrences,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,editCardExternalPayment,cancelCardExternalPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
+import {ruleDeletionPreview,ruleDeletionApply,duplicateSuggestionGroups,suggestionMergePreview,suggestionMergeApply,legacyTransferPreview,legacyTransferApply,root,openDb,getLookups,transactions,transactionById,dashboard,accountBalances,createTransaction,updateTransaction,markPaid,deleteTransaction,saveAccount,saveCategory,saveSubcategory,seedDemo,all,run,one,tableExists,localDate,isOrigin,setRecurrenceAuto,selectionPreview,advancedTransactions,bulkEditPreview,bulkEditApply,listBudgets,saveBudget,setBudgetActive,financialReport,cardStatements,saveCardCycle,createCardPurchase,closeCardInvoice,reopenCardInvoice,registerCardPayment,editCardExternalPayment,cancelCardExternalPayment,moveCardPayment,changeCardPaymentDate,cardAdvancePreview,cardAdvanceApply,classificationPreview,classificationApply,saveAccountType,reorderAccounts} from './db.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,setInvestmentIgnored,deleteInvestmentMovement,investmentHistory,deleteInvestmentRegistry} from './investments.ts';
 import {worksOverview,searchWorkExpenses,saveWork,deleteWork,saveWorkRegistry,deleteWorkRegistry,saveWorkExpense,saveWorkLocal,deleteWorkLocal} from './works.ts';
 import {vehiclesOverview,searchVehicleEntries,saveVehicle,setVehiclePrimary,deleteVehicle,previewVehicleAssignment,applyVehicleAssignment,saveVehicleHistory,deleteVehicleHistory,completeFuel,saveRecharge,deleteRecharge,saveFuelExtra,deleteFuelExtra} from './vehicles.ts';
@@ -49,8 +49,8 @@ else {
 const sessions=new Map<string,number>();
 let attempts=new Map<string,{count:number,until:number}>();
 function autoAudit(area:'recurrences'|'backups'|'investments',result:'ok'|'failed'){try{audit.automatic(area,result);}catch{console.error('Não foi possível registrar a rotina na auditoria.');}}
-function recurringTick(){if(!restoring&&recurrenceAuto(db)){try{const r=generateRecurrences(db);if(r.generated)autoAudit('recurrences','ok');}catch{autoAudit('recurrences','failed');console.error('Não foi possível executar a geração automática de recorrências.');}}}
-recurringTick();setInterval(recurringTick,300000).unref();
+// Recurring rules remain in the database for historical integrity; generation is retired.
+setRecurrenceAuto(db,false);
 function job(fn:()=>Promise<any>){if(restoring)return;activeJobs++;Promise.resolve().then(fn).catch(()=>console.error('Falha em rotina automática.')).finally(()=>activeJobs--);}
 function marketTick(){if(!demo)job(async()=>{try{const r=await scheduledQuoteTick(db);if(r)autoAudit('investments','error' in r||Number(r.failed)>0?'failed':'ok');}catch(e){autoAudit('investments','failed');throw e;}});}
 function localTick(){job(async()=>{try{if(await backups.tick(db))autoAudit('backups','ok');}catch(e){autoAudit('backups','failed');throw e;}});job(()=>notifier.tick(db));}
@@ -203,7 +203,7 @@ const handler=async(req:any,res:any)=>{
    if(action==='cycle'&&method==='PUT')return json(res,200,saveCardCycle(db,id,await body(req)));
    if(method==='POST'){
     const b=await body(req);
-    if(action==='purchase')return json(res,201,createCardPurchase(db,id,b));
+    if(action==='purchase'){if(b.recorrencia!=null)throw Error('A criação de recorrências foi desativada.');return json(res,201,createCardPurchase(db,id,b));}
     if(action==='close')return json(res,200,closeCardInvoice(db,id,b));
     if(action==='reopen')return json(res,200,reopenCardInvoice(db,id,b));
     if(action==='payment')return json(res,201,registerCardPayment(db,id,b));
@@ -222,16 +222,16 @@ const handler=async(req:any,res:any)=>{
   if(ledgerPresetMatch&&method==='PUT')return json(res,200,saveLedgerPreset(db,await body(req),ledgerPresetMatch[1]));
   if(ledgerPresetMatch&&method==='DELETE')return json(res,200,deleteLedgerPreset(db,ledgerPresetMatch[1]));
   if(path==='/api/transactions'&&method==='GET')return json(res,200,transactions(db,url.searchParams.get('all')==='1'||url.searchParams.has('from')||url.searchParams.has('to')?undefined:period,display,url.searchParams.has('from')||url.searchParams.has('to')?{from:url.searchParams.get('from'),to:url.searchParams.get('to')}:undefined));
-  if(path==='/api/transactions'&&method==='POST')return json(res,201,{ids:createTransaction(db,await body(req))});
+  if(path==='/api/transactions'&&method==='POST'){const b=await body(req);if(b.recorrencia!=null)throw Error('A criação de recorrências foi desativada.');return json(res,201,{ids:createTransaction(db,b)});}
   if(path==='/api/transactions/paid'&&method==='POST'){const b=await body(req);return json(res,200,{count:markPaid(db,b.ids,b.pago,b.pagamento)});}
   if(path==='/api/transactions/preview'&&method==='POST'){const b=await body(req);return json(res,200,selectionPreview(db,b.ids,b.scope));}
   if(path==='/api/transactions/bulk-preview'&&method==='POST')return json(res,200,bulkEditPreview(db,await body(req)));
   if(path==='/api/transactions/bulk-apply'&&method==='POST')return json(res,200,bulkEditApply(db,await body(req)));
   if(path==='/api/budgets/alerts'&&method==='GET')return json(res,200,{...notifier.budgetSettings(),secure:protectedConnection(req)});
   if(path==='/api/budgets/alerts'&&method==='PUT'){requireProtected(req);return json(res,200,notifier.saveBudgetSettings(await body(req)));}
-  const deleteRuleMatch=path.match(/^\/api\/(budgets|recurrences)\/(\d+)\/delete-preview$/);
+  const deleteRuleMatch=path.match(/^\/api\/(budgets)\/(\d+)\/delete-preview$/);
   if(deleteRuleMatch&&method==='GET')return json(res,200,ruleDeletionPreview(db,deleteRuleMatch[1],Number(deleteRuleMatch[2])));
-  const deleteRule=path.match(/^\/api\/(budgets|recurrences)\/(\d+)$/);
+  const deleteRule=path.match(/^\/api\/(budgets)\/(\d+)$/);
   if(deleteRule&&method==='DELETE'){const kind=deleteRule[1],id=Number(deleteRule[2]),b=await body(req),p=ruleDeletionPreview(db,kind,id);
    if(!p.allowed||p.fingerprint!==b.fingerprint||p.name!==b.confirmation)throw Error('Confira a prévia e confirme o nome da regra.');
    const file=(await backups.create(db,'pre-change')).name;return json(res,200,{...ruleDeletionApply(db,kind,id,b),backup:file});}
@@ -254,13 +254,7 @@ const handler=async(req:any,res:any)=>{
    res.writeHead(200,{'Content-Type':format==='pdf'?'application/pdf':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="'+filename+'"','Content-Length':data.length,'Cache-Control':'no-store'});res.end(data);return;
   }
   if(path==='/api/transactions/advanced'&&method==='POST')return json(res,200,advancedTransactions(db,await body(req)));
-  if(path==='/api/recurrences'&&method==='GET')return json(res,200,{items:listRecurrences(db),auto:recurrenceAuto(db),periods:recurrencePeriods()});
-  if(path==='/api/recurrences'&&method==='POST'){const b=await body(req);return json(res,201,{id:createRecurrence(db,Number(b.origem),b)});}
-  if(path==='/api/recurrences/generate'&&method==='POST'){const b=await body(req);return json(res,200,generateRecurrences(db,b.periods));}
-  if(path==='/api/recurrences/auto'&&method==='POST'){const b=await body(req);setRecurrenceAuto(db,b.auto);if(b.auto)recurringTick();return json(res,200,{auto:recurrenceAuto(db)});}
-  let recMatch=path.match(/^\/api\/recurrences\/(\d+)$/);
-  if(recMatch&&method==='PUT')return json(res,200,{id:updateRecurrence(db,Number(recMatch[1]),await body(req))});
-  if(recMatch&&method==='PATCH'){const b=await body(req);setRecurrenceActive(db,Number(recMatch[1]),b.ativo);return json(res,200,{ok:true});}
+  if(path.startsWith('/api/recurrences')&&(path==='/api/recurrences'||path.startsWith('/api/recurrences/')))return json(res,410,{error:'O módulo de recorrências foi desativado. O histórico foi preservado.'});
   let match=path.match(/^\/api\/transactions\/(\d+)$/);
   if(match&&method==='GET')return json(res,200,transactionById(db,Number(match[1])));
   if(match&&method==='PUT')return json(res,200,{ids:updateTransaction(db,Number(match[1]),await body(req))});
@@ -319,7 +313,16 @@ const handler=async(req:any,res:any)=>{
   if(match&&method==='PUT')return json(res,200,{id:saveCategory(db,await body(req),Number(match[1]))});
   if(path==='/api/subcategories'&&method==='POST')return json(res,201,{id:saveSubcategory(db,await body(req))});
   match=path.match(/^\/api\/subcategories\/(\d+)$/);
-  if(match&&method==='PUT')return json(res,200,{id:saveSubcategory(db,await body(req),Number(match[1]))});
+  if(match&&method==='PUT'){
+   const id=Number(match[1]),b=await body(req),row=one(db,'SELECT CategoriaId FROM SubCategorias WHERE SubCategoriaId=?',id);
+   let backupFile;
+   if(row&&row.CategoriaId!==Number(b.categoria)){
+    const p=classificationPreview(db,{kind:'move',sources:[id],target:b.categoria});
+    if(b.moveFingerprint!==p.fingerprint)throw Error('Confira a prévia de mudança de categoria antes de salvar.');
+    backupFile=(await backups.create(db,'pre-change')).name;
+   }
+   return json(res,200,{id:saveSubcategory(db,b,id),...(backupFile?{backup:backupFile}:{})});
+  }
   if(path==='/api/types'&&method==='POST')return json(res,201,{id:saveAccountType(db,await body(req))});
   match=path.match(/^\/api\/types\/(\d+)$/);
   if(match&&method==='PUT')return json(res,200,{id:saveAccountType(db,await body(req),Number(match[1]))});
@@ -350,7 +353,7 @@ const handler=async(req:any,res:any)=>{
   if(path==='/api/backups/restore'&&method==='POST'){
    requireProtected(req);const b=await body(req);verifyPassword(b);
    if(activeRequests!==1||activeJobs) return json(res,409,{error:'Há outra operação em andamento. Tente novamente em instantes.'});
-   restoring=true;try{notifier.pause();const result=await backups.restore(db,livePath,b);sessions.clear();return json(res,200,result);}finally{restoring=false;}
+   restoring=true;try{notifier.pause();const result=await backups.restore(db,livePath,b);setRecurrenceAuto(db,false);sessions.clear();return json(res,200,result);}finally{restoring=false;}
   }
   if(path==='/api/notifications'&&method==='GET')return json(res,200,{...notifier.overview(db),secure:protectedConnection(req)});
   if(path==='/api/notifications/email'&&method==='PUT'){requireProtected(req);return json(res,200,notifier.saveEmail(await body(req)));}

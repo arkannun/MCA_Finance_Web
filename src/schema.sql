@@ -17,7 +17,7 @@ CREATE TABLE "CategoriasAutomaticas" (
     "Descricao" TEXT NOT NULL,
     "CategoriaId" INTEGER NOT NULL,
     "SubCategoriaId" INTEGER NULL,
-    "DataCriacao" TEXT NOT NULL DEFAULT (datetime('now', 'localtime')), "TipoTransacao" INTEGER NOT NULL DEFAULT 0, ContaId INTEGER, ContaDestinoId INTEGER,
+    "DataCriacao" TEXT NOT NULL DEFAULT (datetime('now', 'localtime')), "TipoTransacao" INTEGER NOT NULL DEFAULT 0, ContaId INTEGER, ContaDestinoId INTEGER, "Tags" TEXT NOT NULL DEFAULT '',
     CONSTRAINT "FK_CategoriasAutomaticas_Categorias_CategoriaId" FOREIGN KEY ("CategoriaId") REFERENCES "Categorias" ("CategoriaId") ON DELETE RESTRICT,
     CONSTRAINT "FK_CategoriasAutomaticas_SubCategorias_SubCategoriaId" FOREIGN KEY ("SubCategoriaId") REFERENCES "SubCategorias" ("SubCategoriaId") ON DELETE RESTRICT
 );
