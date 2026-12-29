@@ -419,6 +419,7 @@ async function transactionDialog(row,prefill={}){
  const selectedCard=()=>editable?(lookup.cardCycles||[]).find(x=>String(x.id)===$('tx-account').value):null;
  const cycleOption=()=>editable&&!$('tx-repeat')?.checked&&$('tx-type').value==='2'?selectedCard()?.cycle:null;
  let cyclePriorPay=null;
+ const fuelDate=editable?wireFuelEntryDate($('modal-form'),$('tx-pay-date')):null;
  const status=()=>{const future=$('tx-pay-date').value>dateNow();$('tx-auto-status').className='pill '+(future?'unpaid':'paid');$('tx-auto-status').textContent=future?'Programado':'Efetivado';};
  const cycleToggle=(keepDates=false)=>{
   if(!editable)return;
@@ -437,7 +438,7 @@ async function transactionDialog(row,prefill={}){
   }else pay.readOnly=false;
   comp.readOnly=false;
   hint.textContent=competencyManual?'Competência definida manualmente.':card?.cycle?'Sugerida pelo fechamento do cartão (dia '+card.cycle.cutoff+'). No dia do corte ou depois, entra na próxima fatura. Você pode alterar.':card?'Configure o fechamento em Cartões para sugerir a competência. Por enquanto, segue o mês do pagamento.':'Definida pelo mês do pagamento, se não for alterada manualmente.';
-  status();
+  status();fuelDate?.sync();
  };
  const mode=(keepDates=false)=>{$('dest-label').classList.toggle('hidden',$('tx-type').value!=='3');$('tx-dest').required=$('tx-type').value==='3';cycleToggle(keepDates===true);vehicleHint();fuelHint();repaint();};
  mode();$('tx-type').onchange=mode;$('tx-account').onchange=()=>{cycleToggle();repaint();};if(editable)$('tx-cycle-toggle').onchange=cycleToggle;
@@ -465,7 +466,7 @@ async function transactionDialog(row,prefill={}){
    form.sugerir.checked=true;form.tags.value='';form.observacao.value='';
    $('tx-parcel-count').value='1';$('tx-parcel-start').value='1';
    repeat.checked=false;freq.value='3';repeatDay.value=Number(data.pagamento.slice(8,10))||1;repeatMonth.value=Number(data.pagamento.slice(5,7))||1;
-   clearEntryFuel(form,dateNow());
+   fuelDate.reset();
    repeatMode(true);mode(true);refreshInstallments();
    $('tx-desc').focus();
   };
@@ -1333,9 +1334,9 @@ function cardCycleDialog(a){
  modal('Ciclo · '+a.nome,'<label>Dia de fechamento<input type="number" min="1" max="31" name="cutoff" required value="'+esc(a.cycle?.cutoff??'')+'"></label><label>Dia de vencimento<input type="number" min="1" max="31" name="due" required value="'+esc(a.cycle?.due??'')+'"></label><p class="wide muted">Compras no dia do fechamento ou depois entram na fatura seguinte. Se o corte for maior que o dia de vencimento, acontece no mês anterior. Meses curtos usam o último dia disponível. Alterar o ciclo não modifica lançamentos antigos; datas reais podem ser confirmadas ao fechar a fatura.</p>',async b=>{await api('/cards/'+a.id+'/cycle','PUT',{cutoff:Number(b.cutoff),due:Number(b.due)});});
 }
 function cardPurchaseDialog(a){
- modal('Compra no cartão · '+a.nome,'<label>Data da compra<input type="date" name="compra" max="'+dateNow()+'" value="'+dateNow()+'" required></label><label>Primeira fatura (opcional)<input type="month" name="fatura"><small class="muted">Deixe em branco para calcular pelo ciclo (dia do fechamento já pertence à próxima fatura).</small></label><label class="wide">Descrição<input name="descricao" required maxlength="200"></label><label>Valor total (R$)<input id="card-buy-value" name="valor" required inputmode="decimal"></label><label>Parcelas<input id="card-buy-count" type="number" min="1" max="360" name="parcelas" value="1" required><output id="card-buy-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Categoria'+entryCatalogField('card-buy-cat','<select name="categoria" id="card-buy-cat" required>'+opts(lookup.categories,'CategoriaId','Nome')+'</select>')+'</label><label>Subcategoria'+entryCatalogField('card-buy-sub','<select name="subcategoria" id="card-buy-sub"></select>')+'</label>'+fuelCaptureHtml()+'<label class="wide">Observação<textarea name="observacao" maxlength="1000"></textarea></label><p class="wide muted">Fechamento dia '+a.cycle.cutoff+' · vencimento dia '+a.cycle.due+'. A data de lançamento continua automática; a data da compra serve para identificar a primeira fatura.</p>',async(b,f)=>{b.valor=b.valor.replace(',','.');b.fuelCapture=readFuelCapture(f);const result=await api('/cards/'+a.id+'/purchase','POST',b);$('period').value=result.first;cardDetail=result.first;},{continueEntry:(data,form)=>{form.compra.value=data.compra;form.fatura.value=data.fatura||'';form.descricao.value='';form.valor.value='';form.parcelas.value='1';$('card-buy-cat').value='';form.observacao.value='';ownFuelDate=false;clearEntryFuel(form,data.compra);update();form.subcategoria.value='';hint();refreshInstallments();form.descricao.focus();}});
+ modal('Compra no cartão · '+a.nome,'<label>Data da compra<input type="date" name="compra" max="'+dateNow()+'" value="'+dateNow()+'" required></label><label>Primeira fatura (opcional)<input type="month" name="fatura"><small class="muted">Deixe em branco para calcular pelo ciclo (dia do fechamento já pertence à próxima fatura).</small></label><label class="wide">Descrição<input name="descricao" required maxlength="200"></label><label>Valor total (R$)<input id="card-buy-value" name="valor" required inputmode="decimal"></label><label>Parcelas<input id="card-buy-count" type="number" min="1" max="360" name="parcelas" value="1" required><output id="card-buy-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Categoria'+entryCatalogField('card-buy-cat','<select name="categoria" id="card-buy-cat" required>'+opts(lookup.categories,'CategoriaId','Nome')+'</select>')+'</label><label>Subcategoria'+entryCatalogField('card-buy-sub','<select name="subcategoria" id="card-buy-sub"></select>')+'</label>'+fuelCaptureHtml()+'<label class="wide">Observação<textarea name="observacao" maxlength="1000"></textarea></label><p class="wide muted">Fechamento dia '+a.cycle.cutoff+' · vencimento dia '+a.cycle.due+'. A data de lançamento continua automática; a data da compra serve para identificar a primeira fatura.</p>',async(b,f)=>{b.valor=b.valor.replace(',','.');b.fuelCapture=readFuelCapture(f);const result=await api('/cards/'+a.id+'/purchase','POST',b);$('period').value=result.first;cardDetail=result.first;},{continueEntry:(data,form)=>{form.compra.value=data.compra;form.fatura.value=data.fatura||'';form.descricao.value='';form.valor.value='';form.parcelas.value='1';$('card-buy-cat').value='';form.observacao.value='';fuelDate.reset();update();form.subcategoria.value='';hint();refreshInstallments();form.descricao.focus();}});
  const refreshInstallments=wireInstallmentPreview($('card-buy-value'),$('card-buy-count'),$('card-buy-preview'));
- const hint=()=>{toggleFuelCapture('card-buy-cat','card-buy-sub',true);paintEntryCatalog('card-buy-cat','categories');paintEntryCatalog('card-buy-sub','subcategories');paintEntryTone(entryCatalogColor('accounts',entryCatalogRecord('accounts',a.id)),2,'card-buy-value');};const update=()=>{$('card-buy-sub').innerHTML=opts(lookup.subcategories.filter(x=>String(x.CategoriaId)===$('card-buy-cat').value),'SubCategoriaId','Nome','','Sem subcategoria');hint();};$('card-buy-cat').onchange=update;$('card-buy-sub').onchange=hint;update();const form=$('modal-form');let ownFuelDate=false;form.fuelDate.onchange=()=>{ownFuelDate=true;};form.compra.onchange=()=>{if(!ownFuelDate)form.fuelDate.value=form.compra.value;};
+ const hint=()=>{toggleFuelCapture('card-buy-cat','card-buy-sub',true);paintEntryCatalog('card-buy-cat','categories');paintEntryCatalog('card-buy-sub','subcategories');paintEntryTone(entryCatalogColor('accounts',entryCatalogRecord('accounts',a.id)),2,'card-buy-value');};const update=()=>{$('card-buy-sub').innerHTML=opts(lookup.subcategories.filter(x=>String(x.CategoriaId)===$('card-buy-cat').value),'SubCategoriaId','Nome','','Sem subcategoria');hint();};$('card-buy-cat').onchange=update;$('card-buy-sub').onchange=hint;update();const form=$('modal-form');const fuelDate=wireFuelEntryDate(form,form.compra);form.compra.onchange=fuelDate.sync;
 }
 function cardCloseDialog(a,m){
  const v=m.invoice,now=dateNow(),defaultClose=v.closing&&v.closing<=now?v.closing:now,defaultDue=v.due||m.period+'-01';
@@ -1724,13 +1725,21 @@ function isFuelName(v){return /^(combustivel|combustiveis|abastecimento|abasteci
 function fuelFields(x={}){
  return '<label>Data real do abastecimento<input type="date" name="fuelDate" max="'+dateNow()+'" value="'+esc(x.id?x.fuelDate||'':x.fuelDate||dateNow())+'" required></label><label>Odômetro no abastecimento (km)<input name="fuelKm" inputmode="decimal" placeholder="Opcional — preencher depois" value="'+esc(vehValue(x.odometer))+'"></label><label>Combustível<select name="fuelKind">'+opts(['Gasolina','Etanol','Diesel','GNV','Outro'].map(name=>({name})),'name','name',x.fuel||'','Não informado')+'</select></label><label>Volume (L ou m³ para GNV)<input name="fuelLiters" inputmode="decimal" placeholder="Opcional — preencher depois" value="'+esc(vehValue(x.liters))+'"></label><label class="wide">Tanque ficou cheio?<select name="fuelFull"><option value="" '+(x.full==null?'selected':'')+'>Não informado</option><option value="yes" '+(x.full===true?'selected':'')+'>Sim</option><option value="no" '+(x.full===false?'selected':'')+'>Não (parcial)</option></select></label>';
 }
-function fuelCaptureHtml(){return '<section class="wide fuel-capture hidden" id="fuel-capture"><h3>Abastecimento do veículo</h3><p class="muted">O lançamento financeiro será salvo mesmo sem os dados técnicos. Complete em Veículos → Abastecimentos para calcular consumo e custo/km. Uma compra parcelada representa um único abastecimento.</p><div class="form-grid">'+fuelFields()+'</div></section>';}
+function fuelCaptureHtml(){return '<section class="wide fuel-capture hidden" id="fuel-capture"><h3>Abastecimento do veículo</h3><p class="muted">O lançamento financeiro será salvo mesmo sem os dados técnicos. Complete em Veículos → Abastecimentos para calcular consumo e custo/km. Uma compra parcelada representa um único abastecimento.</p><div class="form-grid">'+fuelFields({fuel:'Etanol',full:true})+'<small class="wide muted">A data acompanha o pagamento (ou a data da compra no cartão), até ser alterada manualmente. Se o pagamento for futuro, informe a data real do abastecimento.</small></div></section>';}
 function toggleFuelCapture(cat,sub,expense){
  const c=lookup.categories.find(x=>String(x.CategoriaId)===$(cat).value),s=lookup.subcategories.find(x=>String(x.SubCategoriaId)===$(sub).value),box=$('fuel-capture');
  if(!box)return;
  const show=expense&&(isFuelName(c?.Nome)||isFuelName(s?.Nome));box.classList.toggle('hidden',!show);box.querySelectorAll('input,select').forEach(e=>e.disabled=!show);
 }
-function clearEntryFuel(form,date){if(!form.fuelDate)return;form.fuelDate.value=date;form.fuelKm.value='';form.fuelLiters.value='';form.fuelKind.value='';form.fuelFull.value='';}
+function clearEntryFuel(form,date){form.fuelDate.value=date;form.fuelKm.value='';form.fuelLiters.value='';form.fuelKind.value='Etanol';form.fuelFull.value='yes';}
+function wireFuelEntryDate(form,source){
+ let manual=false;
+ const sync=()=>{if(!manual)form.fuelDate.value=source.value;};
+ const reset=()=>{manual=false;clearEntryFuel(form,source.value);};
+ form.fuelDate.onchange=()=>{manual=true;};
+ reset();
+ return {sync,reset};
+}
 function readFuelCapture(f){
  if(!f.fuelDate||f.fuelDate.disabled)return undefined;
  return {date:f.fuelDate.value,odometer:f.fuelKm.value.trim().replace(',','.'),liters:f.fuelLiters.value.trim().replace(',','.'),fuel:f.fuelKind.value,full:f.fuelFull.value===''?null:f.fuelFull.value==='yes'};
@@ -1940,7 +1949,7 @@ function householdRuleDialog(r,version){
 
 function vehFuelExtraDialog(r,x={}){
  const v=r.detail.vehicle;
- modal(x.id?'Editar abastecimento avulso':'Registrar abastecimento avulso','<div class="notice wide"><strong>Somente histórico do veículo</strong><p>Use para abastecimentos pagos por terceiros, registros antigos ou outros casos sem despesa nas suas contas. Não cria lançamento financeiro.</p></div>'+fuelFields({...x,fuelDate:x.date||null})+
+ modal(x.id?'Editar abastecimento avulso':'Registrar abastecimento avulso','<div class="notice wide"><strong>Somente histórico do veículo</strong><p>Use para abastecimentos pagos por terceiros, registros antigos ou outros casos sem despesa nas suas contas. Não cria lançamento financeiro.</p></div>'+fuelFields({...(!x.id?{fuel:'Etanol',full:true}:{}),...x,fuelDate:x.date||null})+
  '<label>Origem<select name="extraOrigin"><option value="historical" '+(!x.origin||x.origin==='historical'?'selected':'')+'>Histórico sem vínculo</option><option value="third-party" '+(x.origin==='third-party'?'selected':'')+'>Pago por terceiro</option><option value="other" '+(x.origin==='other'?'selected':'')+'>Outro registro avulso</option></select></label><label>Valor total pago (R$), se conhecido<input name="extraValue" inputmode="decimal" placeholder="Opcional — não é despesa financeira" value="'+esc(vehValue(x.value==null?null:x.value/100))+'"></label><label class="wide">Observações<textarea name="extraNotes" maxlength="500">'+esc(x.notes||'')+'</textarea></label><label class="check wide"><input type="checkbox" name="confirmDuplicate"> Confirmar outro abastecimento se já houver registro na mesma data e odômetro</label><p class="muted wide">Informe a data real. Se ainda não souber os litros ou a quilometragem, deixe em branco e edite depois; o consumo só usa intervalos com os dados necessários. O valor pago por outra pessoa é informativo.</p>',
  async(b,f)=>{const input={...readFuelCapture(f),origin:b.extraOrigin,value:String(b.extraValue||'').replace(',','.'),notes:b.extraNotes,confirmDuplicate:f.confirmDuplicate.checked};await api(vehUrl(v,'/fuel-extra'+(x.id?'/'+x.id:'')),x.id?'PUT':'POST',input);vehTab='fuel';vehReset();});
 }

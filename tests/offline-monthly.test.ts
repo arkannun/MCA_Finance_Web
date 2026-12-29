@@ -114,9 +114,12 @@ test('offline: depois de gravar, mantém conta, pagamento e competência, limpa 
  const js=readFileSync(new URL('../public/offline.js',import.meta.url),'utf8');
  const elems:any=Object.fromEntries(['description','amount','type','destination','category','subcategory','installments','notes','fuel-date','odometer','liters','fuel-type','full','payment','competence','account'].map(id=>[id,{value:'anterior',focus(){this.focused=true;}}]));
  let refreshes=0;
- const ctx:any={$:(id:string)=>elems[id],day:()=> '2026-12-29',subcategories(){},typeChange(){},refreshInstallments(){refreshes++;},saved:{pagamento:'2026-12-02',competencia:'2027-01',conta:'9'}};
- runInNewContext(js.slice(js.indexOf('function resetOfflineEntry(t){'),js.indexOf("$('entry-form').onsubmit="))+';resetOfflineEntry(saved);',ctx);
+ const ctx:any={$:(id:string)=>elems[id],manualFuelDate:true,day:()=> '2026-12-29',subcategories(){},typeChange(){},refreshInstallments(){refreshes++;},saved:{pagamento:'2026-12-02',competencia:'2027-01',conta:'9'}};
+ const fuelHelpers=js.slice(js.indexOf('function syncFuelDate(){'),js.indexOf('function dates(){'));
+ runInNewContext(fuelHelpers+js.slice(js.indexOf('function resetOfflineEntry(t){'),js.indexOf("$('entry-form').onsubmit="))+';resetOfflineEntry(saved);',ctx);
  assert.equal(elems.account.value,'9');assert.equal(elems.payment.value,'2026-12-02');assert.equal(elems.competence.value,'2027-01');
- for(const id of ['description','amount','destination','category','subcategory','notes','odometer','liters','fuel-type','full'])assert.equal(elems[id].value,'',id);
- assert.equal(elems.type.value,'2');assert.equal(elems.installments.value,'1');assert.equal(elems['fuel-date'].value,'2026-12-29');assert.equal(elems.description.focused,true);assert.equal(refreshes,1);
+ for(const id of ['description','amount','destination','category','subcategory','notes','odometer','liters'])assert.equal(elems[id].value,'',id);
+ assert.equal(elems.type.value,'2');assert.equal(elems.installments.value,'1');assert.equal(elems['fuel-date'].value,'2026-12-02');assert.equal(elems['fuel-type'].value,'Etanol');assert.equal(elems.full.value,'yes');assert.equal(ctx.manualFuelDate,false);
+ elems.payment.value='2026-12-03';ctx.syncFuelDate();assert.equal(elems['fuel-date'].value,'2026-12-03');
+ ctx.manualFuelDate=true;elems['fuel-date'].value='2026-12-01';elems.payment.value='2026-12-05';ctx.syncFuelDate();assert.equal(elems['fuel-date'].value,'2026-12-01');assert.equal(elems.description.focused,true);assert.equal(refreshes,1);
 });

@@ -4,7 +4,7 @@ import {deriveKey,seal,unseal,openVault,vaultOp} from './offline-core.js';
 const $=id=>document.getElementById(id);
 const day=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
 const brl=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-let db,key,profile,busy=false,syncing=false,ready=false,epoch=0,manualCompetence=false;
+let db,key,profile,busy=false,syncing=false,ready=false,epoch=0,manualCompetence=false,manualFuelDate=false;
 const say=(s,bad=false)=>{$('message').textContent=s;$('message').className=bad?'error':'success';};
 const state=s=>{$('state').textContent=s;};
 const get=id=>vaultOp(db,'readonly',s=>s.get(id));
@@ -35,8 +35,10 @@ function refreshCompetence(){
  }
  $('offline-competence-hint').textContent=manualCompetence?'Competência definida manualmente.':card?.cycle?'Sugerida pelo fechamento (dia '+card.cycle.cutoff+'). Edite se precisar.':card?'Configure o ciclo no servidor e sincronize.':profile&&!profile.catalog.cardCycles?'Mês do pagamento. Sincronize para obter os ciclos dos cartões.':'Definida pelo mês do pagamento.';
 }
-function dates(){refreshInstallments();manualCompetence=false;$('payment').value=day();refreshCompetence();$('fuel-date').value=day();}
-$('type').onchange=typeChange;$('category').onchange=subcategories;$('subcategory').onchange=fuelVisibility;$('account').onchange=refreshCompetence;$('competence').onchange=()=>{manualCompetence=true;refreshCompetence();};$('payment').onchange=refreshCompetence;
+function syncFuelDate(){if(!manualFuelDate)$('fuel-date').value=$('payment').value;}
+function resetOfflineFuel(){manualFuelDate=false;syncFuelDate();$('odometer').value='';$('liters').value='';$('fuel-type').value='Etanol';$('full').value='yes';}
+function dates(){refreshInstallments();manualCompetence=false;$('payment').value=day();refreshCompetence();resetOfflineFuel();}
+$('type').onchange=typeChange;$('category').onchange=subcategories;$('subcategory').onchange=fuelVisibility;$('account').onchange=refreshCompetence;$('competence').onchange=()=>{manualCompetence=true;refreshCompetence();};$('payment').onchange=()=>{refreshCompetence();syncFuelDate();};$('fuel-date').onchange=()=>{manualFuelDate=true;};
 async function renderQueue(){
  if(!key)return;const gen=epoch,items=await pending();if(gen!==epoch||!key)return;
  $('count').textContent=items.length;$('reset').disabled=items.length>0||busy||syncing;
@@ -92,8 +94,7 @@ $('unlock-form').onsubmit=async e=>{e.preventDefault();if(!ready||busy)return;bu
 $('lock').onclick=()=>{if(busy||syncing){say('Aguarde a operação atual antes de bloquear.',true);return;}epoch++;key=profile=null;$('entry-form').reset();refreshInstallments();$('queue').replaceChildren();$('profile-info').textContent='';for(const id of ['account','destination','category','subcategory'])$(id).replaceChildren();$('server-password').value='';$('login-form').hidden=true;show('unlock');say('');state('Modo offline bloqueado.');};
 function resetOfflineEntry(t){
  $('description').value='';$('amount').value='';$('type').value='2';$('destination').value='';$('category').value='';subcategories();$('subcategory').value='';$('installments').value='1';$('notes').value='';
- $('fuel-date').value=day();$('odometer').value='';$('liters').value='';$('fuel-type').value='';$('full').value='';
- $('payment').value=t.pagamento;$('competence').value=t.competencia;$('account').value=t.conta;typeChange();refreshInstallments();$('description').focus();
+ $('payment').value=t.pagamento;$('competence').value=t.competencia;$('account').value=t.conta;resetOfflineFuel();typeChange();refreshInstallments();$('description').focus();
 }
 $('entry-form').onsubmit=async e=>{e.preventDefault();if(!key||busy)return;busy=true;$('save').disabled=true;try{
  const valor=$('amount').value.trim().replace(',','.');if(!/^\d+(\.\d{1,2})?$/.test(valor)||Number(valor)<=0||Number(valor)>10000000000)throw Error('Informe um valor válido, com até duas casas decimais.');
@@ -102,6 +103,7 @@ $('entry-form').onsubmit=async e=>{e.preventDefault();if(!key||busy)return;busy=
  if(tipo===3&&c.value===dest.value)throw Error('As contas de origem e destino devem ser diferentes.');
  const t={tipo,valor,descricao:$('description').value.trim(),conta:c.value,contaNome:c.selectedOptions[0]?.text,destino:tipo===3?dest.value:null,destinoNome:tipo===3?dest.selectedOptions[0]?.text:null,categoria:category.value,categoriaNome:category.selectedOptions[0]?.text,subcategoria:sub.value,subcategoriaNome:sub.value?sub.selectedOptions[0]?.text:null,pagamento:$('payment').value,competencia:$('competence').value,parcelas,observacao:$('notes').value.trim()};
  if(!t.descricao)throw Error('Informe a descrição.');
+ if(!$('fuel').hidden&&$('fuel-date').value>day())throw Error('Informe a data real do abastecimento, não uma data futura.');
  if(!$('fuel').hidden)t.fuelCapture={date:$('fuel-date').value||day(),odometer:$('odometer').value||null,liters:$('liters').value||null,fuel:$('fuel-type').value,full:$('full').value===''?null:$('full').value==='yes'};
  const payload={databaseId:profile.catalog.databaseId,mode:profile.catalog.mode,clientId:crypto.randomUUID(),createdAt:new Date().toISOString(),transaction:t};
  const record=await seal(key,payload.clientId,{payload});await vaultOp(db,'readwrite',s=>s.add(record));

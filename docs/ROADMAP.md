@@ -226,3 +226,8 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.11 — atualização efetiva do código no navegador
 
 - Rotas públicas de JS/CSS por versão do pacote, dependências vinculadas à mesma versão, cache offline atualizado sem tocar no cofre, página offline com rede preferencial e fallback em cache. Captura e normalização das teclas no componente brasileiro. 180 testes automatizados aprovados, incluindo HTTP e simulação de cache anterior. Homologação no navegador do proprietário pendente. Sem migração.
+
+
+## v1.3.12 — padrões de abastecimento
+
+- Data real segue automaticamente pagamento (ou data da compra no formulário específico do cartão) até edição manual; novos abastecimentos sugerem Etanol e tanque cheio. Restauração dos padrões nas entradas em sequência e no modo offline, sem modificar dados existentes ou regras de consumo.

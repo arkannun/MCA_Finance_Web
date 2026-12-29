@@ -253,12 +253,17 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  byId.get('tx-dest').value=String(bankAccount);byId.get('tx-dest').onchange();assert.equal(byId.get('tx-dest-visual').dataset.selected,'yes');
  byId.get('tx-type').value='2';byId.get('tx-type').onchange();assert.equal(byId.get('tx-value').dataset.entryKind,'expense');
 
+ const entryFuel=byId.get('modal-form');
+ assert.equal(entryFuel.fuelDate.value,cyclePay.value);assert.equal(entryFuel.fuelKind.value,'Etanol');assert.equal(entryFuel.fuelFull.value,'yes');
  cyclePay.value='2028-08-20';cyclePay.onchange();assert.equal(cycleComp.value,proposed);
+ assert.equal(entryFuel.fuelDate.value,'2028-08-20');
  cycleAccount.value=String(bankAccount);cycleAccount.onchange();assert.equal(cycleComp.value,'2028-08');
  cycleAccount.value=String(cycleTestCard);cycleAccount.onchange();assert.equal(cycleComp.value,proposed);
  cycleComp.value='2029-05';cycleComp.onchange();cyclePay.value='2028-09-01';cyclePay.onchange();assert.equal(cycleComp.value,'2029-05');
  cycleSwitch.checked=true;cycleSwitch.onchange();assert.equal(cycleComp.value,'2029-05');assert.equal(cyclePay.value,'2029-05-12');assert.equal(cycleComp.readOnly,false);
- cycleComp.value='2029-06';cycleComp.onchange();assert.equal(cyclePay.value,'2029-06-12');
+ assert.equal(entryFuel.fuelDate.value,'2029-05-12');
+ entryFuel.fuelDate.value='2026-01-02';entryFuel.fuelDate.onchange();entryFuel.fuelKind.value='Gasolina';entryFuel.fuelFull.value='no';
+ cycleComp.value='2029-06';cycleComp.onchange();assert.equal(cyclePay.value,'2029-06-12');assert.equal(entryFuel.fuelDate.value,'2026-01-02');
  cycleSwitch.checked=false;cycleSwitch.onchange();assert.equal(cyclePay.value,'2028-09-01');assert.equal(cycleComp.value,'2029-06');
  // Sequential creation: use the actual modal submit handler, hold a request,
  // then validate the saved snapshot and all reset fields, including failure/retry.
@@ -296,6 +301,8 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(byId.get('tx-desc').value,'');assert.equal(byId.get('tx-desc').dataset.suggestionId,undefined);assert.equal(byId.get('tx-value').value,'');
  assert.equal(cycleAccount.value,String(cycleTestCard));assert.equal(cycleComp.value,'2029-06');assert.equal(cyclePay.value,'2028-09-01');assert.equal(form.exibicao.value,'2029-07');
  assert.equal(byId.get('tx-cat').value,'');assert.equal(byId.get('tx-sub').value,'');assert.equal(byId.get('tx-parcel-count').value,'1');assert.equal(byId.get('tx-parcel-start').value,'1');
+ assert.equal(form.fuelDate.value,'2028-09-01');assert.equal(form.fuelKind.value,'Etanol');assert.equal(form.fuelFull.value,'yes');
+ cyclePay.value='2028-09-02';cyclePay.onchange();assert.equal(form.fuelDate.value,'2028-09-02');cyclePay.value='2028-09-01';cyclePay.onchange();
  assert.equal(form.tags.value,'');assert.equal(form.observacao.value,'');assert.equal(byId.get('tx-repeat').checked,false);assert.match(byId.get('entry-saved').textContent,/Lançamento salvo/);assert.equal(byId.get('tx-parcel-preview').hidden,true);
  // Saved-account context beats description suggestions in subsequent entries.
  byId.get('tx-desc').value='posto';byId.get('tx-desc').oninput();await new Promise(r=>setTimeout(r,200));byId.get('tx-desc').onkeydown(key('ArrowDown'));byId.get('tx-desc').onkeydown(key('Enter'));
@@ -316,8 +323,13 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  byId.get('dialog').close();
  // Dedicated credit-card purchase supports the same consecutive flow.
  runInContext("cardPurchaseDialog({id:demoCards.accounts[0].id,nome:'Cartão teste',cycle:{cutoff:25,due:5}})",context);
- const cardForm=byId.get('modal-form');cardForm.compra.value='2026-12-02';cardForm.fatura.value='2027-01';cardForm.descricao.value='Compra cartão';cardForm.valor.value='30';cardForm.parcelas.value='2';cardForm.categoria.value=String(selectedCategory);cardForm.fuelDate.disabled=true;cardForm.observacao.value='teste';
+ const cardForm=byId.get('modal-form');
+ assert.equal(cardForm.fuelKind.value,'Etanol');assert.equal(cardForm.fuelFull.value,'yes');
+ cardForm.compra.value='2026-12-01';cardForm.compra.onchange();assert.equal(cardForm.fuelDate.value,'2026-12-01');
+ cardForm.fuelDate.value='2026-11-30';cardForm.fuelDate.onchange();cardForm.fuelKind.value='Gasolina';cardForm.fuelFull.value='no';
+ cardForm.compra.value='2026-12-02';cardForm.compra.onchange();assert.equal(cardForm.fuelDate.value,'2026-11-30');cardForm.fatura.value='2027-01';cardForm.descricao.value='Compra cartão';cardForm.valor.value='30';cardForm.parcelas.value='2';cardForm.categoria.value=String(selectedCategory);cardForm.fuelDate.disabled=true;cardForm.observacao.value='teste';
  await cardForm.onsubmit({preventDefault(){},target:cardForm});
+ assert.equal(cardForm.fuelDate.value,'2026-12-02');assert.equal(cardForm.fuelKind.value,'Etanol');assert.equal(cardForm.fuelFull.value,'yes');
  assert.equal(byId.get('dialog').open,true);assert.equal(cardForm.compra.value,'2026-12-02');assert.equal(cardForm.fatura.value,'2027-01');assert.equal(cardForm.descricao.value,'');assert.equal(cardForm.valor.value,'');assert.equal(cardForm.parcelas.value,'1');assert.equal(cardForm.observacao.value,'');
  byId.get('dialog').close();
  // Editing is intentionally single-save and closes the form.
@@ -344,6 +356,8 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  cardPurchaseAmount.value='100,01';cardPurchaseCount.value='3';cardPurchaseCount.onchange();assert.match(cardPurchaseOutput.textContent,/2 × .*33,34.*1 × .*33,33/);
  byId.get('dialog').close();
  assert.match(runInContext("fuelCaptureHtml()",context),/Odômetro no abastecimento/);
+ assert.match(runInContext("fuelFields({id:1,fuel:'Gasolina',full:false,fuelDate:'2026-01-02'})",context),/<option value="no" selected>Não/);
+ assert.match(runInContext("fuelFields({id:1,fuel:'',full:null})",context),/<option value="" selected>Não informado/);
 
 
  saveFuelExtra(db,vehicleId,{date:'2020-04-01',odometer:'1600',fuel:'Etanol',origin:'third-party'});
