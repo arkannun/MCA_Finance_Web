@@ -426,3 +426,48 @@ tbody tr:hover{background:var(--surface-raised)}.table-wrap{border-color:var(--l
 .card-balance-projection .card-balance-negative .card-column-value{color:var(--red);font-weight:700}
 .card-balance-projection .card-balance-zero .card-column-value{color:var(--muted)}
 @media print{.card-balance-projection .card-column-chart{grid-template-columns:repeat(var(--print-columns),minmax(0,1fr))}.card-balance-projection{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* v1.3.4: table amounts are deliberately separate from large dashboard KPIs. */
+.balance-table{min-width:1110px;font-size:12px;table-layout:auto}
+.balance-table td,.balance-table th{padding:10px 9px;vertical-align:middle}
+.balance-table thead th{white-space:normal;font-size:10px;line-height:1.35;letter-spacing:.025em}
+.balance-table td:first-child,.balance-table th:first-child{min-width:140px;max-width:185px;white-space:normal}
+.balance-table .balance-account-name{font-size:13px;overflow-wrap:anywhere}
+.balance-table-number{text-align:right;font-size:12px;line-height:1.45;font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.balance-table-number strong,.balance-table tfoot .balance-table-number{font-size:inherit;font-weight:750}
+.balance-table-scroll{overflow-x:auto;scrollbar-width:thin}
+.balance-table-scroll:focus-visible{outline:2px solid var(--accent-ink);outline-offset:3px}
+@media(max-width:540px){.balance-table td,.balance-table th{padding:9px 7px}.balance-table td:first-child,.balance-table th:first-child{min-width:120px;max-width:150px}.balance-table-number{font-size:11px}}
+@media print{.balance-table-scroll{overflow:visible}.balance-table{min-width:0}.balance-table td,.balance-table th,.balance-table-number,.balance-table-number strong{font-size:9px;white-space:normal;padding:4px}.balance-table-number strong{padding:0}.balance-table td:first-child,.balance-table th:first-child{min-width:0;max-width:none}}
+
+/* Larger card logos; other catalog thumbnails keep their existing sizes. */
+.card-overview .card-glyph{width:62px;height:62px;flex:none;border-radius:13px;background:color-mix(in srgb,var(--cc) 13%,var(--surface-soft));border:1px solid var(--line)}
+.card-overview .card-glyph .catalog-thumb{width:58px;height:58px;border-radius:11px;padding:4px}
+.card-overview .card-glyph svg{width:31px;height:31px}
+.card-statement .panel-head h2 .catalog-thumb{width:48px;height:48px;padding:4px}
+@media(max-width:540px){.card-overview .card-glyph{width:54px;height:54px}.card-overview .card-glyph .catalog-thumb{width:50px;height:50px}.card-statement .panel-head h2 .catalog-thumb{width:42px;height:42px}}
+
+/* Color and image cues of the currently selected catalogs. A translucent account
+   tint preserves contrast and never replaces labels or native select controls. */
+dialog:has(#modal-form[data-entry-kind]){background:color-mix(in srgb,var(--entry-account-color,transparent) 11%,var(--surface));border-color:color-mix(in srgb,var(--entry-account-color,transparent) 55%,var(--line))}
+dialog:has(#modal-form[data-entry-kind]) .dialog-head{border-bottom:2px solid color-mix(in srgb,var(--entry-account-color,transparent) 70%,var(--line));padding-bottom:12px}
+:root[data-theme=dark] dialog:has(#modal-form[data-entry-kind]){background:color-mix(in srgb,var(--entry-account-color,transparent) 14%,var(--surface))}
+.entry-catalog-control{display:block;position:relative;width:100%;min-width:0;--entry-catalog-color:#64748b}
+.entry-catalog-control>select{display:block;min-height:44px;min-width:0;padding-left:47px!important}
+.entry-catalog-control[data-selected=yes]>select{background:color-mix(in srgb,var(--entry-catalog-color) 10%,var(--field));border-color:color-mix(in srgb,var(--entry-catalog-color) 68%,var(--line));box-shadow:inset 3px 0 0 var(--entry-catalog-color)}
+.entry-catalog-control[data-selected=yes]>select:focus{border-color:var(--accent-ink);box-shadow:inset 3px 0 0 var(--entry-catalog-color),0 0 0 2px color-mix(in srgb,var(--accent-ink) 45%,transparent)}
+.entry-catalog-icon{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:grid;place-items:center;pointer-events:none;border-radius:7px;background:var(--surface-soft);border:1px solid color-mix(in srgb,var(--entry-catalog-color) 70%,var(--line))}
+.entry-catalog-icon .catalog-thumb.entry-thumb{width:27px;height:27px;border-radius:5px;padding:2px}
+.entry-catalog-swatch{display:block;width:16px;height:16px;border-radius:5px;background:var(--entry-catalog-color);border:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}
+.entry-catalog-control[data-selected=no] .entry-catalog-icon{opacity:.55}
+.form-grid :is(input,select)[data-entry-kind=income]{--entry-value-color:var(--green)}
+.form-grid :is(input,select)[data-entry-kind=expense]{--entry-value-color:var(--red)}
+.form-grid :is(input,select)[data-entry-kind=transfer]{--entry-value-color:#1767de}
+:root[data-theme=dark] .form-grid :is(input,select)[data-entry-kind=transfer]{--entry-value-color:#73b9ff}
+.form-grid :is(input,select)[data-entry-kind]{color:var(--entry-value-color);font-weight:700;border-color:color-mix(in srgb,var(--entry-value-color) 65%,var(--line));background:color-mix(in srgb,var(--entry-value-color) 7%,var(--field))}
+.form-grid input[data-entry-kind]::placeholder{color:var(--entry-value-color);opacity:.7}
+.form-grid select[data-entry-kind] option,.entry-catalog-control select option{color:var(--ink);background:var(--field)}
+@media(max-width:540px){.entry-catalog-control>select{padding-left:42px!important}.entry-catalog-icon{left:6px;width:28px;height:28px}.entry-catalog-icon .catalog-thumb.entry-thumb{width:25px;height:25px}}
+#modal-form[data-entry-kind]>.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#modal-form[data-entry-kind]>.form-grid>label{min-width:0}
+@media(max-width:540px){#modal-form[data-entry-kind]>.form-grid{grid-template-columns:minmax(0,1fr)}}

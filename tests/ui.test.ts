@@ -23,7 +23,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  const dir=resolve(import.meta.dirname,'../public'),html=readFileSync(join(dir,'index.html'),'utf8'),js=readFileSync(join(dir,'app.js'),'utf8').replace("import {cardCycleSuggestion,cardCycleDay} from './card-cycle.js';","").replace("import {wireInstallmentPreview} from './installment-preview.js';","").replace("api('/session').then(showApp).catch(showLogin);","");
  const byId=new Map<string,any>(),nodes:any[]=[];
  class Element{
-  id='';value='';dataset:any={};style:any={};attrs:any={};className='';textContent='';owner:any;_html='';onclick:any;onchange:any;oninput:any;
+  id='';value='';dataset:any={};style:any={setProperty(k:string,v:string){this[k]=v;}};attrs:any={};className='';textContent='';owner:any;_html='';onclick:any;onchange:any;oninput:any;
   classList={add:()=>{},remove:()=>{},toggle:()=>{}};
   setAttribute(k:string,v:string){this.attrs[k]=v;}
   addEventListener(){}
@@ -225,13 +225,34 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('suggestion-feedback').textContent,/Sugestão aplicada/);
  byId.get('dialog').close();
  // Selecting a credit card suggests competence even with optional due calculation OFF.
- const cycleTestCard=saveAccount(db,{nome:'Master NU teste',tipo:2,saldoInicial:'0'});
+ const cycleTestCard=saveAccount(db,{nome:'Master NU teste',tipo:2,saldoInicial:'0',cor:'#943cf3'});
  saveCardCycle(db,cycleTestCard,{cutoff:2,due:12});
  await runInContext("transactionDialog(null,{})",context);
  const cycleAccount=byId.get('tx-account'),cycleComp=byId.get('tx-competency'),cyclePay=byId.get('tx-pay-date'),cycleSwitch=byId.get('tx-cycle-toggle'),cycleHint=byId.get('tx-competency-hint');
  const proposed=cardCycleSuggestion({cutoff:2,due:12},localDate()).period,bankAccount=getLookups(db).accounts.find(a=>a.TipoContaId===1).ContaId;
  byId.get('tx-type').value='2';cycleAccount.value=String(cycleTestCard);cycleAccount.onchange();
  assert.equal(cycleComp.value,proposed);assert.equal(cycleComp.readOnly,false);assert.equal(cyclePay.value,localDate());assert.match(cycleHint.textContent,/dia 2/);
+ assert.equal(byId.get('tx-value').dataset.entryKind,'expense');
+ assert.equal(byId.get('dialog').style['--entry-account-color'],'#943cf3');
+ assert.match(byId.get('tx-account-visual').attrs.style,/#943cf3/);
+ // The native controls retain their original values/names and expose saved image
+ // revisions; a subcategory inherits its own parent's color, not the account color.
+ const selectedCategory=saveCategory(db,{nome:'Teste visual categoria',cor:'#e44331'}),selectedSub=saveSubcategory(db,{nome:'Teste visual subcategoria',categoria:selectedCategory});
+ Object.assign(context,{visualCategory:selectedCategory,visualSub:selectedSub,visualImages:{accounts:{[cycleTestCard]:'a'.repeat(64)},categories:{[selectedCategory]:'b'.repeat(64)},subcategories:{[selectedSub]:'c'.repeat(64)}}});
+ Object.assign(context,{visualLookup:getLookups(db)});
+ runInContext('lookup=visualLookup;lookup.images=visualImages',context);
+ byId.get('tx-cat').value=String(selectedCategory);byId.get('tx-cat').onchange();
+ byId.get('tx-sub').value=String(selectedSub);byId.get('tx-sub').onchange();
+ assert.match(byId.get('tx-account-icon').innerHTML,/catalog-images\/accounts\//);
+ assert.match(byId.get('tx-cat-icon').innerHTML,/catalog-images\/categories\//);
+ assert.match(byId.get('tx-sub-icon').innerHTML,/catalog-images\/subcategories\//);
+ assert.match(byId.get('tx-sub-visual').attrs.style,/#e44331/);
+ byId.get('tx-sub').value='';byId.get('tx-sub').onchange();assert.doesNotMatch(byId.get('tx-sub-icon').innerHTML,/<img/);
+ byId.get('tx-type').value='1';byId.get('tx-type').onchange();assert.equal(byId.get('tx-value').dataset.entryKind,'income');
+ byId.get('tx-type').value='3';byId.get('tx-type').onchange();assert.equal(byId.get('tx-value').dataset.entryKind,'transfer');
+ byId.get('tx-dest').value=String(bankAccount);byId.get('tx-dest').onchange();assert.equal(byId.get('tx-dest-visual').dataset.selected,'yes');
+ byId.get('tx-type').value='2';byId.get('tx-type').onchange();assert.equal(byId.get('tx-value').dataset.entryKind,'expense');
+
  cyclePay.value='2028-08-20';cyclePay.onchange();assert.equal(cycleComp.value,proposed);
  cycleAccount.value=String(bankAccount);cycleAccount.onchange();assert.equal(cycleComp.value,'2028-08');
  cycleAccount.value=String(cycleTestCard);cycleAccount.onchange();assert.equal(cycleComp.value,proposed);
@@ -252,6 +273,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assertFieldOrder(byId.get('dialog-body').innerHTML,['name="compra"','name="fatura"','name="descricao"','id="card-buy-value"','id="card-buy-count"']);
  const offlineMarkup=readFileSync(join(dir,'offline.html'),'utf8').split('<form id="entry-form">')[1].split('</form>')[0];
  assertFieldOrder(offlineMarkup,['id="payment"','id="competence"','id="description"','id="amount"','id="type"','id="account"','id="category"']);
+ assert.equal(byId.get('card-buy-value').dataset.entryKind,'expense');
  const cardPurchaseAmount=byId.get('card-buy-value'),cardPurchaseCount=byId.get('card-buy-count'),cardPurchaseOutput=byId.get('card-buy-preview');
  cardPurchaseCount.value='10';cardPurchaseCount.oninput();assert.equal(cardPurchaseOutput.hidden,true);
  cardPurchaseAmount.value='500';cardPurchaseAmount.oninput();assert.match(cardPurchaseOutput.textContent,/10 × R\s?\$\s?50,00/);
@@ -286,7 +308,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.match(byId.get('content').innerHTML,/Ativos \/ receitas/);assert.match(byId.get('content').innerHTML,/Passivos \/ despesas/);assert.match(byId.get('content').innerHTML,/Saldo de hoje/);assert.equal(typeof byId.get('classic-prev').onclick,'function');assert.equal(typeof byId.get('classic-transfers').onchange,'function');
  Object.assign(context,{balanceDemo:balanceHistory(db,{base:'competencia',from:'2020-01',to:'2020-12'}),reviewDemo:ledgerReview(db)});
  runInContext('drawBalanceHistory(balanceDemo)',context);
- assert.match(byId.get('content').innerHTML,/Fechamento projetado/);assert.match(byId.get('content').innerHTML,/Demonstrativo por conta/);assert.equal(typeof byId.get('balance-form').onsubmit,'function');assert.equal(typeof byId.get('balance-csv').onclick,'function');
+ assert.match(byId.get('content').innerHTML,/Fechamento projetado/);assert.match(byId.get('content').innerHTML,/Demonstrativo por conta/);assert.equal(typeof byId.get('balance-form').onsubmit,'function');assert.equal(typeof byId.get('balance-csv').onclick,'function');assert.match(byId.get('content').innerHTML,/balance-table-number/);assert.doesNotMatch(byId.get('content').innerHTML,/<td class="balance-number/);
  runInContext('drawLedgerReview(reviewDemo)',context);
  assert.match(byId.get('content').innerHTML,/A consulta não altera dados/);assert.match(byId.get('content').innerHTML,/Transferência sem vínculo/);assert.equal(typeof byId.get('review-kind').onchange,'function');
 

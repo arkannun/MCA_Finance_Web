@@ -1,12 +1,12 @@
-# MCA Finance Web 1.3.3 — roteiro de homologação
+# MCA Finance Web 1.3.4 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.3.3 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.3 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.3.4 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.4 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -15,6 +15,13 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 - [ ] Em Lançamentos, aplique conta, situação Programados, Parcelas futuras, competência de exibição e selecione registros. Troque a competência no cabeçalho: confira competência contábil do novo mês, sem filtros nem seleção, com planejados e efetivados.
 - [ ] Aplique filtros depois de escolher o mês; F5 mantém a consulta. Reaplique um favorito previamente salvo. Troque o mês a partir do painel: ao abrir Lançamentos, veja o mês completo; a preferência de exibição do painel permanece.
 - [ ] Acesse lançamentos a partir do cartão/painel e confira que os atalhos ainda selecionam a conta ou categoria correspondente.
+
+## Indicações visuais (v1.3.4)
+
+- [ ] Em Saldos por período, confira as duas tabelas: números compactos, alinhados, totais legíveis, coluna inicial fixa e rolagem horizontal quando necessária. Os KPIs permanecem grandes.
+- [ ] Em Cartões, confira os logos maiores nos cartões e no detalhe, sem distorção.
+- [ ] Abra Novo lançamento e escolha contas de cores diferentes, incluindo uma sem imagem. O fundo e a borda da janela acompanham a conta; os campos exibem o ícone e a cor. Categoria e subcategoria usam seus ícones e a subcategoria herda a cor da categoria. A seleção sem cadastro tem aparência neutra.
+- [ ] Alterne Despesa (vermelho), Receita (verde) e Transferência (azul); nesta última confira o destino separadamente. Teste sugestões automáticas, edição, Compra no cartão, teclado, tema claro/escuro e celular. Feche e abra outro cadastro: o fundo volta ao normal.
 
 ## Testes em demonstração (DEMONSTRACAO.bat, banco separado)
 

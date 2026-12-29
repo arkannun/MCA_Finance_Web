@@ -190,3 +190,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.3 — competência limpa ao trocar o mês
 
 - Seleção explícita no cabeçalho redefine a consulta de lançamentos para a competência contábil escolhida, sem filtros, favoritos ativos ou seleção residual. Mantém favoritos armazenados e configuração de linhas por página, preserva a base de exibição do painel e permite filtrar novamente. Sem alteração nas datas ou nos dados financeiros.
+
+## v1.3.4 — identidade visual dos cadastros e tabelas
+
+- Cores dos cadastros no fundo da janela e nos seletores de lançamento online, imagens da seleção, subcategoria com cor herdada, valor/tipo indicados por operação, logos maiores de cartão, ajuste dos demonstrativos de saldos. Sem migração de dados. 165 testes automatizados aprovados.
