@@ -106,3 +106,32 @@ test('seleção fora do filtro exige autorização explícita antes de abrir uma
  runInContext("selected=new Set([1]);txSelectedAction(action)",ctx);assert.equal(called,2);assert.equal(prompted,2);
  assert.match(runInContext("txCatalogOptions([], 'id', 'name', '123','Todos')",ctx),/Cadastro não disponível/);
 });
+
+test('trocar a competência do cabeçalho limpa filtros anteriores e mostra efetivados e programados no mês contábil',()=>{
+ const ctx=browserLogic();
+ const janRows=[
+  {...base,LancamentoId:11,Ano:2027,Mes:1,AnoExibicao:2026,MesExibicao:12,DataPagamento:'2026-12-02',Pago:1,Descricao:'Amazon - parcela 4/10'},
+  {...base,LancamentoId:12,Ano:2027,Mes:1,DataPagamento:'2027-01-10',Pago:0,ContaId:2,Parcelado:0},
+  {...base,LancamentoId:13,Ano:2027,Mes:1,TipoTransacao:1,ContaId:3,Parcelado:0,Pago:1},
+  {...base,LancamentoId:14,Ano:2027,Mes:2,DataPagamento:'2027-01-02',Pago:0,Descricao:'Amazon - parcela 5/10'},
+  {...base,LancamentoId:15,Ano:2026,Mes:12,AnoExibicao:2027,MesExibicao:1,Pago:0}
+ ];
+ Object.assign(ctx,{janRows,savedState:state});
+ runInContext(`render=()=>{};page='transactions';rows=janRows;display=true;txPresets=[{id:'saved',state:savedState}];
+   txApplyPreset({...savedState,display:true,filters:{...savedState.filters,paid:'0',dateFrom:'2027-01-01'}},'saved');
+   selected.add(14);txAnchor=14;pageNumber=3;
+   $('period').value='2027-01';$('period').onchange();`,ctx);
+ const result=JSON.parse(runInContext(`JSON.stringify({state:txState(),ids:filtered().map(x=>x.LancamentoId).sort(),selection:selected.size,anchor:txAnchor,page:pageNumber,preset:txPresetId,saved:txPresets.length,query:query(),dashboardDisplay:display})`,ctx));
+ assert.equal(result.state.range,'month');assert.equal(result.state.display,false);assert.deepEqual(result.state.filters,JSON.parse(runInContext('JSON.stringify(ledgerFilterDefaults())',ctx)));
+ assert.deepEqual(result.ids,[11,12,13]);assert.equal(result.selection,0);assert.equal(result.anchor,null);assert.equal(result.page,1);assert.equal(result.preset,'');assert.equal(result.saved,1);assert.equal(result.state.pageSize,75);
+ assert.equal(result.query,'?period=2027-01&display=0');assert.equal(result.dashboardDisplay,true);
+ assert.deepEqual(JSON.parse(runInContext("filters.account='1';JSON.stringify(filtered().map(x=>x.LancamentoId))",ctx)),[11]);
+ assert.deepEqual(JSON.parse(runInContext("txDisplay=true;filters=ledgerFilterDefaults();JSON.stringify(filtered().map(x=>x.LancamentoId).sort())",ctx)),[12,13,15]);
+ // Changing the header on another screen also resets the ledger, without changing the dashboard basis.
+ runInContext("page='dashboard';txRange='all';filters.paid='0';$('period').value='2027-02';$('period').onchange();",ctx);
+ assert.equal(runInContext('query()',ctx),'?period=2027-02&display=1');
+ assert.deepEqual(JSON.parse(runInContext("page='transactions';JSON.stringify(filtered().map(x=>x.LancamentoId))",ctx)),[14]);
+ assert.equal(runInContext('query()',ctx),'?period=2027-02&display=0');
+ // A saved filter is still available and explicitly reapplies its scope.
+ runInContext("txApplyPreset(savedState,'saved')",ctx);assert.equal(runInContext('txRange',ctx),'range');assert.equal(runInContext('txPresetId',ctx),'saved');
+});

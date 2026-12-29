@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.2
+# Manual de recursos — MCA Finance Web v1.3.3
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -197,12 +197,12 @@ As apurações usam centavos inteiros e o mesmo livro de lançamentos da aplica�
 
 ## Filtros e atalhos da lista de lançamentos (v0.18)
 
-1. Abra **Lançamentos**. Combine a competência (do cabeçalho, intervalo ou todas), busca por palavras sem acentos, tipo, conta, categoria/subcategoria e situação. A busca abrange também tags e observações.
+1. Selecione a competência no cabeçalho: desde a v1.3.3, isso limpa os filtros ativos, a seleção e o favorito aplicado, e retorna à competência contábil completa do mês, inclusive efetivados e programados. Os favoritos gravados permanecem. Abra **Lançamentos**. Combine a competência (do cabeçalho, intervalo ou todas), busca por palavras sem acentos, tipo, conta, categoria/subcategoria e situação. A busca abrange também tags e observações.
 2. Clique **Filtros avançados** (F7). Informe, se necessário, descrição, observação, tag, destino, parcelado/recorrente, valores mínimo/máximo e período por pagamento ou lançamento (campos opcionais; datas inclusivas). Os valores são comparados pela magnitude e não substituem a competência. Use vírgula decimal: 1.234,56.
 3. Os chips removem critérios individuais. **Limpar filtros** retorna à competência do cabeçalho e ordenação padrão, mantendo a base contábil/exibição selecionada. A faixa de totais apura apenas os resultados visíveis. Transferências são contadas uma vez por par e excluídas do resultado.
 4. **Parcelas futuras** busca despesas parceladas programadas em todas as competências, mantendo os outros filtros. Marque as parcelas a adiantar e use **Editar seleção / antecipar** para prévia e confirmação de valores/competência. Shift+clique marca ou desmarca um intervalo; Selecionar filtrados inclui todos os resultados até 1.000, não apenas a página atual. Itens marcados fora do filtro são sinalizados; use Remover fora do filtro para descartá-los. Alterar período/base/favorito limpa a seleção.
 5. Clique no cabeçalho da coluna para alternar crescente, decrescente e ordem padrão. Altere a quantidade de linhas e navegue para primeira/última página. Em competência de exibição, a competência contábil original aparece abaixo se for diferente.
-6. **Salvar filtro** grava um favorito de consulta, sem editar lançamentos. Em **Gerenciar**, aplique, renomeie, atualize com o filtro atualmente montado ou exclua somente o favorito. Intervalos fixos são preservados; competência do cabeçalho acompanha o mês escolhido. Até 40 favoritos no banco local, acessíveis no PC e celular, incluídos em backups. Se uma categoria/conta for removida, o filtro continua restritivo e informa o cadastro indisponível.
+6. **Salvar filtro** grava um favorito de consulta, sem editar lançamentos. Em **Gerenciar**, aplique, renomeie, atualize com o filtro atualmente montado ou exclua somente o favorito. Intervalos fixos são preservados ao aplicar o favorito; trocar o mês no cabeçalho desativa o favorito em uso e mostra o mês completo. Reaplique o favorito quando desejado. Até 40 favoritos no banco local, acessíveis no PC e celular, incluídos em backups. Se uma categoria/conta for removida, o filtro continua restritivo e informa o cadastro indisponível.
 
 ### Teclas (no navegador)
 | Tecla | Função |

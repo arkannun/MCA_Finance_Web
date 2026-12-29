@@ -186,3 +186,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.2 — organização da entrada de dados
 
 - Datas e competência antes da descrição e valor nos formulários de lançamento, edição, compra de cartão e offline. Ordem visual e de tabulação correspondentes, sem alteração financeira ou no esquema SQLite.
+
+## v1.3.3 — competência limpa ao trocar o mês
+
+- Seleção explícita no cabeçalho redefine a consulta de lançamentos para a competência contábil escolhida, sem filtros, favoritos ativos ou seleção residual. Mantém favoritos armazenados e configuração de linhas por página, preserva a base de exibição do painel e permite filtrar novamente. Sem alteração nas datas ou nos dados financeiros.
