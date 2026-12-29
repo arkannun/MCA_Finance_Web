@@ -1,3 +1,4 @@
+import {cardCycleSuggestion} from './card-cycle.js';
 import {wireInstallmentPreview} from './installment-preview.js';
 import {deriveKey,seal,unseal,openVault,vaultOp} from './offline-core.js';
 const $=id=>document.getElementById(id);
@@ -21,13 +22,21 @@ async function request(path,body){
 function show(which){for(const id of ['setup','unlock','workspace'])$(id).hidden=id!==which;}
 function options(el,items,optional=false){const old=el.value;el.replaceChildren();if(optional)el.add(new Option('Sem subcategoria',''));else el.add(new Option('Selecione',''));for(const item of items)el.add(new Option(item.name,String(item.id)));if([...el.options].some(x=>x.value===old))el.value=old;}
 const isFuel=s=>/^(combustivel|combustiveis|abastecimento|abastecimentos|gasolina|etanol|alcool|diesel|gnv)(\b|$)/.test(String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim());
-function catalog(){const c=profile.catalog;options($('account'),c.accounts);options($('destination'),c.accounts);options($('category'),c.categories);subcategories();$('profile-info').textContent=(c.mode==='demo'?'DEMONSTRAÇÃO — ':'')+'Cadastros atualizados em '+c.today.split('-').reverse().join('/');}
+function catalog(){const c=profile.catalog;options($('account'),c.accounts);options($('destination'),c.accounts);options($('category'),c.categories);subcategories();refreshCompetence();$('profile-info').textContent=(c.mode==='demo'?'DEMONSTRAÇÃO — ':'')+'Cadastros atualizados em '+c.today.split('-').reverse().join('/');}
 function fuelVisibility(){$('fuel').hidden=$('type').value!=='2'||!(isFuel($('category').selectedOptions[0]?.text)||isFuel($('subcategory').selectedOptions[0]?.text));}
 function subcategories(){options($('subcategory'),profile.catalog.subcategories.filter(x=>String(x.parent)===$('category').value),true);fuelVisibility();}
 function typeChange(){$('destination-label').hidden=$('type').value!=='3';$('destination').required=$('type').value==='3';fuelVisibility();}
 const refreshInstallments=wireInstallmentPreview($('amount'),$('installments'),$('installment-preview'));
-function dates(){refreshInstallments();manualCompetence=false;$('payment').value=day();$('competence').value=day().slice(0,7);$('fuel-date').value=day();}
-$('type').onchange=typeChange;$('category').onchange=subcategories;$('subcategory').onchange=fuelVisibility;$('competence').onchange=()=>{manualCompetence=true;};$('payment').onchange=()=>{if(!manualCompetence)$('competence').value=$('payment').value.slice(0,7);};
+function refreshCompetence(){
+ const card=(profile?.catalog?.cardCycles||[]).find(a=>String(a.id)===$('account').value);
+ if(!manualCompetence){
+  if(card?.cycle)$('competence').value=cardCycleSuggestion(card.cycle,day()).period;
+  else if($('payment').value)$('competence').value=$('payment').value.slice(0,7);
+ }
+ $('offline-competence-hint').textContent=manualCompetence?'Competência definida manualmente.':card?.cycle?'Sugerida pelo fechamento (dia '+card.cycle.cutoff+'). Edite se precisar.':card?'Configure o ciclo no servidor e sincronize.':profile&&!profile.catalog.cardCycles?'Mês do pagamento. Sincronize para obter os ciclos dos cartões.':'Definida pelo mês do pagamento.';
+}
+function dates(){refreshInstallments();manualCompetence=false;$('payment').value=day();refreshCompetence();$('fuel-date').value=day();}
+$('type').onchange=typeChange;$('category').onchange=subcategories;$('subcategory').onchange=fuelVisibility;$('account').onchange=refreshCompetence;$('competence').onchange=()=>{manualCompetence=true;refreshCompetence();};$('payment').onchange=refreshCompetence;
 async function renderQueue(){
  if(!key)return;const gen=epoch,items=await pending();if(gen!==epoch||!key)return;
  $('count').textContent=items.length;$('reset').disabled=items.length>0||busy||syncing;
@@ -53,7 +62,7 @@ async function initialize(){
  try{
   if(!globalThis.isSecureContext||!crypto.subtle||!navigator.serviceWorker||!window.indexedDB)throw Error('Modo offline exige HTTPS com certificado confiável ou localhost. Abra pelo endereço seguro do servidor.');
   // Existing activated service worker serves the offline page even when the PC is unreachable.
-  const hasAssets=async()=>!!(await caches.match('/offline.html')&&await caches.match('/offline.js')&&await caches.match('/offline-core.js')&&await caches.match('/offline.css')&&await caches.match('/installment-preview.js'));
+  const hasAssets=async()=>!!(await caches.match('/offline.html')&&await caches.match('/offline.js')&&await caches.match('/offline-core.js')&&await caches.match('/offline.css')&&await caches.match('/installment-preview.js')&&await caches.match('/card-cycle.js'));
   const existing=await navigator.serviceWorker.getRegistration('/');
   if(!existing?.active||!await hasAssets()){
    await navigator.serviceWorker.register('/sw.js');

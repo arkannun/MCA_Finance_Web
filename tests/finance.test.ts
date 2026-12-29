@@ -378,12 +378,22 @@ test('árvore respeita filtros de conta e bases de datas, inclusive período sem
 
 const cardMonth=(period:string,offset:number)=>new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7))-1+offset,1)).toISOString().slice(0,7);
 const cardView=(db:any,id:number,period:string,count=1)=>cardStatements(db,{period,months:count,base:'exibicao'}).accounts.find(x=>x.id===id)!;
-test('ciclo: corte inclusivo, mudança de ano, fechamento anterior ou no próprio mês e fevereiro',t=>{
+test('ciclo: dia de corte pertence à próxima fatura, mudança de ano, fechamento anterior ou no próprio mês e fevereiro',t=>{
  const {db,base}=fixture(t),card=saveAccount(db,{nome:'Visa ciclo',tipo:2,saldoInicial:'0'});
  assert.throws(()=>saveCardCycle(db,card,{cutoff:5,due:5}),/distintos/);
  const c=saveCardCycle(db,card,{cutoff:25,due:5});
- assert.deepEqual(cardCycleDates(c,'2027-01'),{start:'2026-11-26',closing:'2026-12-25',due:'2027-01-05'});
- assert.equal(cardPurchasePeriod(c,'2026-12-25'),'2027-01');assert.equal(cardPurchasePeriod(c,'2026-12-26'),'2027-02');
+ assert.deepEqual(cardCycleDates(c,'2027-01'),{start:'2026-11-25',closing:'2026-12-25',due:'2027-01-05'});
+ assert.equal(cardPurchasePeriod(c,'2026-12-24'),'2027-01');assert.equal(cardPurchasePeriod(c,'2026-12-25'),'2027-02');assert.equal(cardPurchasePeriod(c,'2026-12-26'),'2027-02');
+ const nubank=saveCardCycle(db,card,{cutoff:2,due:12});
+ assert.equal(cardPurchasePeriod(nubank,'2026-12-01'),'2026-12');
+ assert.equal(cardPurchasePeriod(nubank,'2026-12-02'),'2027-01');
+ assert.equal(cardPurchasePeriod(nubank,'2026-12-29'),'2027-01');
+ assert.equal(cardPurchasePeriod(nubank,'2027-01-01'),'2027-01');
+ assert.equal(cardCycleDates(nubank,'2027-01').start,'2026-12-02');
+ const short=saveCardCycle(db,card,{cutoff:31,due:10});
+ assert.equal(cardPurchasePeriod(short,'2025-02-27'),'2025-03');
+ assert.equal(cardPurchasePeriod(short,'2025-02-28'),'2025-04');
+ assert.equal(cardPurchasePeriod(short,'2024-02-29'),'2024-04');
  const same=saveCardCycle(db,card,{cutoff:5,due:31});
  assert.equal(cardPurchasePeriod(same,'2024-01-06'),'2024-02');assert.equal(cardCycleDates(same,'2024-02').due,'2024-02-29');
  assert.equal(cardCycleDates(same,'2025-02').due,'2025-02-28');
@@ -538,4 +548,16 @@ test('antecipação individual: alterações distintas mesmo quando total não m
  const req={ids,target:now,pagamento:today,values:[{id:ids[0],valor:'190'},{id:ids[1],valor:'210'}]};
  const p=cardAdvancePreview(db,card,req);assert.equal(p.discount,0);assert.deepEqual(p.items.map(x=>x.after.valor),[19000,21000]);
  cardAdvanceApply(db,card,{...req,fingerprint:p.fingerprint});assert.deepEqual(all(db,'SELECT Valor FROM Lancamentos WHERE ContaId=? ORDER BY NumeroParcela',card).map(l=>Number(l.Valor)),[190,210]);
+});
+
+test('compra no fechamento segue próximo mês; competência manual e pagamento independente são preservados',t=>{
+ const {db,a,base}=fixture(t),card=saveAccount(db,{nome:'Master teste',tipo:2,saldoInicial:'0'});
+ saveCardCycle(db,card,{cutoff:2,due:12});
+ const first=createCardPurchase(db,card,{...base,compra:'2024-12-02',valor:'20',parcelas:2,sugerir:false});
+ assert.equal(first.first,'2025-01');assert.equal(first.due,'2025-01-12');
+ assert.deepEqual(first.ids.map(id=>one(db,'SELECT Ano,Mes,DataPagamento FROM Lancamentos WHERE LancamentoId=?',id)).map(x=>[x.Ano,x.Mes,x.DataPagamento]),[[2025,1,'2025-01-12'],[2025,2,'2025-02-12']]);
+ const manual=createCardPurchase(db,card,{...base,compra:'2024-12-02',fatura:'2024-12',valor:'20',sugerir:false});
+ assert.equal(manual.first,'2024-12');assert.equal(manual.due,'2024-12-12');
+ const [normal]=createTransaction(db,{...base,conta:card,competencia:'2025-03',pagamento:'2024-12-02',valor:'20',sugerir:false});
+ const l=one(db,'SELECT Ano,Mes,DataPagamento FROM Lancamentos WHERE LancamentoId=?',normal);assert.deepEqual([l.Ano,l.Mes,l.DataPagamento],[2025,3,'2024-12-02']);
 });

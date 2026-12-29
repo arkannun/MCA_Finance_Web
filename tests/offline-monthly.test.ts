@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {openDb,saveAccount,saveCategory,saveSubcategory,createTransaction,syncOffline,cancelOffline,offlineCatalog,all,one,localDate} from '../src/db.ts';
+import {saveCardCycle,openDb,saveAccount,saveCategory,saveSubcategory,createTransaction,syncOffline,cancelOffline,offlineCatalog,all,one,localDate} from '../src/db.ts';
 import {monthlySummary} from '../src/monthly-summary.ts';
 import {deriveKey,seal,unseal} from '../public/offline-core.js';
 function fixture(t:any){
@@ -63,7 +63,7 @@ test('service worker: não intercepta API, fallback offline e arquivos estático
  const self={location:{origin:'https://mca.example'},addEventListener:(event:string,handler:any)=>listeners.set(event,handler),skipWaiting:async()=>{},clients:{claim:async()=>{}}};
  const RequestMock=class {url:string;constructor(url:string){this.url=url;}};
  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>{}},Request:RequestMock,URL,AbortController,setTimeout,clearTimeout,fetch:async()=>{throw Error('offline');}});
- let job:any;listeners.get('install')({waitUntil:(p:any)=>job=p});await job;assert.ok(assets.has('/offline.html'));assert.ok(assets.has('/offline-core.js'));assert.ok(assets.has('/installment-preview.js'));
+ let job:any;listeners.get('install')({waitUntil:(p:any)=>job=p});await job;assert.ok(assets.has('/offline.html'));assert.ok(assets.has('/offline-core.js'));assert.ok(assets.has('/installment-preview.js'));assert.ok(assets.has('/card-cycle.js'));
  let response:any;const call=(url:string,method='GET',mode='navigate')=>listeners.get('fetch')({request:{url,method,mode},respondWith:(p:any)=>response=p});
  call('https://mca.example/api/transactions');assert.equal(response,undefined);call('https://mca.example/api/offline/sync','POST');assert.equal(response,undefined);
  call('https://mca.example/');assert.equal(await response,fallback);response=undefined;
@@ -78,4 +78,26 @@ test('offline: transferência em par e combustível com odômetro preservados um
  const purchase={...payload,clientId:randomUUID(),transaction:{...payload.transaction,subcategoria:fuel,subcategoriaNome:'Combustível',parcelas:1,fuelCapture:{date:'2026-01-03',odometer:'12345',liters:'12.5',fuel:'Etanol',full:false}}};
  const p=syncOffline(db,purchase,false);assert.equal(syncOffline(db,purchase,false).duplicate,true);
  const draft=one(db,'SELECT * FROM McaVeiculoFuelDraft WHERE LancamentoId=?',p.ids[0]);assert.ok(draft);assert.equal(Number(draft.Quilometragem),12345);
+});
+
+test('offline: catálogo contém ciclos dos cartões e competência já definida no aparelho é preservada',t=>{
+ const {db,account,other,payload}=fixture(t);
+ saveCardCycle(db,other,{cutoff:2,due:12});
+ assert.deepEqual(offlineCatalog(db,false).cardCycles,[{id:other,cycle:{cutoff:2,due:12}}]);
+ const record={...payload,clientId:randomUUID(),transaction:{...payload.transaction,conta:other,contaNome:'Cartão',competencia:'2026-04',parcelas:1}};
+ const result=syncOffline(db,record,false);
+ const saved=one(db,'SELECT Ano,Mes,DataPagamento FROM Lancamentos WHERE LancamentoId=?',result.ids[0]);assert.deepEqual([saved.Ano,saved.Mes,saved.DataPagamento],[2026,4,'2026-02-13']);
+});
+
+
+test('offline: sugestão pela data do aparelho e override manual independente do pagamento',async()=>{
+ const {runInNewContext}=await import('node:vm'),{readFileSync}=await import('node:fs'),{cardCycleSuggestion}=await import('../public/card-cycle.js');
+ const js=readFileSync(new URL('../public/offline.js',import.meta.url),'utf8');
+ const elems:any={account:{value:'2'},competence:{value:'2026-12'},payment:{value:'2026-12-01'},'offline-competence-hint':{}};
+ const ctx:any={cardCycleSuggestion,$:(id:string)=>elems[id],day:()=> '2026-12-02',profile:{catalog:{cardCycles:[{id:2,cycle:{cutoff:2,due:12}}]}},manualCompetence:false};
+ runInNewContext(js.slice(js.indexOf('function refreshCompetence(){'),js.indexOf('function dates(){'))+';refreshCompetence()',ctx);
+ assert.equal(elems.competence.value,'2027-01');assert.match(elems['offline-competence-hint'].textContent,/dia 2/);
+ elems.payment.value='2026-11-10';runInNewContext('refreshCompetence()',ctx);assert.equal(elems.competence.value,'2027-01');
+ elems.account.value='1';runInNewContext('refreshCompetence()',ctx);assert.equal(elems.competence.value,'2026-11');
+ elems.competence.value='2027-04';elems.account.value='2';ctx.manualCompetence=true;runInNewContext('refreshCompetence()',ctx);assert.equal(elems.competence.value,'2027-04');
 });

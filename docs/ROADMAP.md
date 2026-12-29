@@ -178,3 +178,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 
 - Prévia em tempo real do valor das parcelas nos lançamentos comuns, compras de cartão e modo offline, com distribuição exata de centavos e parcela inicial. Sem alterações no banco ou regra de gravação.
 - Novo gráfico mês a mês para cada cartão com saldo projetado assinado, barras de valor absoluto verdes/vermelhas, zero neutro, clique na fatura e integração com tabela, CSV e impressão. Reutiliza o saldo da API, inclusive pagamentos avulsos/programados e competência de exibição; nenhuma mudança de esquema. 161 testes aprovados.
+
+## v1.3.1 — competência automática pelo fechamento
+
+- Selecionar cartão com ciclo configurado sugere a competência segundo a data atual; compras no dia do corte pertencem à próxima fatura. Escolha manual permanece, pagamento continua independente e cálculo dos vencimentos é opcional. Regra compartilhada entre servidor, formulário online e offline, incluindo mês do vencimento, virada de ano e meses curtos. Lançamentos antigos e pendências offline mantêm suas competências. 164 testes automatizados aprovados.

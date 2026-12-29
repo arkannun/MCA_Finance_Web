@@ -1,12 +1,12 @@
-# MCA Finance Web 1.3 — roteiro de homologação
+# MCA Finance Web 1.3.1 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.3 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.0 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.3.1 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.1 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -18,7 +18,7 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 | Lançamentos | Receita/despesa/transferência; data de lançamento atual e pagamento inicialmente hoje; pagamento em mês seguinte define competência; competência independente; seleção múltipla e alteração em lote; parcelas (R$ 500 em 10 × R$ 50; R$ 100 em 1 × R$ 33,34 + 2 × R$ 33,33). |
 | Sugestões e cadastros | Buscar por trecho, escolher sugestão com teclado e toque; verificar conta/classificação; salvar uso; mesclar duplicadas com prévia; exportar CSV. |
 | Recorrências | Criar junto do lançamento; gerar mês seguinte duas vezes (não duplicar); editar, pausar, reativar e excluir regra com histórico preservado. |
-| Cartões | Ciclo, fechamento, pagamento parcial/adiantado, parcelas futuras de 200 com antecipação individual 190/195/199, relatórios e gráficos coerentes. Saldo projetado: crédito de R$ 500, parcelas de R$ 250 em dois meses (R$ 250, R$ 0), compra posterior de R$ 125 (−R$ 125); barras verde/neutra/vermelha, troca de cartão, clique no mês, CSV e impressão/PDF. |
+| Cartões | Competência automática pelo corte (dia 2: 01/12 → dezembro, 02/12 → janeiro), alteração manual, pagamento independente, troca de cartão/conta comum, ciclo, fechamento, pagamento parcial/adiantado, parcelas futuras de 200 com antecipação individual 190/195/199, relatórios e gráficos coerentes. Saldo projetado: crédito de R$ 500, parcelas de R$ 250 em dois meses (R$ 250, R$ 0), compra posterior de R$ 125 (−R$ 125); barras verde/neutra/vermelha, troca de cartão, clique no mês, CSV e impressão/PDF. |
 | Orçamentos | Limite, categorias, período; pausa/exclusão sem alterar financeiro, histórico do gasto. |
 | Investimentos | Carteira, ativo, aporte, resgate, proventos, conciliação; posição coerente com lançamento e avulsos. |
 | Veículos | Despesa classificada vinculada ao principal; abastecimento com/s/odômetro, completar depois, abastecimento pago por terceiro, recarga Citycoco e consumo. |

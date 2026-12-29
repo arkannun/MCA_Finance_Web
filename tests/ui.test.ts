@@ -1,3 +1,4 @@
+import {cardCycleSuggestion,cardCycleDay} from '../public/card-cycle.js';
 import {installmentPreview,wireInstallmentPreview} from '../public/installment-preview.js';
 import {monthlySummary} from '../src/monthly-summary.ts';
 import {balanceHistory,ledgerReview} from '../src/balance-history.ts';
@@ -14,12 +15,12 @@ import {createContext,runInContext} from 'node:vm';
 import {vehiclesOverview,saveVehicle,saveVehicleHistory,previewVehicleAssignment,saveRecharge,saveFuelExtra} from '../src/vehicles.ts';
 import {worksOverview,saveWork,saveWorkRegistry,saveWorkExpense,saveWorkLocal} from '../src/works.ts';
 import {investmentsOverview,savePortfolio,saveInvestmentAsset,saveInvestmentMovement,investmentHistory} from '../src/investments.ts';
-import {openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,transactions,cardAdvancePreview,registerCardPayment,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
+import {saveCardCycle,openDb,seedDemo,dashboard,financialReport,cardStatements,getLookups,accountBalances,localDate,saveAccount,saveCategory,createTransaction,transactions,cardAdvancePreview,registerCardPayment,saveSubcategory,saveAutomaticRule,automaticRules} from '../src/db.ts';
 // This is a DOM-contract smoke test, not a browser/layout test. It catches broken IDs
 // and runtime exceptions in the actual application render functions.
 test('interface: painel, temas, gráficos, relatório, cartões e cadastros geram HTML e ligam controles',async t=>{
  const tmp=mkdtempSync(join(tmpdir(),'mca-ui-'));const db=openDb(join(tmp,'demo.db'));t.after(()=>{db.close();rmSync(tmp,{recursive:true,force:true});});seedDemo(db);
- const dir=resolve(import.meta.dirname,'../public'),html=readFileSync(join(dir,'index.html'),'utf8'),js=readFileSync(join(dir,'app.js'),'utf8').replace("import {wireInstallmentPreview} from './installment-preview.js';","").replace("api('/session').then(showApp).catch(showLogin);","");
+ const dir=resolve(import.meta.dirname,'../public'),html=readFileSync(join(dir,'index.html'),'utf8'),js=readFileSync(join(dir,'app.js'),'utf8').replace("import {cardCycleSuggestion,cardCycleDay} from './card-cycle.js';","").replace("import {wireInstallmentPreview} from './installment-preview.js';","").replace("api('/session').then(showApp).catch(showLogin);","");
  const byId=new Map<string,any>(),nodes:any[]=[];
  class Element{
   id='';value='';dataset:any={};style:any={};attrs:any={};className='';textContent='';owner:any;_html='';onclick:any;onchange:any;oninput:any;
@@ -48,7 +49,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  parse(html,null);
  const doc={addEventListener(){},documentElement:{dataset:{}},getElementById:(id:string)=>byId.get(id)||null,querySelectorAll:(sel:string)=>{const m=/^\[([^\]]+)\]$/.exec(sel);return m?nodes.filter(x=>x.attrs[m[1]]!==undefined):[];}};
  const storage=new Map<string,string>();
- const context=createContext({wireInstallmentPreview,document:doc,window:{addEventListener(){}},localStorage:{getItem:(k:string)=>storage.get(k),setItem:(k:string,v:string)=>storage.set(k,v)},console,setTimeout,clearTimeout,Intl,Date,URLSearchParams});
+ const context=createContext({cardCycleSuggestion,cardCycleDay,wireInstallmentPreview,document:doc,window:{addEventListener(){}},localStorage:{getItem:(k:string)=>storage.get(k),setItem:(k:string,v:string)=>storage.set(k,v)},console,setTimeout,clearTimeout,Intl,Date,URLSearchParams});
  runInContext(js,context);
  assert.equal(doc.documentElement.dataset.theme,'dark');byId.get('theme-toggle').onclick();assert.equal(doc.documentElement.dataset.theme,'light');assert.equal(storage.get('mca-theme'),'light');
  const period=localDate().slice(0,7);
@@ -215,6 +216,24 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  byId.get('tx-desc').onkeydown(key('ArrowDown'));byId.get('tx-desc').onkeydown(key('Enter'));
  assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('suggestion-feedback').textContent,/Sugestão aplicada/);
  byId.get('dialog').close();
+ // Selecting a credit card suggests competence even with optional due calculation OFF.
+ const cycleTestCard=saveAccount(db,{nome:'Master NU teste',tipo:2,saldoInicial:'0'});
+ saveCardCycle(db,cycleTestCard,{cutoff:2,due:12});
+ await runInContext("transactionDialog(null,{})",context);
+ const cycleAccount=byId.get('tx-account'),cycleComp=byId.get('tx-competency'),cyclePay=byId.get('tx-pay-date'),cycleSwitch=byId.get('tx-cycle-toggle'),cycleHint=byId.get('tx-competency-hint');
+ const proposed=cardCycleSuggestion({cutoff:2,due:12},localDate()).period,bankAccount=getLookups(db).accounts.find(a=>a.TipoContaId===1).ContaId;
+ byId.get('tx-type').value='2';cycleAccount.value=String(cycleTestCard);cycleAccount.onchange();
+ assert.equal(cycleComp.value,proposed);assert.equal(cycleComp.readOnly,false);assert.equal(cyclePay.value,localDate());assert.match(cycleHint.textContent,/dia 2/);
+ cyclePay.value='2028-08-20';cyclePay.onchange();assert.equal(cycleComp.value,proposed);
+ cycleAccount.value=String(bankAccount);cycleAccount.onchange();assert.equal(cycleComp.value,'2028-08');
+ cycleAccount.value=String(cycleTestCard);cycleAccount.onchange();assert.equal(cycleComp.value,proposed);
+ cycleComp.value='2029-05';cycleComp.onchange();cyclePay.value='2028-09-01';cyclePay.onchange();assert.equal(cycleComp.value,'2029-05');
+ cycleSwitch.checked=true;cycleSwitch.onchange();assert.equal(cycleComp.value,'2029-05');assert.equal(cyclePay.value,'2029-05-12');assert.equal(cycleComp.readOnly,false);
+ cycleComp.value='2029-06';cycleComp.onchange();assert.equal(cyclePay.value,'2029-06-12');
+ cycleSwitch.checked=false;cycleSwitch.onchange();assert.equal(cyclePay.value,'2028-09-01');assert.equal(cycleComp.value,'2029-06');
+ byId.get('dialog').close();
+ assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:2,due:12},'2026-12-01'))",context)),{period:'2026-12',due:'2026-12-12'});
+ assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:2,due:12},'2026-12-02'))",context)),{period:'2027-01',due:'2027-01-12'});
  runInContext("cardPurchaseDialog({id:demoCards.accounts[0].id,nome:'Cartão teste',cycle:{cutoff:25,due:5}})",context);
  const cardPurchaseAmount=byId.get('card-buy-value'),cardPurchaseCount=byId.get('card-buy-count'),cardPurchaseOutput=byId.get('card-buy-preview');
  cardPurchaseCount.value='10';cardPurchaseCount.oninput();assert.equal(cardPurchaseOutput.hidden,true);

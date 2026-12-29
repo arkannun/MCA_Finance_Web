@@ -1,6 +1,12 @@
-# MCA Finance Web — versão 1.3.0
+# MCA Finance Web — versão 1.3.1
 
-**Versão 1.3: gráfico de saldo acumulado dos cartões e prévia do valor das parcelas.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+**Versão 1.3.1: competência automática pelo fechamento dos cartões de crédito.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+
+## Novidades da v1.3.1 — competência automática dos cartões
+
+- Ao escolher uma conta que seja cartão de crédito com ciclo configurado em **Novo lançamento**, a competência é sugerida pela data atual e pelo dia de fechamento, sem precisar marcar nenhuma opção. Para cartão com fechamento dia 2 e vencimento dia 12, lançamento de 01/12/2026 entra em 12/2026 e de 02/12/2026 já entra em 01/2027. Para corte maior que vencimento, a fatura corresponde ao mês do vencimento, como antes. Meses curtos usam o último dia disponível.
+- A competência continua editável; uma escolha manual (inclusive mês já escolhido no resumo mensal) é preservada. A data de pagamento é independente, padrão hoje. A opção **Usar os vencimentos do cartão para pagamento** continua opcional nas despesas novas e calcula os vencimentos de todas as parcelas segundo a competência escolhida. Outras contas e cartões ainda sem ciclo configurado seguem o mês do pagamento.
+- A tela **Cartões → Compra** usa a mesma regra de corte, inclusive na data exata de fechamento. O modo offline recebe os ciclos após conectar/sincronizar com o servidor; a competência de registros já gravados ou enfileirados permanece inalterada. Nenhuma mudança no esquema do banco. 164 testes automatizados aprovados.
 
 ## Novidades da v1.3 — projeção dos cartões e prévia de parcelas
 
@@ -9,13 +15,13 @@
 - O saldo é o saldo inicial mais os movimentos anteriores e os de cada competência: pagamentos efetivados/programados (inclusive avulsos), estornos e demais créditos, menos compras, parcelas e demais saídas. Não representa limite de crédito nem pressupõe pagamentos futuros não cadastrados. Respeita a base Fatura ou Competência contábil e o intervalo de 6/12/24/36 meses. O saldo com sinal também está na tabela, no detalhe, CSV da projeção e impressão/PDF do navegador.
 - Validação: 161 testes automatizados aprovados, incluindo o cenário de crédito decrescente, saldo zero, dívida, pagamentos avulsos e programados, bases alternativas, cartões independentes e interação da interface simulada.
 
-## Atualização direta (v1.3.0)
+## Atualização direta (v1.3.1)
 
 A v1.3 não exige migração de dados em relação à v1.2. A atualização é cumulativa: caso venha de uma versão anterior à v1.2, a inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v1.3.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v1.3.1 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 
@@ -247,8 +253,8 @@ Testes automatizados cobrem a API autenticada, integridade SQLite, restauração
 
 ### Configuração do ciclo de cada cartão
 
-- Em **Cartões → Configurar ciclo**, informe os dias distintos de fechamento e vencimento. Se o corte for maior que o dia do vencimento, o corte pertence ao mês anterior. O dia do corte é incluído; compras posteriores vão à próxima fatura. No caso de meses curtos, a data é limitada ao último dia disponível. Não há inferência de feriados ou da regra específica da operadora.
-- Em **Cartões → Compra**, informe o valor total, quantidade de parcelas, categoria e data da compra. A primeira fatura é calculada pelo ciclo, ou pode ser informada manualmente. As parcelas usam o dia nominal do vencimento em cada mês (fevereiro não desloca os meses posteriores). A data de lançamento continua automática. Também é possível usar a opção de ciclo do cartão no formulário normal de lançamento de uma nova despesa (compra de hoje).
+- Em **Cartões → Configurar ciclo**, informe os dias distintos de fechamento e vencimento. Se o corte for maior que o dia do vencimento, o corte pertence ao mês anterior. Compras no próprio dia do corte ou posteriores vão à próxima fatura. No caso de meses curtos, a data é limitada ao último dia disponível. Não há inferência de feriados ou da regra específica da operadora.
+- Em **Cartões → Compra**, informe o valor total, quantidade de parcelas, categoria e data da compra. A primeira fatura é calculada pelo ciclo, ou pode ser informada manualmente. As parcelas usam o dia nominal do vencimento em cada mês (fevereiro não desloca os meses posteriores). A data de lançamento continua automática. No formulário normal, escolher um cartão com ciclo sugere automaticamente a competência pela data de lançamento; a opção de vencimentos continua disponível para novas despesas. A competência permanece editável.
 - Os registros antigos não são reclassificados ao configurar ou alterar o ciclo. A base oficial de trabalho do módulo é **Fatura (exibição, se houver)**: competência de exibição, com fallback na contábil. A base contábil continua disponível para análise e relatórios, mas fechar/pagar/antecipar é permitido somente na base Fatura.
 
 ### Fechamento, conferência e pagamentos

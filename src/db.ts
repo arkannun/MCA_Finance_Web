@@ -1,3 +1,4 @@
+import {cardCycleSuggestion,cardCycleDay} from '../public/card-cycle.js';
 import {ensureCatalogImages,catalogImageMeta,writeCatalogImage,imageTable} from './catalog-images.ts';
 import {ensureNotificationSchema} from './notifications.ts';
 import {householdMergePlan,applyHouseholdMerge} from './household.ts';
@@ -75,8 +76,9 @@ export function all(db:DB,sql:string,...params:any[]): any[] {return db.prepare(
 export function one(db:DB,sql:string,...params:any[]): any {return db.prepare(sql).get(...params);}
 export function run(db:DB,sql:string,...params:any[]):any {return db.prepare(sql).run(...params);}
 export function tableExists(db:DB,t:string){return !!one(db,'SELECT name FROM sqlite_master WHERE type=? AND name=?','table',t);}
+function activeCardCycles(db:DB){return all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.Ativo=1').filter(isCreditAccount).map(a=>({id:a.ContaId,cycle:cardCycle(db,a.ContaId)}));}
 export function getLookups(db:DB){
- return {images:catalogImageMeta(db),vehiclePrimary:one(db,'SELECT v.VeiculoId id,v.Marca,v.Modelo FROM McaVeiculoPrincipal p JOIN Veiculos v ON v.VeiculoId=p.VeiculoId WHERE v.Ativo=1')??null,cardCycles:all(db,'SELECT c.*,t.Tipo FROM Contas c LEFT JOIN TiposConta t ON t.TipoId=c.TipoContaId WHERE c.Ativo=1').filter(isCreditAccount).map(a=>({id:a.ContaId,cycle:cardCycle(db,a.ContaId)})).filter(a=>a.cycle),accounts:all(db,'SELECT * FROM Contas ORDER BY DisplayOrder,NomeConta'),types:all(db,'SELECT * FROM TiposConta ORDER BY Tipo'),categories:all(db,'SELECT * FROM Categorias ORDER BY Nome'),subcategories:all(db,'SELECT * FROM SubCategorias ORDER BY Nome')};
+ return {images:catalogImageMeta(db),vehiclePrimary:one(db,'SELECT v.VeiculoId id,v.Marca,v.Modelo FROM McaVeiculoPrincipal p JOIN Veiculos v ON v.VeiculoId=p.VeiculoId WHERE v.Ativo=1')??null,cardCycles:activeCardCycles(db),accounts:all(db,'SELECT * FROM Contas ORDER BY DisplayOrder,NomeConta'),types:all(db,'SELECT * FROM TiposConta ORDER BY Tipo'),categories:all(db,'SELECT * FROM Categorias ORDER BY Nome'),subcategories:all(db,'SELECT * FROM SubCategorias ORDER BY Nome')};
 }
 const transactionSql=`SELECT l.*, c.NomeConta, c.Cor ContaCor, d.NomeConta Destino, cat.Nome Categoria, cat.Cor CategoriaCor, sub.Nome SubCategoria
  FROM Lancamentos l LEFT JOIN Contas c ON c.ContaId=l.ContaId LEFT JOIN Contas d ON d.ContaId=l.ContaDestinoId LEFT JOIN Categorias cat ON cat.CategoriaId=l.CategoriaId LEFT JOIN SubCategorias sub ON sub.SubCategoriaId=l.SubCategoriaId`;
@@ -225,7 +227,7 @@ function createTransactionInternal(db:DB,b:any,cardOptions?:CardOptions,created?
 }
 
 export function offlineCatalog(db:DB,demo:boolean){
- return {databaseId:one(db,"SELECT Valor FROM McaWebConfiguracao WHERE Chave='offlineDatabaseId'").Valor,mode:demo?"demo":"real",today:localDate(),accounts:all(db,"SELECT ContaId id,NomeConta name FROM Contas WHERE Ativo=1 ORDER BY DisplayOrder,NomeConta"),categories:all(db,"SELECT CategoriaId id,Nome name FROM Categorias ORDER BY Nome"),subcategories:all(db,"SELECT SubCategoriaId id,CategoriaId parent,Nome name FROM SubCategorias ORDER BY Nome")};
+ return {databaseId:one(db,"SELECT Valor FROM McaWebConfiguracao WHERE Chave='offlineDatabaseId'").Valor,mode:demo?"demo":"real",today:localDate(),cardCycles:activeCardCycles(db),accounts:all(db,"SELECT ContaId id,NomeConta name FROM Contas WHERE Ativo=1 ORDER BY DisplayOrder,NomeConta"),categories:all(db,"SELECT CategoriaId id,Nome name FROM Categorias ORDER BY Nome"),subcategories:all(db,"SELECT SubCategoriaId id,CategoriaId parent,Nome name FROM SubCategorias ORDER BY Nome")};
 }
 export function syncOffline(db:DB,b:any,demo:boolean){
  if(!b||typeof b!=="object"||typeof b.clientId!=="string"||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(b.clientId))throw Error("Identificador offline inválido.");
@@ -873,20 +875,17 @@ export function saveCardCycle(db:DB,id:number,b:any){
  if(!Number.isInteger(cutoff)||!Number.isInteger(due)||cutoff<1||cutoff>31||due<1||due>31||cutoff===due)throw Error('Informe dias distintos de fechamento e vencimento, entre 1 e 31.');
  const c={cutoff,due};cardStore(db,cardConfigKey(id),c);return c;
 }
-function cycleDay(period:string,day:number){const last=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).getUTCDate();return period+'-'+String(Math.min(day,last)).padStart(2,'0');}
 export function cardCycleDates(c:any,period:string){
  period=month(period);
  if(!c)return {closing:null,due:null,start:null};
  const closeMonth=c.cutoff<c.due?period:shifted(period+'-01',-1).slice(0,7);
- const closing=cycleDay(closeMonth,c.cutoff),due=cycleDay(period,c.due);
- const previousClose=cycleDay(shifted(closeMonth+'-01',-1).slice(0,7),c.cutoff);
- return {closing,due,start:dayShift(previousClose,1)};
+ const closing=cardCycleDay(closeMonth,c.cutoff),due=cardCycleDay(period,c.due);
+ const previousClose=cardCycleDay(shifted(closeMonth+'-01',-1).slice(0,7),c.cutoff);
+ return {closing,due,start:previousClose};
 }
 export function cardPurchasePeriod(c:any,purchase:string){
  if(!c)throw Error('Configure os dias do ciclo primeiro.');
- const d=date(purchase)!,p=d.slice(0,7);
- let closeMonth=d<=cycleDay(p,c.cutoff)?p:shifted(p+'-01',1).slice(0,7);
- return c.cutoff<c.due?closeMonth:shifted(closeMonth+'-01',1).slice(0,7);
+ return cardCycleSuggestion(c,date(purchase)!).period;
 }
 const invoicePeriod=(l:any)=>rowInput(l).exibicao||rowInput(l).competencia;
 export function createCardPurchase(db:DB,id:number,b:any){

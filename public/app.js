@@ -1,3 +1,4 @@
+import {cardCycleSuggestion,cardCycleDay} from './card-cycle.js';
 import {wireInstallmentPreview} from './installment-preview.js';
 const $=id=>document.getElementById(id);
 const money=c=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(c/100);
@@ -319,40 +320,48 @@ async function transactionDialog(row,prefill={}){
  '<label>Categoria<select name="categoria" id="tx-cat" required>'+opts(lookup.categories,'CategoriaId','Nome',r.CategoriaId)+'</select></label><label>Subcategoria<select name="subcategoria" id="tx-sub"></select></label>'+
  '<p id="tx-vehicle-note" class="wide muted hidden"></p>'+(editable?fuelCaptureHtml():'')+
  '<div class="wide date-note">Datas do lançamento: a competência define em qual mês o valor aparece. O pagamento indica quando será pago ou recebido.</div>'+
- (editable?'<label class="wide check hidden" id="tx-cycle-label"><input type="checkbox" id="tx-cycle-toggle"> Usar o ciclo configurado do cartão (compra de hoje)<small class="muted">As competências e os vencimentos serão calculados automaticamente.</small></label>':'')+
+ (editable?'<label class="wide check hidden" id="tx-cycle-label"><input type="checkbox" id="tx-cycle-toggle"> Usar os vencimentos do cartão para pagamento<small class="muted">Opcional: preenche os vencimentos de todas as parcelas. A competência continua editável.</small></label>':'')+
  '<label>Data de lançamento (automática)<input type="text" readonly value="'+esc(row?dateCreated(r.DataLancamento):datefmt(dateNow()))+'"></label><label>Data de pagamento (prevista ou efetiva)<input type="date" name="pagamento" id="tx-pay-date" required value="'+esc(row?ledgerDay(r.DataPagamento):dateNow())+'"><small class="muted">Hoje ou no passado = efetivado; futuro = programado.</small></label>'+
  '<label>Competência (mês/ano)<input type="month" name="competencia" id="tx-competency" required value="'+esc((row||r.Ano&&r.Mes)?String(r.Ano)+'-'+String(r.Mes).padStart(2,'0'):dateNow().slice(0,7))+'"><small id="tx-competency-hint" class="muted">Definida pelo mês do pagamento, se não for alterada manualmente.</small></label><div class="date-status"><span class="muted">Status automático</span><span id="tx-auto-status" class="pill"></span></div>'+
  '<details class="wide optional-date" '+(r.AnoExibicao?'open':'')+'><summary>Competência de exibição alternativa (opcional)</summary><label>Mês/ano<input type="month" name="exibicao" value="'+(r.AnoExibicao&&r.MesExibicao?r.AnoExibicao+'-'+String(r.MesExibicao).padStart(2,'0'):'')+'"><small class="muted">Use apenas quando precisar mostrar o lançamento em outro mês, sem mudar sua competência contábil.</small></label></details>'+
  (editable?'<label class="check"><input type="checkbox" name="sugerir" '+(prefill.TipoTransacao===3?'':'checked')+'> Salvar sugestão automática</label><label>Nº de parcelas<input type="number" name="parcelas" id="tx-parcel-count" min="1" max="360" value="1"><output id="tx-parcel-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Parcela inicial<input type="number" id="tx-parcel-start" name="parcelaInicial" min="1" max="360" value="1"></label><label class="wide check"><input type="checkbox" id="tx-repeat"> Criar recorrência junto deste lançamento</label><div id="tx-repeat-fields" class="wide form-grid tx-repeat-fields hidden"><label>Periodicidade<select id="tx-repeat-freq"><option value="3">Mensal</option><option value="4">Anual</option></select></label><label>Dia de pagamento previsto<input id="tx-repeat-day" type="number" min="1" max="31" value="'+Number(dateNow().slice(8,10))+'"></label><label id="tx-repeat-month-label" class="hidden">Mês anual<select id="tx-repeat-month">'+Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+new Date(2026,i,1).toLocaleDateString('pt-BR',{month:'long'})+'</option>').join('')+'</select></label><small class="wide muted">Regra dos próximos períodos. O lançamento atual será a primeira ocorrência. Não combina com parcelas nem ciclo do cartão.</small></div>':'')+
  '<label class="wide">Tags<input name="tags" maxlength="200" value="'+esc(r.Tags||'')+'"></label><label class="wide">Observação<textarea name="observacao" maxlength="1000">'+esc(r.Observacao||'')+'</textarea></label>',
- async(data,form)=>{data.valor=data.valor.trim().replace(',','.');data.tipo=row?row.TipoTransacao:Number(data.tipo);data.sugerir=form.sugerir?.checked??false;if(editable){data.fuelCapture=readFuelCapture(form);if($('tx-desc').dataset.suggestionId)data.suggestionId=Number($('tx-desc').dataset.suggestionId);if($('tx-repeat').checked)data.recorrencia={frequencia:Number($('tx-repeat-freq').value),dia:Number($('tx-repeat-day').value),mes:Number($('tx-repeat-month').value),ativo:true};}if(editable&&prefill.vehicleId&&data.tipo!==3)data.vehicleId=prefill.vehicleId;if(editable&&$('tx-cycle-toggle')?.checked){const result=await api('/cards/'+data.conta+'/purchase','POST',{...data,compra:dateNow()});$('period').value=result.first;}else await api('/transactions'+(row?'/'+row.LancamentoId:''),row?'PUT':'POST',data);});
+ async(data,form)=>{data.valor=data.valor.trim().replace(',','.');data.tipo=row?row.TipoTransacao:Number(data.tipo);data.sugerir=form.sugerir?.checked??false;if(editable){data.fuelCapture=readFuelCapture(form);if($('tx-desc').dataset.suggestionId)data.suggestionId=Number($('tx-desc').dataset.suggestionId);if($('tx-repeat').checked)data.recorrencia={frequencia:Number($('tx-repeat-freq').value),dia:Number($('tx-repeat-day').value),mes:Number($('tx-repeat-month').value),ativo:true};}if(editable&&prefill.vehicleId&&data.tipo!==3)data.vehicleId=prefill.vehicleId;if(editable&&$('tx-cycle-toggle')?.checked){const result=await api('/cards/'+data.conta+'/purchase','POST',{...data,compra:dateNow(),fatura:data.competencia});$('period').value=result.first;}else await api('/transactions'+(row?'/'+row.LancamentoId:''),row?'PUT':'POST',data);});
  $('tx-type').value=type;
  const sub=()=>{$('tx-sub').innerHTML=opts(lookup.subcategories.filter(s=>s.CategoriaId==$('tx-cat').value),'SubCategoriaId','Nome',r.SubCategoriaId,'Sem subcategoria');};
  const vehicleHint=()=>{const el=$('tx-vehicle-note'),cat=lookup.categories.find(x=>String(x.CategoriaId)===$('tx-cat').value),name=String(cat?.Nome||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim();const show=$('tx-type').value!=='3'&&(editable&&prefill.vehicleId||['veiculo','veiculos'].includes(name));el.classList.toggle('hidden',!show);el.textContent=editable&&prefill.vehicleId?'Vínculo explícito: '+prefill.vehicleLabel+'. Todas as parcelas serão atribuídas a este veículo.':row?'Atribuição do veículo pode ser revisada na tela Veículos.':lookup.vehiclePrimary?'Vínculo automático: '+lookup.vehiclePrimary.Marca+' '+lookup.vehiclePrimary.Modelo+'. Você pode alterar em Veículos.':'A despesa aguardará o cadastro do veículo principal.';};
  sub();const fuelHint=()=>{if(editable)toggleFuelCapture('tx-cat','tx-sub',$('tx-type').value==='2');};$('tx-sub').onchange=fuelHint;$('tx-cat').onchange=()=>{sub();vehicleHint();fuelHint();};
- const cycleOption=()=>editable&&!$('tx-repeat')?.checked&&$('tx-type').value==='2'?(lookup.cardCycles||[]).find(x=>String(x.id)===$('tx-account').value)?.cycle:null;
- let cyclePrior=null;
+ // The competence follows the selected credit account's cutoff, not the
+ // payment date; a manual competence (or one supplied by the caller) wins.
+ let competencyManual=!!row||!!(prefill.Ano&&prefill.Mes);
+ const selectedCard=()=>editable?(lookup.cardCycles||[]).find(x=>String(x.id)===$('tx-account').value):null;
+ const cycleOption=()=>editable&&!$('tx-repeat')?.checked&&$('tx-type').value==='2'?selectedCard()?.cycle:null;
+ let cyclePriorPay=null;
+ const status=()=>{const future=$('tx-pay-date').value>dateNow();$('tx-auto-status').className='pill '+(future?'unpaid':'paid');$('tx-auto-status').textContent=future?'Programado':'Efetivado';};
  const cycleToggle=()=>{
   if(!editable)return;
-  const c=cycleOption(),toggle=$('tx-cycle-toggle'),label=$('tx-cycle-label'),pay=$('tx-pay-date'),comp=$('tx-competency');
+  const card=selectedCard(),c=cycleOption(),toggle=$('tx-cycle-toggle'),label=$('tx-cycle-label'),pay=$('tx-pay-date'),comp=$('tx-competency'),hint=$('tx-competency-hint');
   label.classList.toggle('hidden',!c);
   if(!c)toggle.checked=false;
-  if(toggle.checked&&c){
-   if(!cyclePrior)cyclePrior={pay:pay.value,comp:comp.value};
-   const proposed=cardCycleSuggestion(c,dateNow());pay.value=proposed.due;comp.value=proposed.period;
-   pay.readOnly=true;comp.readOnly=true;$('tx-competency-hint').textContent='Definida pelo ciclo do cartão. Desmarque para editar manualmente.';
-  }else{
-   if(cyclePrior){pay.value=cyclePrior.pay;comp.value=cyclePrior.comp;cyclePrior=null;}
-   pay.readOnly=false;comp.readOnly=false;$('tx-competency-hint').textContent='Definida pelo mês do pagamento, se não for alterada manualmente.';
+  if(!toggle.checked&&cyclePriorPay!==null){pay.value=cyclePriorPay;cyclePriorPay=null;}
+  if(!competencyManual){
+   if(card?.cycle)comp.value=cardCycleSuggestion(card.cycle,dateNow()).period;
+   else if(pay.value)comp.value=pay.value.slice(0,7);
   }
-  const future=pay.value>dateNow();$('tx-auto-status').className='pill '+(future?'unpaid':'paid');$('tx-auto-status').textContent=future?'Programado':'Efetivado';
+  if(toggle.checked&&c){
+   if(cyclePriorPay===null)cyclePriorPay=pay.value;
+   if(/^\d{4}-(0[1-9]|1[0-2])$/.test(comp.value))pay.value=cardCycleDay(comp.value,c.due);
+   pay.readOnly=true;
+  }else pay.readOnly=false;
+  comp.readOnly=false;
+  hint.textContent=competencyManual?'Competência definida manualmente.':card?.cycle?'Sugerida pelo fechamento do cartão (dia '+card.cycle.cutoff+'). No dia do corte ou depois, entra na próxima fatura. Você pode alterar.':card?'Configure o fechamento em Cartões para sugerir a competência. Por enquanto, segue o mês do pagamento.':'Definida pelo mês do pagamento, se não for alterada manualmente.';
+  status();
  };
- const mode=()=>{$('dest-label').classList.toggle('hidden',$('tx-type').value!=='3');$('tx-dest').required=$('tx-type').value==='3';cycleToggle();vehicleHint();fuelHint();};mode();$('tx-type').onchange=mode;$('tx-account').onchange=cycleToggle;if(editable)$('tx-cycle-toggle').onchange=cycleToggle;
- let competencyManual=!!row;
- $('tx-competency').onchange=()=>{if($('tx-cycle-toggle')?.checked)return;competencyManual=true;$('tx-competency-hint').textContent='Competência definida manualmente.';};
- $('tx-pay-date').onchange=()=>{if($('tx-cycle-toggle')?.checked)return;if(!competencyManual&&$('tx-pay-date').value)$('tx-competency').value=$('tx-pay-date').value.slice(0,7);};
- const status=()=>{const future=$('tx-pay-date').value>dateNow();$('tx-auto-status').className='pill '+(future?'unpaid':'paid');$('tx-auto-status').textContent=future?'Programado':'Efetivado';};
- $('tx-pay-date').addEventListener('change',status);status();
+ const mode=()=>{$('dest-label').classList.toggle('hidden',$('tx-type').value!=='3');$('tx-dest').required=$('tx-type').value==='3';cycleToggle();vehicleHint();fuelHint();};
+ mode();$('tx-type').onchange=mode;$('tx-account').onchange=cycleToggle;if(editable)$('tx-cycle-toggle').onchange=cycleToggle;
+ $('tx-competency').onchange=()=>{competencyManual=true;if(editable)cycleToggle();else $('tx-competency-hint').textContent='Competência definida manualmente.';};
+ $('tx-pay-date').onchange=()=>{if(editable)cycleToggle();status();};
+ status();
  if(editable){
   const repeat=$('tx-repeat'),freq=$('tx-repeat-freq'),repeatDay=$('tx-repeat-day'),repeatMonth=$('tx-repeat-month');
   const refreshInstallments=wireInstallmentPreview($('tx-value'),$('tx-parcel-count'),$('tx-parcel-preview'),$('tx-parcel-start'));
@@ -1223,16 +1232,11 @@ function drawCardDetail(a,r){
 
  }
 }
-function cardCycleSuggestion(c,d){
- const shiftMonth=(p,n)=>new Date(Date.UTC(Number(p.slice(0,4)),Number(p.slice(5,7))-1+n,1)).toISOString().slice(0,7);
- const withDay=(p,day)=>p+'-'+String(Math.min(day,new Date(Date.UTC(Number(p.slice(0,4)),Number(p.slice(5,7)),0)).getUTCDate())).padStart(2,'0');
- let p=d.slice(0,7);if(d>withDay(p,c.cutoff))p=shiftMonth(p,1);if(c.cutoff>c.due)p=shiftMonth(p,1);return {period:p,due:withDay(p,c.due)};
-}
 function cardCycleDialog(a){
- modal('Ciclo · '+a.nome,'<label>Dia de fechamento<input type="number" min="1" max="31" name="cutoff" required value="'+esc(a.cycle?.cutoff??'')+'"></label><label>Dia de vencimento<input type="number" min="1" max="31" name="due" required value="'+esc(a.cycle?.due??'')+'"></label><p class="wide muted">O dia do corte está incluído na fatura. Se o corte for maior que o dia de vencimento, acontece no mês anterior. Meses curtos usam o último dia disponível. Alterar o ciclo não modifica lançamentos antigos; datas reais podem ser confirmadas ao fechar a fatura.</p>',async b=>{await api('/cards/'+a.id+'/cycle','PUT',{cutoff:Number(b.cutoff),due:Number(b.due)});});
+ modal('Ciclo · '+a.nome,'<label>Dia de fechamento<input type="number" min="1" max="31" name="cutoff" required value="'+esc(a.cycle?.cutoff??'')+'"></label><label>Dia de vencimento<input type="number" min="1" max="31" name="due" required value="'+esc(a.cycle?.due??'')+'"></label><p class="wide muted">Compras no dia do fechamento ou depois entram na fatura seguinte. Se o corte for maior que o dia de vencimento, acontece no mês anterior. Meses curtos usam o último dia disponível. Alterar o ciclo não modifica lançamentos antigos; datas reais podem ser confirmadas ao fechar a fatura.</p>',async b=>{await api('/cards/'+a.id+'/cycle','PUT',{cutoff:Number(b.cutoff),due:Number(b.due)});});
 }
 function cardPurchaseDialog(a){
- modal('Compra no cartão · '+a.nome,'<label class="wide">Descrição<input name="descricao" required maxlength="200"></label><label>Valor total (R$)<input id="card-buy-value" name="valor" required inputmode="decimal"></label><label>Parcelas<input id="card-buy-count" type="number" min="1" max="360" name="parcelas" value="1" required><output id="card-buy-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Data da compra<input type="date" name="compra" max="'+dateNow()+'" value="'+dateNow()+'" required></label><label>Primeira fatura (opcional)<input type="month" name="fatura"><small class="muted">Deixe em branco para calcular pelo ciclo.</small></label><label>Categoria<select name="categoria" id="card-buy-cat" required>'+opts(lookup.categories,'CategoriaId','Nome')+'</select></label><label>Subcategoria<select name="subcategoria" id="card-buy-sub"></select></label>'+fuelCaptureHtml()+'<label class="wide">Observação<textarea name="observacao" maxlength="1000"></textarea></label><p class="wide muted">Fechamento dia '+a.cycle.cutoff+' · vencimento dia '+a.cycle.due+'. A data de lançamento continua automática; a data da compra serve para identificar a primeira fatura.</p>',async(b,f)=>{b.valor=b.valor.replace(',','.');b.fuelCapture=readFuelCapture(f);const result=await api('/cards/'+a.id+'/purchase','POST',b);$('period').value=result.first;cardDetail=result.first;});
+ modal('Compra no cartão · '+a.nome,'<label class="wide">Descrição<input name="descricao" required maxlength="200"></label><label>Valor total (R$)<input id="card-buy-value" name="valor" required inputmode="decimal"></label><label>Parcelas<input id="card-buy-count" type="number" min="1" max="360" name="parcelas" value="1" required><output id="card-buy-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Data da compra<input type="date" name="compra" max="'+dateNow()+'" value="'+dateNow()+'" required></label><label>Primeira fatura (opcional)<input type="month" name="fatura"><small class="muted">Deixe em branco para calcular pelo ciclo (dia do fechamento já pertence à próxima fatura).</small></label><label>Categoria<select name="categoria" id="card-buy-cat" required>'+opts(lookup.categories,'CategoriaId','Nome')+'</select></label><label>Subcategoria<select name="subcategoria" id="card-buy-sub"></select></label>'+fuelCaptureHtml()+'<label class="wide">Observação<textarea name="observacao" maxlength="1000"></textarea></label><p class="wide muted">Fechamento dia '+a.cycle.cutoff+' · vencimento dia '+a.cycle.due+'. A data de lançamento continua automática; a data da compra serve para identificar a primeira fatura.</p>',async(b,f)=>{b.valor=b.valor.replace(',','.');b.fuelCapture=readFuelCapture(f);const result=await api('/cards/'+a.id+'/purchase','POST',b);$('period').value=result.first;cardDetail=result.first;});
  wireInstallmentPreview($('card-buy-value'),$('card-buy-count'),$('card-buy-preview'));
  const hint=()=>toggleFuelCapture('card-buy-cat','card-buy-sub',true);const update=()=>{$('card-buy-sub').innerHTML=opts(lookup.subcategories.filter(x=>String(x.CategoriaId)===$('card-buy-cat').value),'SubCategoriaId','Nome','','Sem subcategoria');hint();};$('card-buy-cat').onchange=update;$('card-buy-sub').onchange=hint;update();const form=$('modal-form');let ownFuelDate=false;form.fuelDate.onchange=()=>{ownFuelDate=true;};form.compra.onchange=()=>{if(!ownFuelDate)form.fuelDate.value=form.compra.value;};
 }

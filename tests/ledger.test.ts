@@ -1,3 +1,4 @@
+import {cardCycleSuggestion,cardCycleDay} from '../public/card-cycle.js';
 import {wireInstallmentPreview} from '../public/installment-preview.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,8 +50,8 @@ test('lista por intervalo: competência contábil/exibição, virada de ano, leg
 function browserLogic(){
  const elements=new Map<string,any>();
  const doc={documentElement:{dataset:{}},getElementById(id:string){if(!elements.has(id))elements.set(id,{value:'',classList:{add(){},remove(){},toggle(){}},setAttribute(){},addEventListener(){}});return elements.get(id);},addEventListener(){},querySelectorAll(){return [];}};
- const ctx=createContext({wireInstallmentPreview,document:doc,window:{addEventListener(){}},localStorage:{getItem(){return null;},setItem(){}},Intl,Date,URLSearchParams,console,setTimeout,clearTimeout});
- const script=readFileSync(resolve(import.meta.dirname,'../public/app.js'),'utf8').replace("import {wireInstallmentPreview} from './installment-preview.js';","").replace("api('/session').then(showApp).catch(showLogin);","");
+ const ctx=createContext({cardCycleSuggestion,cardCycleDay,wireInstallmentPreview,document:doc,window:{addEventListener(){}},localStorage:{getItem(){return null;},setItem(){}},Intl,Date,URLSearchParams,console,setTimeout,clearTimeout});
+ const script=readFileSync(resolve(import.meta.dirname,'../public/app.js'),'utf8').replace("import {cardCycleSuggestion,cardCycleDay} from './card-cycle.js';","").replace("import {wireInstallmentPreview} from './installment-preview.js';","").replace("api('/session').then(showApp).catch(showLogin);","");
  runInContext(script,ctx);return ctx;
 }
 const base={Ano:2026,Mes:12,DataCompetencia:'2026-12-01',DataLancamento:'2027-01-01T01:00:00Z',DataPagamento:'2027-01-13',TipoTransacao:2,ContaId:1,CategoriaId:1,SubCategoriaId:11,NomeConta:'Cartão Visa',Categoria:'Alimentação',SubCategoria:'Lanches',Descricao:'Café com pão',Observacao:'Reunião da família',Tags:'Férias Natal',Valor:100.25,Pago:0,Parcelado:1,Recorrente:0};

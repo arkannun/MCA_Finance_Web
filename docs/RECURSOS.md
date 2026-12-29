@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.0
+# Manual de recursos — MCA Finance Web v1.3.1
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -9,7 +9,7 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 
 ## Lançamentos
 - Receitas/despesas/transferências com descrição, conta, categoria, subcategoria, observações e tags. A forma de pagamento é representada pela conta escolhida (não existe campo de preenchimento).
-- A data de lançamento é automática; data de pagamento padrão igual a hoje, competência inicialmente acompanha pagamento (mês/ano), independente quando editada. Competência de exibição é alternativa opcional. Até hoje = efetivado; futuro = programado; sem checkbox de pagamento.
+- A data de lançamento é automática; data de pagamento padrão igual a hoje, competência inicialmente acompanha pagamento (mês/ano) para contas comuns, ou o fechamento do cartão de crédito selecionado quando seu ciclo está configurado; a competência manual é preservada. Competência de exibição é alternativa opcional. Até hoje = efetivado; futuro = programado; sem checkbox de pagamento.
 - Transferências em pares atômicos, sem duplicar a receita/despesa ou o saldo consolidado. Parcelas vinculadas, divisão de centavos e ajuste de vencimento ao fim do mês.
 - Ao preencher valor total e quantidade de parcelas, a prévia mostra imediatamente o valor unitário (ou a divisão exata dos centavos); se houver parcela inicial diferente de 1, mostra apenas as restantes. Disponível também nas compras com ciclo de cartão e nos lançamentos offline.
 - Busca, ordenação, filtros e seleção múltipla. Alteração em lote de competência, exibição, pagamento, valor por parcela ou total, conta, categoria/subcategoria e descrição: prévia de impacto, redistribuição de centavos, confirmação e validação.
@@ -33,8 +33,8 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 
 ## Cartões e fechamentos (v0.10)
 
-1. **Configurar ciclo:** dias distintos de fechamento e vencimento; corte inclusivo, anterior ao vencimento (se o dia de corte for maior, fica no mês anterior). Meses curtos são limitados ao último dia; datas reais/feriados podem ser confirmados manualmente. Nenhuma alteração retroativa em registros antigos.
-2. **Compra:** use a data da compra para calcular a primeira fatura e os vencimentos de todas as parcelas. A primeira fatura pode ser informada manualmente. No lançamento normal, o ciclo do cartão é opt-in para compra de hoje; os demais lançamentos continuam com as regras de datas já existentes.
+1. **Configurar ciclo:** dias distintos de fechamento e vencimento; dia do corte já pertence à próxima fatura, anterior ao vencimento (se o dia de corte for maior, fica no mês anterior). Meses curtos são limitados ao último dia; datas reais/feriados podem ser confirmados manualmente. Nenhuma alteração retroativa em registros antigos.
+2. **Compra:** use a data da compra para calcular a primeira fatura e os vencimentos de todas as parcelas. A primeira fatura pode ser informada manualmente. No lançamento normal, a competência é sugerida automaticamente pela data de lançamento e fechamento do cartão. A partir do dia do corte, entra na próxima fatura; por exemplo, corte dia 2/vencimento dia 12: 01/12 → 12/2026 e 02/12 → 01/2027. A competência permanece editável e a data de pagamento é independente. A opção de usar os vencimentos do cartão permanece opcional nas despesas sem recorrência; os demais tipos de conta seguem o pagamento. O modo offline usa os ciclos sincronizados e preserva competências já enfileiradas.
 3. Base Fatura = competência de exibição quando preenchida, senão contábil. A análise contábil não permite mutações de fatura. Selecione o mês no gráfico ou tabela.
 4. **Fechar / conferir:** informe fechamento e vencimento reais, valor da operadora e se ele representa o total antes dos pagamentos ou saldo a pagar na ocasião. A divergência é exibida, sem gerar lançamento de ajuste. Opcionalmente, alinha datas de pagamento das compras programadas, preservando competências e transferências. Mudanças relevantes após o fechamento são sinalizadas; reabrir remove somente a conferência.
 5. **Pagar fatura:** cria uma transferência vinculada entre conta bancária e cartão, na competência escolhida e data real/prevista. Suporta adiantamento, parcial, saldo credor confirmado e pagamentos programados. Para adiantamento de pagamento já agendado, use **Efetivar / antecipar** na linha existente; a data de ambas as pontas muda sem duplicar. **Mover fatura** realoca uma transferência existente para a competência correta, sem alterar data ou valor. O saldo a pagar acumula o saldo anterior; não some saldos de diferentes meses. Se pagar fatura passada, registre o pagamento nela.
