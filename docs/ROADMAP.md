@@ -216,3 +216,8 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.9 — lançamentos consecutivos
 
 - Salvar e continuar nos formulários de lançamento novo e compra no cartão, com confirmação, foco na descrição, conta e datas preservadas, demais dados reiniciados e bloqueio de envios simultâneos. Conservação do contexto offline, edição individual sem alteração, sugestões sem troca automática da conta durante a sequência. 173 testes automatizados aprovados; homologação visual local pendente. Sem migração.
+
+
+## v1.3.10 — edição de datas por segmentos
+
+- Formato brasileiro preservado, com seleção de dia/mês/ano, setas verticais de alteração, horizontais de navegação, digitação por parte ou integral, validação de calendário e limites. Componentes online e offline atualizados. 178 testes automatizados aprovados; homologação prática pendente. Sem migração de dados.

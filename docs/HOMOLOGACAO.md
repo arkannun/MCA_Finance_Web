@@ -1,12 +1,12 @@
-# MCA Finance Web 1.3.9 — roteiro de homologação
+# MCA Finance Web 1.3.10 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.3.9 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.9 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.3.10 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.10 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -113,3 +113,11 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 - [ ] Crie mais dois itens na mesma janela; confirme os três registros e totais corretos. Altere conta e datas manualmente entre dois itens. Teste descrição automática sem troca da conta após o primeiro salvamento.
 - [ ] Teste compra no cartão com vencimentos automáticos, compra pela tela de cartões e a fila offline. Confirme as datas/faturas e a conta conservadas.
 - [ ] Teste uma validação que falhe: o formulário deve manter os dados; corrija e salve. Confira que clicar duas vezes durante uma gravação não cria requisições duplicadas. Feche a janela e edite um registro: a edição deve fechar normalmente.
+
+
+## Datas com setas (v1.3.10)
+
+- [ ] No PC, clique no mês da competência do cabeçalho (12/2026) e pressione ↑ para 01/2027; ↓ deve voltar a 12/2026. Clique no ano e pressione ↑; somente o ano deve mudar. Confira a seleção e a atualização da lista.
+- [ ] Em Novo lançamento, clique no dia, mês e ano da data de pagamento. Use ↑, ↓, ← e →; confirme o formato brasileiro e a competência automática/manual. Teste 31/01/2027 → 28/02/2027 e 29/02/2028 → 28/02/2029.
+- [ ] Digite por partes e com Ctrl+A, teste campo vazio, limites, somente leitura, calendário e salvamento em sequência. Teste filtros e o modo offline após atualizar os recursos em cache.
+- [ ] Confira o funcionamento no celular com o teclado habitual (e teclado físico, caso conectado).

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {isoToBrazil,brazilToISO,maskBrazilDate,brazilDateError} from '../public/br-dates.js';
+import {isoToBrazil,brazilToISO,maskBrazilDate,brazilDateError,brazilDatePart,stepBrazilDate} from '../public/br-dates.js';
 
 test('datas brasileiras: dias e meses não são invertidos, inclusive ano novo',()=>{
  for(const [iso,br] of [['2026-12-02','02/12/2026'],['2027-01-13','13/01/2027'],['2027-02-01','01/02/2027'],['2028-02-29','29/02/2028']]){
@@ -41,7 +41,7 @@ test('datas brasileiras: módulo compartilhado carregado na interface online e o
 // requiring a browser installation on the user's Windows server.
 import {installBrazilianDateFields} from '../public/br-dates.js';
 class ElementDouble {
- nodeType=1;children:any[]=[];parentNode:any=null;attrs=new Map<string,string>();listeners=new Map<string,Function[]>();className='';id='';type='';disabled=false;readOnly=false;required=false;hidden=false;name='';title='';min='';max='';validity={stepMismatch:false};labels:any[]=[];tabIndex=0;selectionStart=0;error='';focused=false;validityReported=false;
+ nodeType=1;children:any[]=[];parentNode:any=null;attrs=new Map<string,string>();listeners=new Map<string,Function[]>();className='';id='';type='';disabled=false;readOnly=false;required=false;hidden=false;name='';title='';min='';max='';validity={stepMismatch:false};labels:any[]=[];tabIndex=0;selectionStart=0;selectionEnd=0;error='';focused=false;validityReported=false;
  classList={add:(n:string)=>this.className+=' '+n,toggle:(_n:string,_enabled:boolean)=>{}};
  matches(_sel:string){return this instanceof InputDouble&&['date','month'].includes(this.type);}
  querySelectorAll(sel:string):any[]{return this.children.flatMap(c=>[...(c.matches(sel)?[c]:[]),...c.querySelectorAll(sel)]);}
@@ -53,7 +53,7 @@ class ElementDouble {
  removeAttribute(a:string){this.attrs.delete(a);}
  addEventListener(type:string,fn:Function){this.listeners.set(type,[...(this.listeners.get(type)||[]),fn]);}
  dispatchEvent(e:Event){for(const fn of this.listeners.get(e.type)||[])fn(e);}
- setSelectionRange(a:number,_b:number){this.selectionStart=a;}
+ setSelectionRange(a:number,b:number){this.selectionStart=a;this.selectionEnd=b;}
  setCustomValidity(message:string){this.error=message;}
  focus(){this.focused=true;}
  reportValidity(){this.validityReported=true;}
@@ -90,4 +90,94 @@ test('datas brasileiras: campos de modais dinâmicos e competência sincronizam 
  Object.getOwnPropertyDescriptor(InputDouble.prototype,'value')!.set!.call(month,'2027-03');month.dispatchEvent(new Event('input'));
  assert.equal(editor.value,'03/2027');
  editor.value='042027';editor.dispatchEvent(new Event('input'));editor.dispatchEvent(new Event('change'));assert.equal(month.value,'2027-04');
+});
+
+test('datas brasileiras: partes dia/mês/ano identificadas pela posição selecionada',()=>{
+ for(const [position,part] of [[0,'day'],[2,'day'],[3,'month'],[5,'month'],[6,'year'],[10,'year']] as const)assert.equal(brazilDatePart('date',position),part);
+ for(const [position,part] of [[0,'month'],[2,'month'],[3,'year'],[7,'year']] as const)assert.equal(brazilDatePart('month',position),part);
+});
+
+test('datas brasileiras: setas ajustam dias, meses e anos reais, respeitando limites',()=>{
+ const cases=[
+  ['2026-12-31','date','day',1,'2027-01-01'],
+  ['2027-01-01','date','day',-1,'2026-12-31'],
+  ['2027-01-31','date','month',1,'2027-02-28'],
+  ['2028-01-31','date','month',1,'2028-02-29'],
+  ['2028-02-29','date','year',1,'2029-02-28'],
+  ['2026-12-29','date','month',1,'2027-01-29'],
+  ['2027-01','month','month',-1,'2026-12'],
+  ['2026-12','month','month',1,'2027-01'],
+  ['2027-01','month','year',1,'2028-01'],
+  ['1900-01','month','month',-1,null],
+  ['9999-12','month','month',1,null],
+  ['1900-01-01','date','day',-1,null],
+  ['9999-12-31','date','day',1,null],
+ ] as const;
+ for(const [value,kind,part,step,want] of cases)assert.equal(stepBrazilDate(value,kind,part,step),want,value+' '+part);
+ assert.equal(stepBrazilDate('2026-12-31','date','day',1,{max:'2026-12-31'}),null);
+ assert.equal(stepBrazilDate('2027-01','month','month',-1,{min:'2027-01'}),null);
+ assert.equal(stepBrazilDate('2027-02-30','date','day',1),null);
+});
+
+function keyboard(editor:any,key:string,modifiers:any={}){
+ const event=new Event('keydown',{bubbles:true,cancelable:true});
+ Object.assign(event,{key,...modifiers});editor.dispatchEvent(event);return event;
+}
+function beforeInput(editor:any,data:string|null,inputType='insertText'){
+ const event=new Event('beforeinput',{bubbles:true,cancelable:true});
+ Object.assign(event,{data,inputType});editor.dispatchEvent(event);return event;
+}
+
+test('datas brasileiras: clique no segmento e setas mantêm seleção, ISO e evento change',()=>{
+ const {native,editor,observer}=fixture();
+ let changes=0;native.addEventListener('change',()=>changes++);
+ // Click inside the month of 02/12/2026, just like clicking on a native date.
+ editor.setSelectionRange(4,4);editor.dispatchEvent(new Event('click'));
+ assert.deepEqual([editor.selectionStart,editor.selectionEnd],[3,5]);
+ assert.ok(keyboard(editor,'ArrowUp').defaultPrevented);
+ assert.equal(editor.value,'02/01/2027');assert.equal(native.value,'2027-01-02');assert.equal(changes,1);
+ assert.deepEqual([editor.selectionStart,editor.selectionEnd],[3,5]);
+ keyboard(editor,'ArrowDown');assert.equal(editor.value,'02/12/2026');assert.equal(changes,2);
+ keyboard(editor,'ArrowLeft');assert.deepEqual([editor.selectionStart,editor.selectionEnd],[0,2]);
+ keyboard(editor,'ArrowUp');assert.equal(editor.value,'03/12/2026');assert.equal(changes,3);
+ keyboard(editor,'ArrowRight');keyboard(editor,'ArrowRight');assert.deepEqual([editor.selectionStart,editor.selectionEnd],[6,10]);
+ keyboard(editor,'ArrowDown');assert.equal(editor.value,'03/12/2025');assert.equal(changes,4);
+ assert.equal(keyboard(editor,'ArrowRight',{shiftKey:true}).defaultPrevented,false);
+ assert.equal(keyboard(editor,'ArrowUp',{ctrlKey:true}).defaultPrevented,false);
+ assert.equal(changes,4);
+ native.max=native.value;observer.callback([{type:'attributes',target:native,attributeName:'max'}]);
+ keyboard(editor,'ArrowUp');assert.equal(native.value,'2025-12-03');assert.equal(changes,4);
+ native.readOnly=true;observer.callback([{type:'attributes',target:native,attributeName:'readonly'}]);
+ assert.equal(keyboard(editor,'ArrowDown').defaultPrevented,false);assert.equal(native.value,'2025-12-03');
+});
+
+test('datas brasileiras: competência muda por mês/ano, incluída em formulário e com limites',()=>{
+ const {form,observer}=fixture(),month=new InputDouble();month.type='month';month.name='competencia';month.value='2026-12';form.append(month);
+ observer.callback([{type:'childList',addedNodes:[month]}]);const editor=month.parentNode.children[0];
+ let changes=0;month.addEventListener('change',()=>changes++);
+ editor.setSelectionRange(1,1);editor.dispatchEvent(new Event('click'));
+ keyboard(editor,'ArrowUp');assert.equal(editor.value,'01/2027');assert.equal(month.value,'2027-01');assert.equal(changes,1);
+ keyboard(editor,'ArrowRight');assert.deepEqual([editor.selectionStart,editor.selectionEnd],[3,7]);
+ keyboard(editor,'ArrowUp');assert.equal(editor.value,'01/2028');assert.equal(month.value,'2028-01');
+ month.min='2028-01';keyboard(editor,'ArrowDown');assert.equal(month.value,'2028-01');assert.equal(changes,2);
+ month.value='';month.min='2027-01';month.max='2027-01';editor.setSelectionRange(0,0);
+ keyboard(editor,'ArrowUp');assert.equal(month.value,'2027-01');assert.equal(editor.value,'01/2027');
+});
+
+test('datas brasileiras: digitação de segmentos, edição inteira e confirmação sem duplicar evento',()=>{
+ const {native,editor}=fixture();let changes=0;native.addEventListener('change',()=>changes++);
+ // Typing a replacement month digit must not shift the day or year.
+ editor.setSelectionRange(4,4);editor.dispatchEvent(new Event('click'));
+ assert.ok(beforeInput(editor,'0').defaultPrevented);assert.equal(editor.value,'02/00/2026');
+ assert.ok(beforeInput(editor,'2').defaultPrevented);assert.equal(editor.value,'02/02/2026');assert.deepEqual([editor.selectionStart,editor.selectionEnd],[6,10]);
+ for(const digit of '2027')assert.ok(beforeInput(editor,digit).defaultPrevented);
+ assert.equal(editor.value,'02/02/2027');assert.equal(native.value,'2027-02-02');
+ editor.dispatchEvent(new Event('blur'));editor.dispatchEvent(new Event('change'));assert.equal(changes,1);
+ editor.setSelectionRange(0,2);assert.ok(beforeInput(editor,null,'deleteContentBackward').defaultPrevented);assert.equal(editor.value,'00/02/2027');
+ for(const digit of '15')beforeInput(editor,digit);
+ assert.equal(editor.value,'15/02/2027');
+ editor.setSelectionRange(0,editor.value.length);
+ assert.equal(beforeInput(editor,'3').defaultPrevented,false);
+ editor.value='30122027';editor.dispatchEvent(new Event('input'));editor.dispatchEvent(new Event('change'));
+ assert.equal(editor.value,'30/12/2027');assert.equal(native.value,'2027-12-30');assert.equal(changes,2);
 });

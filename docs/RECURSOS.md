@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.9
+# Manual de recursos — MCA Finance Web v1.3.10
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -317,3 +317,8 @@ Todos os controles de data e mês da interface online e offline têm uma apresen
 Em Novo lançamento, preencha as datas, a competência e a conta de origem. Complete a descrição, o valor e a classificação, e escolha **Salvar e continuar** (ou F3). Após a confirmação do servidor, o formulário permanece aberto; a descrição recebe foco para digitar o próximo item. A data automática de lançamento segue o dia atual, e as datas de pagamento e competências contábil/alternativa permanecem preenchidas, assim como a conta de origem e o modo opcional de vencimento do cartão. A competência manual continua manual; a automática continua seguindo as regras ao alterar conta ou pagamento. Edite esses campos quando necessário.
 
 Descrição, valor, classificações, destino, tags, notas, recorrência, dados de abastecimento e parcelamento são reiniciados; o tipo retorna a Despesa e a quantidade de parcelas a 1. O veículo explicitamente selecionado em Veículos continua sendo o contexto de novos lançamentos naquela janela. As sugestões de descrição não trocam a conta de origem depois do primeiro salvamento. Fechar encerra o preenchimento em sequência; registros já gravados permanecem. Ao editar um lançamento existente, Salvar continua fechando a janela. A compra pela tela Cartões também mantém a compra/fatura e o cartão; o modo offline mantém pagamento, competência e conta ao registrar localmente. Se houver erro de validação ou de gravação, os campos são preservados para corrigir e tentar novamente.
+
+
+## Datas brasileiras com edição por segmentos (v1.3.10)
+
+Em um campo com dd/mm/aaaa ou mm/aaaa, clique sobre o dia, mês ou ano. A parte selecionada pode ser aumentada com ↑ ou reduzida com ↓; use ← e → para alternar as partes. O dia avança ou retrocede pelo calendário e o mês passa de dezembro para janeiro (e vice-versa), ajustando o ano. Quando a mudança de mês ou ano não comporta o dia original, é utilizado o último dia válido daquele mês, por exemplo 31/01/2027 → 28/02/2027. Os limites mínimos e máximos e os campos somente leitura são respeitados. Em campo vazio, a primeira seta preenche a data atual dentro dos limites. Também é possível digitar sobre a parte selecionada ou usar Ctrl+A para substituir a data inteira; a máscara, o calendário opcional e o preenchimento automático do cartão continuam funcionando. A edição por setas está disponível nos campos de datas e competências online e offline, sem alterar a representação interna ISO.
