@@ -194,3 +194,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.4 — identidade visual dos cadastros e tabelas
 
 - Cores dos cadastros no fundo da janela e nos seletores de lançamento online, imagens da seleção, subcategoria com cor herdada, valor/tipo indicados por operação, logos maiores de cartão, ajuste dos demonstrativos de saldos. Sem migração de dados. 165 testes automatizados aprovados.
+
+## v1.3.5 — etiquetas na tabela de lançamentos
+
+- Contas, categorias e subcategorias identificadas pelo logo/ícone ampliado, fundo e texto derivados da cor cadastrada; categoria/subcategoria em linhas separadas. Contraste por tema, nomes longos podem quebrar linha, sem mudanças de dados. 166 testes automatizados aprovados.

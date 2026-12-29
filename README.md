@@ -1,6 +1,12 @@
-# MCA Finance Web — versão 1.3.4
+# MCA Finance Web — versão 1.3.5
 
-**Versão 1.3.4: cores e imagens no lançamento, logos maiores e tabelas de saldos compactas.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+**Versão 1.3.5: lançamentos com etiquetas coloridas, classificação em duas linhas e ícones ampliados.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+
+## Novidades da v1.3.5 — etiquetas de contas e classificações
+
+- Na lista de lançamentos, a conta ganha etiqueta com seu próprio tom e logo ampliado. Categoria e subcategoria aparecem em linhas distintas, com espaço entre elas, subcategoria recuada e ambas em tons da cor cadastrada da categoria.
+- Fundo escuro e texto claro no tema escuro; fundo claro e texto escuro no tema claro. Nomes longos podem quebrar linhas; sem imagem, permanece uma amostra de cor. As etiquetas são apenas visuais e também aparecem em Lançamentos recentes e na consulta de lançamentos pela árvore do relatório, que usam a mesma tabela.
+- Ordenação, filtros, seleção, status, CSV e cálculos não mudam. 166 testes automatizados aprovados, incluindo herança de cor e ícones. Sem migração. Conferência visual no navegador do usuário ainda necessária.
 
 ## Novidades da v1.3.4 — identidade visual dos lançamentos
 
@@ -32,13 +38,13 @@
 - O saldo é o saldo inicial mais os movimentos anteriores e os de cada competência: pagamentos efetivados/programados (inclusive avulsos), estornos e demais créditos, menos compras, parcelas e demais saídas. Não representa limite de crédito nem pressupõe pagamentos futuros não cadastrados. Respeita a base Fatura ou Competência contábil e o intervalo de 6/12/24/36 meses. O saldo com sinal também está na tabela, no detalhe, CSV da projeção e impressão/PDF do navegador.
 - Validação: 161 testes automatizados aprovados, incluindo o cenário de crédito decrescente, saldo zero, dívida, pagamentos avulsos e programados, bases alternativas, cartões independentes e interação da interface simulada.
 
-## Atualização direta (v1.3.4)
+## Atualização direta (v1.3.5)
 
 A v1.3 não exige migração de dados em relação à v1.2. A atualização é cumulativa: caso venha de uma versão anterior à v1.2, a inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v1.3.4 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v1.3.5 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 

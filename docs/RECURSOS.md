@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.4
+# Manual de recursos — MCA Finance Web v1.3.5
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -296,3 +296,8 @@ F9 cria cadastro na tela de contas/categorias/sugestões/recorrências; F2 acion
 - Ao selecionar uma conta em Novo lançamento ou Editar lançamento, a janela online adota uma tonalidade de sua cor. Receita = verde, despesa = vermelho, transferência = azul no valor/tipo. A transferência utiliza a origem para o fundo; o destino conserva sua própria cor e imagem no campo.
 - Conta, destino, categoria e subcategoria mostram a imagem selecionada e a cor; se não tiver imagem, mostram uma amostra. A subcategoria tem imagem própria e herda a cor da categoria. Os campos continuam sendo seletores nativos (imagem da seleção atual, não em cada opção do menu do sistema operacional). Sugestões automáticas atualizam as indicações, assim como a compra direta no cartão.
 - Cartões exibem logos maiores no resumo e no detalhe. Saldos por período tem valores de tabela menores, com alinhamento e totais preservados; role lateralmente se necessário. Não há alteração no banco nem no modo offline.
+
+
+## Etiquetas de identificação na lista (v1.3.5)
+
+As colunas Conta e Categoria / subcategoria da tabela de lançamentos usam etiquetas com a cor cadastrada, ícone maior e texto de contraste. A classificação tem categoria acima e subcategoria abaixo, recuada, com sua própria imagem e tons da mesma cor da categoria. Sem subcategoria, exibe apenas a categoria; sem imagem, uma amostra da cor. O tema claro usa tons mais claros; o escuro, tons mais escuros. A tabela é compartilhada com os lançamentos recentes do painel e o detalhe da árvore no relatório. O novo visual não modifica dados, status, filtros, seleção, CSV ou totais.

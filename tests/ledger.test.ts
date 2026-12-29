@@ -135,3 +135,27 @@ test('trocar a competência do cabeçalho limpa filtros anteriores e mostra efet
  // A saved filter is still available and explicitly reapplies its scope.
  runInContext("txApplyPreset(savedState,'saved')",ctx);assert.equal(runInContext('txRange',ctx),'range');assert.equal(runInContext('txPresetId',ctx),'saved');
 });
+
+test('etiquetas do razão: conta usa sua cor, categoria e subcategoria compartilham cor, ícones e texto são independentes',()=>{
+ const ctx=browserLogic();
+ const fixture={...base,LancamentoId:21,ContaCor:'#781cf0',CategoriaCor:'#e43d24',NomeConta:'Master & NU',Categoria:'Alimentação',SubCategoria:'Pizzas'};
+ Object.assign(ctx,{fixture,visualLookup:{accounts:[{ContaId:1,Cor:'#221188'}],categories:[{CategoriaId:1,Cor:'#34ab89'}],subcategories:[{SubCategoriaId:11,CategoriaId:1}],images:{accounts:{1:'a'.repeat(64)},categories:{1:'b'.repeat(64)},subcategories:{11:'c'.repeat(64)}}}});
+ runInContext('lookup=visualLookup',ctx);
+ const html=runInContext('table([fixture],true)',ctx);
+ assert.match(html,/class="ledger-table"/);
+ assert.match(html,/ledger-tag-account" style="--ledger-tag-color:#781cf0"/);
+ assert.match(html,/ledger-tag-category" style="--ledger-tag-color:#e43d24"/);
+ assert.match(html,/ledger-tag-subcategory" style="--ledger-tag-color:#e43d24"/);
+ assert.match(html,/Master &amp; NU/);
+ for(const [kind,id] of [['accounts',1],['categories',1],['subcategories',11]])assert.ok(html.includes('/api/catalog-images/'+kind+'/'+id+'?v='));
+ assert.ok(html.indexOf('ledger-tag-category"')<html.indexOf('ledger-tag-subcategory"'));
+ assert.match(html,/data-edit="21"/);
+ const plain=runInContext("table([{...fixture,ContaCor:null,CategoriaCor:null,SubCategoria:null}],false)",ctx);
+ assert.match(plain,/ledger-tag-account" style="--ledger-tag-color:#221188"/);
+ assert.match(plain,/ledger-tag-category" style="--ledger-tag-color:#34ab89"/);
+ assert.doesNotMatch(plain,/ledger-tag-subcategory"/);
+ assert.doesNotMatch(plain,/data-edit="21"/);
+ runInContext('lookup.images={}',ctx);
+ const fallback=runInContext("ledgerCatalogBadge('accounts',1,'<teste>','red; display:none','account')",ctx);
+ assert.match(fallback,/--ledger-tag-color:#64748b/);assert.match(fallback,/ledger-tag-swatch/);assert.match(fallback,/&lt;teste&gt;/);
+});
