@@ -1,12 +1,12 @@
-# MCA Finance Web 1.3.5 — roteiro de homologação
+# MCA Finance Web 1.3.6 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.3.5 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.5 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.3.6 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.6 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -25,8 +25,12 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 
 ## Etiquetas da lista (v1.3.5)
 
-- [ ] Em Lançamentos, confira ícones maiores, cor própria da conta, categoria e subcategoria empilhadas e recuo da subcategoria. Teste nomes compridos, item sem subcategoria, cadastro sem imagem e temas claro/escuro. O status e o valor continuam independentes.
+- [ ] Em Lançamentos, confira ícones maiores, cor própria da conta, categoria e subcategoria empilhadas e alinhadas sem recuo (v1.3.6). Teste nomes compridos, item sem subcategoria, cadastro sem imagem e temas claro/escuro. O status e o valor continuam independentes.
 - [ ] Confira rolagem horizontal no celular, ordenação pelas colunas, filtros, seleção e edição; compare também Lançamentos recentes e o detalhe da árvore do relatório.
+
+## Leitura ampliada (v1.3.6)
+
+- [ ] Confira alinhamento da borda esquerda e dos ícones de categoria/subcategoria, intervalo vertical pequeno e fontes ampliadas de datas, descrição, status, valores e ações. Nomes e descrições longas podem quebrar linhas. Teste tela estreita, tema claro e escuro e impressão.
 
 ## Testes em demonstração (DEMONSTRACAO.bat, banco separado)
 

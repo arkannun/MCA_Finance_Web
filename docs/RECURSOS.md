@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.5
+# Manual de recursos — MCA Finance Web v1.3.6
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -300,4 +300,6 @@ F9 cria cadastro na tela de contas/categorias/sugestões/recorrências; F2 acion
 
 ## Etiquetas de identificação na lista (v1.3.5)
 
-As colunas Conta e Categoria / subcategoria da tabela de lançamentos usam etiquetas com a cor cadastrada, ícone maior e texto de contraste. A classificação tem categoria acima e subcategoria abaixo, recuada, com sua própria imagem e tons da mesma cor da categoria. Sem subcategoria, exibe apenas a categoria; sem imagem, uma amostra da cor. O tema claro usa tons mais claros; o escuro, tons mais escuros. A tabela é compartilhada com os lançamentos recentes do painel e o detalhe da árvore no relatório. O novo visual não modifica dados, status, filtros, seleção, CSV ou totais.
+As colunas Conta e Categoria / subcategoria da tabela de lançamentos usam etiquetas com a cor cadastrada, ícone maior e texto de contraste. A classificação tem categoria acima e subcategoria abaixo, alinhada pela esquerda desde a v1.3.6, com sua própria imagem e tons da mesma cor da categoria. Sem subcategoria, exibe apenas a categoria; sem imagem, uma amostra da cor. O tema claro usa tons mais claros; o escuro, tons mais escuros. A tabela é compartilhada com os lançamentos recentes do painel e o detalhe da árvore no relatório. O novo visual não modifica dados, status, filtros, seleção, CSV ou totais.
+
+Desde a v1.3.6, ícones de conta, categoria e subcategoria usam a mesma dimensão (36 px no desktop; 33 px em telas estreitas), a separação vertical é menor e as fontes da tabela são ampliadas. Descrições longas quebram linhas.

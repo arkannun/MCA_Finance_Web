@@ -198,3 +198,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.5 — etiquetas na tabela de lançamentos
 
 - Contas, categorias e subcategorias identificadas pelo logo/ícone ampliado, fundo e texto derivados da cor cadastrada; categoria/subcategoria em linhas separadas. Contraste por tema, nomes longos podem quebrar linha, sem mudanças de dados. 166 testes automatizados aprovados.
+
+## v1.3.6 — alinhamento e legibilidade da tabela
+
+- Categoria e subcategoria alinhadas, ícones maiores e iguais, fontes das demais colunas ampliadas e descrição com quebra. Somente estilos, sem mudança financeira. 166 testes automatizados aprovados.
