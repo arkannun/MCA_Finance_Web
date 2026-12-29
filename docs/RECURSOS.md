@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.1
+# Manual de recursos — MCA Finance Web v1.3.2
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -8,6 +8,7 @@ Aplicação local, de uso pessoal, acessível pelo computador e celular na rede 
 - Temas claro/escuro (preferência local), impressão em claro e layout adaptado às telas pequenas.
 
 ## Lançamentos
+- Formulário organizado por datas e competência primeiro, seguidas de descrição, valor, tipo e demais campos; mesma ordem no teclado, na edição, na compra de cartão e no modo offline.
 - Receitas/despesas/transferências com descrição, conta, categoria, subcategoria, observações e tags. A forma de pagamento é representada pela conta escolhida (não existe campo de preenchimento).
 - A data de lançamento é automática; data de pagamento padrão igual a hoje, competência inicialmente acompanha pagamento (mês/ano) para contas comuns, ou o fechamento do cartão de crédito selecionado quando seu ciclo está configurado; a competência manual é preservada. Competência de exibição é alternativa opcional. Até hoje = efetivado; futuro = programado; sem checkbox de pagamento.
 - Transferências em pares atômicos, sem duplicar a receita/despesa ou o saldo consolidado. Parcelas vinculadas, divisão de centavos e ajuste de vencimento ao fim do mês.

@@ -182,3 +182,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.1 — competência automática pelo fechamento
 
 - Selecionar cartão com ciclo configurado sugere a competência segundo a data atual; compras no dia do corte pertencem à próxima fatura. Escolha manual permanece, pagamento continua independente e cálculo dos vencimentos é opcional. Regra compartilhada entre servidor, formulário online e offline, incluindo mês do vencimento, virada de ano e meses curtos. Lançamentos antigos e pendências offline mantêm suas competências. 164 testes automatizados aprovados.
+
+## v1.3.2 — organização da entrada de dados
+
+- Datas e competência antes da descrição e valor nos formulários de lançamento, edição, compra de cartão e offline. Ordem visual e de tabulação correspondentes, sem alteração financeira ou no esquema SQLite.

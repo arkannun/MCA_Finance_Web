@@ -201,6 +201,14 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  assert.equal(typeof byId.get('rule-duplicates').onclick,'function');
  Object.assign(context,{fetch:async(path:string)=>{if(path.includes('/lookups'))return {ok:true,json:async()=>getLookups(db)};if(path.includes('/suggestions'))return {ok:true,json:async()=>automaticRules(db).filter(x=>x.Descricao==='Posto demonstração')};throw Error(path);}});
  await runInContext("transactionDialog(null,{recurring:true})",context);
+ const assertFieldOrder=(html:string,fields:string[])=>{
+  const positions=fields.map(field=>html.indexOf(field));
+  assert.ok(positions.every((position,i)=>position>=0&&(i===0||position>positions[i-1])),fields.join(' -> '));
+ };
+ const transactionFields=['id="tx-launch-date"','id="tx-pay-date"','id="tx-competency"','id="tx-desc"','id="tx-value"','id="tx-type"','id="tx-account"','id="tx-cat"'];
+ assertFieldOrder(byId.get('dialog-body').innerHTML,transactionFields);
+ assert.match(byId.get('dialog-body').innerHTML,/id="tx-launch-date" readonly tabindex="-1"/);
+
  assert.match(byId.get('dialog-body').innerHTML,/Criar recorrência junto/);assert.equal(byId.get('tx-repeat').checked,true);assert.equal(byId.get('tx-parcel-count').disabled,true);
  byId.get('tx-repeat').checked=false;byId.get('tx-repeat').onchange();assert.equal(byId.get('tx-parcel-count').disabled,false);
  const installmentAmount=byId.get('tx-value'),installmentCount=byId.get('tx-parcel-count'),installmentStart=byId.get('tx-parcel-start'),installmentOutput=byId.get('tx-parcel-preview');
@@ -234,7 +242,16 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  byId.get('dialog').close();
  assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:2,due:12},'2026-12-01'))",context)),{period:'2026-12',due:'2026-12-12'});
  assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:2,due:12},'2026-12-02'))",context)),{period:'2027-01',due:'2027-01-12'});
+ const editEntry=transactions(db).find(x=>x.LancamentoId===vehicleIds[0])!;
+ Object.assign(context,{editEntry});await runInContext("transactionDialog(editEntry)",context);
+ assertFieldOrder(byId.get('dialog-body').innerHTML,transactionFields);
+ assert.equal(byId.get('tx-desc').value,editEntry.Descricao);
+ assert.equal(byId.get('tx-competency').value,String(editEntry.Ano)+'-'+String(editEntry.Mes).padStart(2,'0'));
+ byId.get('dialog').close();
  runInContext("cardPurchaseDialog({id:demoCards.accounts[0].id,nome:'Cartão teste',cycle:{cutoff:25,due:5}})",context);
+ assertFieldOrder(byId.get('dialog-body').innerHTML,['name="compra"','name="fatura"','name="descricao"','id="card-buy-value"','id="card-buy-count"']);
+ const offlineMarkup=readFileSync(join(dir,'offline.html'),'utf8').split('<form id="entry-form">')[1].split('</form>')[0];
+ assertFieldOrder(offlineMarkup,['id="payment"','id="competence"','id="description"','id="amount"','id="type"','id="account"','id="category"']);
  const cardPurchaseAmount=byId.get('card-buy-value'),cardPurchaseCount=byId.get('card-buy-count'),cardPurchaseOutput=byId.get('card-buy-preview');
  cardPurchaseCount.value='10';cardPurchaseCount.oninput();assert.equal(cardPurchaseOutput.hidden,true);
  cardPurchaseAmount.value='500';cardPurchaseAmount.oninput();assert.match(cardPurchaseOutput.textContent,/10 × R\s?\$\s?50,00/);
