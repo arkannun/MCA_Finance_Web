@@ -477,13 +477,13 @@ dialog:has(#modal-form[data-entry-kind]) .dialog-head{border-bottom:2px solid co
 .ledger-table .ledger-catalog-cell{white-space:normal;vertical-align:middle}
 .ledger-table .ledger-account-cell{min-width:144px;max-width:216px}
 .ledger-table .ledger-classification-cell{min-width:190px;max-width:284px}
-.ledger-classification{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.ledger-classification{display:flex;flex-direction:column;align-items:stretch;gap:3px;width:100%;min-width:0}
 .ledger-tag{
  --ledger-tag-color:#64748b;
  --ledger-tag-background:color-mix(in srgb,var(--ledger-tag-color) 16%,#fff);
  --ledger-tag-ink:color-mix(in srgb,var(--ledger-tag-color) 35%,#111827);
  --ledger-tag-edge:color-mix(in srgb,var(--ledger-tag-color) 38%,#fff);
- display:inline-flex;align-items:center;gap:8px;max-width:100%;min-width:0;
+ display:flex;align-items:center;gap:8px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;
  padding:3px 9px 3px 5px;border:1px solid var(--ledger-tag-edge);border-radius:8px;
  background:var(--ledger-tag-background);color:var(--ledger-tag-ink);font-size:14px;
  font-weight:650;line-height:1.3;white-space:normal;

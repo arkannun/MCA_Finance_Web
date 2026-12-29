@@ -202,3 +202,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.6 — alinhamento e legibilidade da tabela
 
 - Categoria e subcategoria alinhadas, ícones maiores e iguais, fontes das demais colunas ampliadas e descrição com quebra. Somente estilos, sem mudança financeira. 166 testes automatizados aprovados.
+
+## v1.3.7 — largura uniforme das etiquetas
+
+- Etiquetas de conta e classificação ocupam a largura útil de suas células, com categoria/subcategoria alinhadas dos dois lados. Sem alterações de dados. 166 testes automatizados aprovados.
