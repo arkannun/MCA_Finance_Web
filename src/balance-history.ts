@@ -54,15 +54,16 @@ export function balanceHistory(db:DB,q:any={},today=localDate()){
  return {basis,scope,account,start,end,today,accounts:accounts.map(a=>({id:a.ContaId,name:a.NomeConta,active:!!a.Ativo,dashboard:!!a.MostrarNoDashBoard})),items,sum,monthly,warnings:{undated,unlinked}};
 }
 const fields=['initial','opening','openingEffective','income','expense','transferIn','transferOut','externalPayments','net','netEffective','closing','closingEffective'] as const;
+const brDate=(value:string)=>value?value.split('-').reverse().join('/'):'—';
 const headers=['Saldo inicial cadastrado','Abertura projetada','Abertura efetiva','Receitas','Despesas','Transferências recebidas','Transferências enviadas','Pagamentos avulsos de cartão','Movimento líquido','Movimento líquido efetivo','Fechamento projetado','Fechamento efetivo'];
 export function balanceCsv(r:ReturnType<typeof balanceHistory>,view:string){
  if(!['accounts','monthly'].includes(view))throw Error('Modelo de exportação inválido.');
  const safe=(value:unknown)=>{let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)&&!/^[-]?\d+(,\d{2})?$/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
  const brl=(c:number)=>(c/100).toFixed(2).replace('.',',');
- const meta=[['Base',r.basis],['Início',r.start],['Fim',r.end],['Situação efetiva em',r.today],['Escopo',r.scope],['Conta',r.account??'Todas'],['Sem data válida na base',r.warnings.undated],['Transferências sem vínculo até o fim',r.warnings.unlinked],[]];
+ const meta=[['Base',r.basis],['Início',brDate(r.start)],['Fim',brDate(r.end)],['Situação efetiva em',brDate(r.today)],['Escopo',r.scope],['Conta',r.account??'Todas'],['Sem data válida na base',r.warnings.undated],['Transferências sem vínculo até o fim',r.warnings.unlinked],[]];
  let rows:unknown[][];
  if(view==='accounts')rows=[['ID','Conta','Tipo',...headers],...r.items.map(a=>[a.id,a.name,a.type,...fields.map(f=>brl(a[f]))]),['','TOTAL','',...fields.map(f=>brl(r.sum[f]))]];
- else{const keys=fields.filter(f=>f!=='initial');rows=[['Competência',...headers.slice(1)],...r.monthly.map(a=>[a.period,...keys.map(f=>brl(a[f]))])];}
+ else{const keys=fields.filter(f=>f!=='initial');rows=[['Competência',...headers.slice(1)],...r.monthly.map(a=>[brDate(a.period),...keys.map(f=>brl(a[f]))])];}
  return '\uFEFF'+[...meta,...rows].map(row=>row.map(safe).join(';')).join('\r\n')+'\r\n';
 }
 
@@ -103,5 +104,5 @@ export function ledgerReviewCsv(db:DB,q:any){
  const r=ledgerReview(db,q,true);
  if(r.total>25000)throw Error('Há mais de 25 mil apontamentos. Filtre por tipo para exportar.');
  const safe=(v:unknown)=>{let s=String(v??'');if(/^[\s]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
- return '\uFEFF'+[['ID','Vínculo','Descrição','Conta','Destino','Valor (R$)','Competência','Pagamento','Apontamento','Orientação'],...r.items.map(x=>[x.id,x.related,x.description,x.account,x.destination,(x.amount/100).toFixed(2).replace('.',','),x.period,x.payment,r.kinds[x.kind],x.reason])].map(row=>row.map(safe).join(';')).join('\r\n')+'\r\n';
+ return '\uFEFF'+[['ID','Vínculo','Descrição','Conta','Destino','Valor (R$)','Competência','Pagamento','Apontamento','Orientação'],...r.items.map(x=>[x.id,x.related,x.description,x.account,x.destination,(x.amount/100).toFixed(2).replace('.',','),brDate(x.period),brDate(x.payment),r.kinds[x.kind],x.reason])].map(row=>row.map(safe).join(';')).join('\r\n')+'\r\n';
 }

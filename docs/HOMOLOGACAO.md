@@ -1,12 +1,12 @@
-# MCA Finance Web 1.3.7 — roteiro de homologação
+# MCA Finance Web 1.3.8 — roteiro de homologação
 
 Esta versão reúne o escopo funcional da migração. Os testes de software foram executados em ambiente Linux, com SQLite e DOM simulado. A instalação Windows, o navegador móvel e os serviços externos dependem da confirmação local do proprietário. Não use este roteiro para experimentar operações destrutivas na base de produção.
 
 ## Atualização segura
 
 - [ ] Em produção, crie um backup manual e confirme que ele está disponível; se possível, guarde uma cópia separada.
-- [ ] Feche o servidor. Extraia o ZIP da v1.3.7 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
-- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.7 em Configurações.
+- [ ] Feche o servidor. Extraia o ZIP da v1.3.8 **sobre a pasta existente**, substituindo apenas os arquivos do programa. O ZIP não contém `data`. Não use IMPORTAR_DADOS após atualizar.
+- [ ] Reinicie com o BAT habitual (HTTP local ou HTTPS na rede doméstica); confirme versão 1.3.8 em Configurações.
 - [ ] Abra Configurações → Verificar instalação. SQLite e tabelas devem estar OK; analise referências e apontamentos sem corrigi-los automaticamente.
 - [ ] Confirme o saldo das principais contas, os valores conhecidos da competência atual e os backups disponíveis.
 
@@ -96,3 +96,12 @@ Esta versão reúne o escopo funcional da migração. Os testes de software fora
 - [ ] Registre o saldo de R$ 1.000 pela conta bancária; fatura zerada e banco debitado somente pelo pagamento próprio.
 - [ ] Teste quitação prevista, adiantamento, edição do avulso, mudança de competência, cancelamento e conferência da fatura. Valide saldos por conta, resumo mensal, relatórios e CSV.
 - [ ] Confira backup/restauração da demonstração contendo um pagamento avulso. Evite voltar a versões antigas que não interpretam esses créditos.
+
+
+## Datas brasileiras (v1.3.8)
+
+- [ ] No PC e no celular (inclusive navegador em inglês), selecione 01/2027 no cabeçalho; verifique se Lançamentos mostra a competência correspondente.
+- [ ] No novo lançamento, digite 02122026 e confirme que o campo mostra 02/12/2026; teste pagamentos, filtro avançado e competência alternativa. Digite 31/02/2027 e confirme que é recusado. Teste o botão de calendário quando disponível.
+- [ ] Compare o ciclo do cartão antes e após o corte, a competência manual, os valores de parcelas e os relatórios. As datas e os cálculos existentes não devem mudar.
+- [ ] Verifique campos e gráficos de cartões, investimentos, veículos, recorrências, backups/auditoria, relatórios e registro offline. Com o offline já configurado, reconecte uma vez para atualizar os recursos em cache antes de experimentar sem rede.
+- [ ] Confira as datas no CSV de cartões, saldos e conferência e a competência em mm/aaaa. O carimbo UTC técnico da auditoria permanece ISO.

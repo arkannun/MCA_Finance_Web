@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.7
+# Manual de recursos — MCA Finance Web v1.3.8
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -305,3 +305,8 @@ As colunas Conta e Categoria / subcategoria da tabela de lançamentos usam etiqu
 Desde a v1.3.6, ícones de conta, categoria e subcategoria usam a mesma dimensão (36 px no desktop; 33 px em telas estreitas), a separação vertical é menor e as fontes da tabela são ampliadas. Descrições longas quebram linhas.
 
 Desde a v1.3.7, o fundo colorido das etiquetas preenche a largura útil inteira da célula de conta ou classificação, sem depender do tamanho do texto. O espaçamento interno da tabela e a quebra de nomes longos permanecem.
+
+
+## Datas brasileiras (v1.3.8)
+
+Todos os controles de data e mês da interface online e offline têm uma apresentação independente do idioma do navegador. Use dd/mm/aaaa para datas completas (por exemplo, 02/12/2026) e mm/aaaa para competência (01/2027). É possível digitar apenas os números; as barras são inseridas automaticamente. Datas inexistentes ou fora dos limites do campo não são aceitas. Quando o navegador oferece calendário nativo, o botão ao lado permite selecioná-las; a aparência e o idioma do calendário aberto dependem do dispositivo. O campo volta a mostrar o formato brasileiro. Datas armazenadas, intercâmbio da API, competência automática por ciclo e dados já existentes permanecem inalterados. Arquivos CSV destinados à leitura humana usam o padrão brasileiro nas datas revisadas; carimbos técnicos UTC de auditoria e nomes de arquivos continuam ISO.

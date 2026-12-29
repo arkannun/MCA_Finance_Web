@@ -206,3 +206,8 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.7 — largura uniforme das etiquetas
 
 - Etiquetas de conta e classificação ocupam a largura útil de suas células, com categoria/subcategoria alinhadas dos dois lados. Sem alterações de dados. 166 testes automatizados aprovados.
+
+
+## v1.3.8 — datas e competências brasileiras
+
+- Componente compartilhado de edição de datas, máscaras dd/mm/aaaa e mm/aaaa, validação e sincronização com os campos ISO originais, calendário nativo opcional. Interface online/offline e cache atualizados. Rótulos de gráficos, prévias e exportações de leitura ajustados, sem migração. 172 testes automatizados aprovados; homologação visual local pendente.

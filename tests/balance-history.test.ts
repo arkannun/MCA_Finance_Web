@@ -79,7 +79,7 @@ test('saldos: CSV seguro, validação e intervalo máximo, sem perda de centavos
  const {db,base}=fixture(t);saveAccount(db,{nome:'=TESTE()',tipo:1,saldoInicial:'0'});createTransaction(db,{...base,valor:'0.01'});
  const r=balanceHistory(db,{base:'competencia',from:'2020-02',to:'2020-03'}),csv=balanceCsv(r,'accounts');
  assert.ok(csv.startsWith('\uFEFF'));assert.match(csv,/"'=TESTE\(\)"/);assert.match(csv,/"0,01"/);
- assert.match(balanceCsv(r,'monthly'),/"2020-02"/);assert.throws(()=>balanceCsv(r,'invalid'),/inválido/);
+ assert.match(balanceCsv(r,'monthly'),/"02\/2020"/);assert.throws(()=>balanceCsv(r,'invalid'),/inválido/);
  assert.throws(()=>balanceHistory(db,{from:'2020-02-30',to:'2020-03-01'}),/intervalo/);assert.throws(()=>balanceHistory(db,{base:'competencia',from:'2020-01',to:'2025-01'}),/60 meses/);
  assert.throws(()=>ledgerReview(db,{kind:'__proto__'}),/inválido/);assert.throws(()=>ledgerReview(db,{page:0}),/inválido/);
 });

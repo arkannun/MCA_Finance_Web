@@ -143,7 +143,7 @@ export class AuditStore{
   if(n>25000)throw Error('A exportação está limitada a 25.000 eventos. Reduza o período ou use outro filtro.');
   const rows=this.db.prepare('SELECT * FROM AuditEvents'+where+' ORDER BY id DESC').all(...params) as unknown as Row[];
   const quote=(value:unknown)=>'"'+String(value??'').replaceAll('"','""')+'"';
-  return '\uFEFF'+[['ID','Data e hora (UTC)','Data local','Área','Operação','Referência','Origem','Resultado','HTTP'],...rows.map(r=>[r.id,r.at,r.day,areas[r.area],r.action,r.reference,sources[r.source],outcomes[r.result],r.status])].map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n';
+  return '\uFEFF'+[['ID','Data e hora (UTC)','Data local','Área','Operação','Referência','Origem','Resultado','HTTP'],...rows.map(r=>[r.id,r.at,r.day.split('-').reverse().join('/'),areas[r.area],r.action,r.reference,sources[r.source],outcomes[r.result],r.status])].map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n';
  }
  close(){this.db.close();}
 }
