@@ -95,7 +95,7 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  Object.assign(context,{fetch:async(path:string)=>{assert.match(path,/investments\/history/);return {ok:true,json:async()=>investmentHistory(db,{months:12})};}});
  runInContext("invTab='history';drawInvestments(demoInvestments)",context);
  await new Promise(r=>setTimeout(r,0));assert.match(byId.get('inv-history-data').innerHTML,/Evolução do custo em carteira/);assert.match(byId.get('inv-history-data').innerHTML,/Demonstrativo mensal/);assert.equal(byId.get('inv-hist-csv').disabled,false);
- runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);assert.match(byId.get('content').innerHTML,/card-other-key/);assert.match(byId.get('content').innerHTML,/card-installment-bar/);assert.match(byId.get('content').innerHTML,/Laranja com listras/);assert.match(byId.get('content').innerHTML,/Pagamentos por fatura/);assert.match(byId.get('content').innerHTML,/card-scheduled-bar/);assert.match(byId.get('card-detail').innerHTML,/Fechar \/ conferir/);assert.match(byId.get('card-detail').innerHTML,/Antecipar parcelas/);assert.match(byId.get('card-detail').innerHTML,/Pagar fatura/);assert.equal(typeof byId.get('card-cycle').onclick,'function');assert.equal(typeof byId.get('card-close').onclick,'function');
+ runInContext('drawCards(demoCards)',context);assert.match(byId.get('content').innerHTML,/Registrar pagamento/);assert.match(byId.get('content').innerHTML,/card-other-key/);assert.match(byId.get('content').innerHTML,/card-installment-bar/);assert.match(byId.get('content').innerHTML,/Laranja com listras/);assert.match(byId.get('content').innerHTML,/Pagamentos por fatura/);assert.match(byId.get('content').innerHTML,/card-scheduled-bar/);assert.match(byId.get('content').innerHTML,/Saldo projetado mês a mês/);assert.match(byId.get('content').innerHTML,/card-balance-projection/);assert.match(byId.get('card-detail').innerHTML,/Fechar \/ conferir/);assert.match(byId.get('card-detail').innerHTML,/Antecipar parcelas/);assert.match(byId.get('card-detail').innerHTML,/Pagar fatura/);assert.equal(typeof byId.get('card-cycle').onclick,'function');assert.equal(typeof byId.get('card-close').onclick,'function');
  // Payment dialog toggles account and category requirements without a fake origin.
  byId.get('card-payment').onclick();
  assert.match(byId.get('dialog-body').innerHTML,/Pagamento avulso/);
@@ -122,6 +122,27 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  Object.assign(context,{extView,extCard});
  runInContext("cardAccount=String(extCard);cardDetail=extView.start;drawCards(extView)",context);
  assert.match(byId.get('card-detail').innerHTML,/Pagamento avulso de fatura/);assert.match(byId.get('card-detail').innerHTML,/Sem conta de origem/);assert.match(byId.get('card-detail').innerHTML,/Pagamento por terceiro/);assert.match(byId.get('card-detail').innerHTML,/data-card-edit-external/);assert.match(byId.get('card-detail').innerHTML,/data-card-cancel-external/);
+ // Signed projection: all three signs, common zero-based scale, click and export.
+ const projectionCard=saveAccount(db,{nome:'Cartão com crédito',tipo:2,saldoInicial:'500'});
+ const projectionCat=(context.demoLookup as any).categories[0].CategoriaId;
+ const monthAfter=(offset:number)=>new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7))-1+offset,1)).toISOString().slice(0,7);
+ createTransaction(db,{tipo:2,conta:projectionCard,categoria:projectionCat,descricao:'Compra parcelada projetada',competencia:monthAfter(1),pagamento:monthAfter(1)+'-15',valor:'500',parcelas:2,sugerir:false});
+ createTransaction(db,{tipo:2,conta:projectionCard,categoria:projectionCat,descricao:'Compra após crédito',competencia:monthAfter(3),pagamento:monthAfter(3)+'-15',valor:'125',sugerir:false});
+ const projectionView=cardStatements(db,{period,months:4});
+ Object.assign(context,{projectionView,projectionCard});
+ runInContext("cardAccount=String(projectionCard);cardDetail=projectionView.start;drawCards(projectionView)",context);
+ const projectionHtml=byId.get('content').innerHTML;
+ assert.match(projectionHtml,/card-balance-positive-bar" style="height:100%"/);
+ assert.match(projectionHtml,/card-balance-positive-bar" style="height:50%"/);
+ assert.match(projectionHtml,/card-balance-zero-bar" style="height:0%"/);
+ assert.match(projectionHtml,/card-balance-negative-bar" style="height:25%"/);
+ assert.match(projectionHtml,/saldo projetado -R[^<]+125,00/);
+ const debtBar=nodes.filter(x=>x.className==='card-column card-balance-negative'&&x.dataset.cardMonth===monthAfter(3)).at(-1);
+ assert.equal(typeof debtBar.onclick,'function');debtBar.onclick();assert.match(byId.get('card-detail').innerHTML,/Compra após crédito/);assert.match(byId.get('card-detail').innerHTML,/Saldo projetado \(\+ crédito \/ − dívida\)/);
+ runInContext("var savedInvCsv=invCsv;invCsv=(filename,header,rows)=>{globalThis.projectionCsv={filename,header,rows};}",context);
+ byId.get('card-csv').onclick();const csv=(context as any).projectionCsv,index=csv.header.indexOf('Saldo projetado (+ crédito / − dívida)');
+ assert.ok(index>=0);assert.deepEqual(Array.from(csv.rows,(row:any)=>row[index]),['500,00','250,00','0,00','-125,00']);
+ runInContext("invCsv=savedInvCsv;cardAccount=String(extCard)",context);
  const advView=cardStatements(db,{period,months:6}).accounts.find(a=>a.id===advCard)!;
  Object.assign(context,{advView,fetch:async(path:string,options:any)=>{assert.match(path,/advance-preview/);return {ok:true,json:async()=>cardAdvancePreview(db,advCard,JSON.parse(options.body))};}});
  runInContext('cardAdvanceDialog(advView,advView.months[0])',context);

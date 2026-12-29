@@ -174,6 +174,7 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 - Pagamento avulso sem conta de origem, registro independente com vínculo apenas ao cartão e competência, parcial/integral/programado/antecipado, edição/movimentação/cancelamento e compatibilidade com fechamentos.
 - Saldos e relatórios por conta integram o ajuste, sem inflar receitas ou transferências e sem alterar o consumo. Migração aditiva, cópia/restauração SQLite, histórico de cancelamento e auditoria.
 
-## Desenvolvimento posterior à v1.2.0
+## v1.3 — saldo projetado dos cartões e prévia de parcelas
 
 - Prévia em tempo real do valor das parcelas nos lançamentos comuns, compras de cartão e modo offline, com distribuição exata de centavos e parcela inicial. Sem alterações no banco ou regra de gravação.
+- Novo gráfico mês a mês para cada cartão com saldo projetado assinado, barras de valor absoluto verdes/vermelhas, zero neutro, clique na fatura e integração com tabela, CSV e impressão. Reutiliza o saldo da API, inclusive pagamentos avulsos/programados e competência de exibição; nenhuma mudança de esquema. 161 testes aprovados.

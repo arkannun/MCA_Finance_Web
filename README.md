@@ -1,18 +1,21 @@
-# MCA Finance Web — versão 1.2.0
+# MCA Finance Web — versão 1.3.0
 
-**Versão 1.2: pagamentos avulsos de faturas sem conta de origem.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
+**Versão 1.3: gráfico de saldo acumulado dos cartões e prévia do valor das parcelas.** Controle financeiro pessoal para computador e celular na rede doméstica, com migração do sistema Windows Forms e persistência SQLite. Nenhum banco pessoal ou credencial é distribuído. Os testes automatizados estão concluídos; a validação final no Windows e celular, certificados, entrega real de notificações e provedores externos deve ser feita na instalação privada. Veja o [manual de recursos](docs/RECURSOS.md), o [roteiro de homologação](docs/HOMOLOGACAO.md) e o [histórico da migração](docs/ROADMAP.md).
 
-## Alterações em desenvolvimento (próximo pacote)
+## Novidades da v1.3 — projeção dos cartões e prévia de parcelas
 
 - Prévia instantânea do valor das parcelas ao informar o total ou quantidade, no lançamento normal, compra pelo cartão e formulário offline. Mostra os valores exatos quando a divisão dos centavos não é uniforme e respeita a parcela inicial. Nenhum cálculo financeiro existente foi modificado.
+- Em **Cartões e faturas**, abaixo dos gráficos de compras e pagamentos, veja o **Saldo projetado mês a mês** para qualquer cartão, com valores positivos em verde, negativos em vermelho e zero neutro. As alturas são proporcionais ao valor absoluto, em uma escala comum. Ao tocar no mês, abre-se a fatura correspondente.
+- O saldo é o saldo inicial mais os movimentos anteriores e os de cada competência: pagamentos efetivados/programados (inclusive avulsos), estornos e demais créditos, menos compras, parcelas e demais saídas. Não representa limite de crédito nem pressupõe pagamentos futuros não cadastrados. Respeita a base Fatura ou Competência contábil e o intervalo de 6/12/24/36 meses. O saldo com sinal também está na tabela, no detalhe, CSV da projeção e impressão/PDF do navegador.
+- Validação: 161 testes automatizados aprovados, incluindo o cenário de crédito decrescente, saldo zero, dívida, pagamentos avulsos e programados, bases alternativas, cartões independentes e interação da interface simulada.
 
-## Atualização direta (v1.2.0)
+## Atualização direta (v1.3.0)
 
-Esta versão acrescenta pagamentos de faturas por terceiros, sem débito em nenhuma conta de origem. A inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. O saldo do cartão é ajustado separadamente. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
+A v1.3 não exige migração de dados em relação à v1.2. A atualização é cumulativa: caso venha de uma versão anterior à v1.2, a inicialização cria automaticamente a tabela McaCardExternalPayments, sem modificar os lançamentos, saldos iniciais, transferências e configurações anteriores. As funcionalidades das versões anteriores permanecem. Não reimporte o banco.
 
 1. Crie um **backup** em Backups e restauração antes de atualizar, como precaução.
 2. Feche o servidor (Ctrl+C na janela do MCA Finance Web).
-3. Abra o ZIP da v1.2.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
+3. Abra o ZIP da v1.3.0 e extraia **todo o conteúdo diretamente dentro da sua pasta atual do MCA Finance Web** (aquela que contém `INICIAR_LOCAL.bat`, `src`, `public` e `data`). Aceite substituir os arquivos do programa.
 4. O ZIP não contém a pasta `data`, bancos SQLite, backups ou arquivos de autenticação. Não apague esses arquivos. Não execute IMPORTAR_DADOS novamente.
 5. Execute `INICIAR_LOCAL.bat`, `INICIAR_REDE.bat` ou `INICIAR_REDE_HTTPS.bat`, conforme já utiliza. Atualize a página do navegador se estiver aberta.
 

@@ -102,3 +102,27 @@ test('migração aditiva e backup: pagamentos avulsos e cancelamentos persistem 
  const backup=join(dir,'backup.db');await copyDatabase(join(dir,'finance.db'),backup);const restored=openDb(backup);try{assert.equal(cardExternalPayments(restored).length,1);assert.equal(cardExternalPayments(restored)[0].amount,2500);assert.ok(one(restored,'SELECT CanceladoEm FROM McaCardExternalPayments WHERE Id=?',canceled.externalId).CanceladoEm);assert.deepEqual(all(restored,'SELECT * FROM Lancamentos'),old);}finally{restored.close();}
  }finally{v.close();}
 });
+
+test('projeção assinada do cartão: saldo anterior, parcelas, crédito zero, dívida, pagamentos programados e cartões independentes',t=>{
+ const {db,bank,card,cat,today,period,next,view,req,buy,external}=fixture(t);
+ const prev=shift(period,-1),third=shift(period,3),fourth=shift(period,4),fifth=shift(period,5);
+ external('100',prev,prev+'-01',{allowCredit:true});
+ registerCardPayment(db,card,{...req(),conta:bank,categoria:cat,valor:'400',pagamento:today,allowCredit:true});
+ buy('600',next,next+'-15',{parcelas:3});
+ const scheduled=external('100',third,third+'-01');
+ buy('60',fifth,fifth+'-15',{exibicao:fourth});
+ const other=saveAccount(db,{nome:'Outro cartão',tipo:2,saldoInicial:'50'});
+ createTransaction(db,{tipo:2,valor:'25',conta:other,categoria:cat,competencia:next,pagamento:next+'-15',descricao:'Compra outro',sugerir:false});
+ const r=cardStatements(db,{period,months:6,base:'exibicao'});
+ const v=r.accounts.find(a=>a.id===card)!;
+ assert.equal(v.openingProjected,10000);
+ assert.deepEqual(v.months.map(m=>m.saldoProjetado),[50000,30000,10000,0,-6000,-6000]);
+ assert.deepEqual(v.months.map(m=>m.invoice.projected),[0,0,0,0,6000,6000]);
+ assert.deepEqual(v.months.map(m=>m.invoice.projectedCredit),[50000,30000,10000,0,0,0]);
+ assert.deepEqual(r.accounts.find(a=>a.id===other)!.months.map(m=>m.saldoProjetado),[5000,2500,2500,2500,2500,2500]);
+ assert.deepEqual(cardStatements(db,{period,months:6,base:'competencia'}).accounts.find(a=>a.id===card)!.months.map(m=>m.saldoProjetado),[50000,30000,10000,0,0,-6000]);
+ assert.deepEqual(view(next,5).months.map(m=>m.saldoProjetado),[30000,10000,0,-6000,-6000]);
+ cancelCardExternalPayment(db,card,{...req(third),lancamento:-scheduled.externalId!,confirmation:'CANCELAR'});
+ assert.deepEqual(view(period,6).months.map(m=>m.saldoProjetado),[50000,30000,10000,-10000,-16000,-16000]);
+ assert.equal(accountBalances(db).find(a=>a.ContaId===bank)!.projetado,210000);
+});
