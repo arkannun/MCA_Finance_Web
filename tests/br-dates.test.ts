@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {isoToBrazil,brazilToISO,maskBrazilDate,brazilDateError,brazilDatePart,stepBrazilDate} from '../public/br-dates.js';
+import {isoToBrazil,brazilToISO,maskBrazilDate,brazilDateError,brazilDatePart,stepBrazilDate,dateKey} from '../public/br-dates.js';
 
 test('datas brasileiras: dias e meses não são invertidos, inclusive ano novo',()=>{
  for(const [iso,br] of [['2026-12-02','02/12/2026'],['2027-01-13','13/01/2027'],['2027-02-01','01/02/2027'],['2028-02-29','29/02/2028']]){
@@ -33,7 +33,7 @@ test('datas brasileiras: rejeita datas inexistentes, valida obrigatoriedade e li
 test('datas brasileiras: módulo compartilhado carregado na interface online e offline',()=>{
  for(const filename of ['index.html','offline.html']){
   const html=readFileSync(new URL('../public/'+filename,import.meta.url),'utf8');
-  assert.match(html,/<script type="module" src="\/br-dates\.js"><\/script>/);
+  assert.match(html,/<script type="module" src="\/assets\/__MCA_VERSION__\/br-dates\.js"><\/script>/);
  }
 });
 
@@ -180,4 +180,27 @@ test('datas brasileiras: digitação de segmentos, edição inteira e confirmaç
  assert.equal(beforeInput(editor,'3').defaultPrevented,false);
  editor.value='30122027';editor.dispatchEvent(new Event('input'));editor.dispatchEvent(new Event('change'));
  assert.equal(editor.value,'30/12/2027');assert.equal(native.value,'2027-12-30');assert.equal(changes,2);
+});
+
+test('datas brasileiras: captura reconhece teclas alternativas sem depender do navegador',()=>{
+ assert.equal(dateKey({key:'ArrowUp'}),'ArrowUp');
+ assert.equal(dateKey({key:'Up'}),'ArrowUp');
+ assert.equal(dateKey({key:'Unidentified',keyCode:40}),'ArrowDown');
+ assert.equal(dateKey({key:'Unidentified',code:'ArrowLeft'}),'ArrowLeft');
+ const {native,editor}=fixture();editor.setSelectionRange(0,2);
+ const up=keyboard(editor,'Unidentified',{keyCode:38});assert.equal(up.defaultPrevented,true);
+ assert.equal(native.value,'2026-12-03');
+ const down=keyboard(editor,'Down');assert.equal(down.defaultPrevented,true);assert.equal(native.value,'2026-12-02');
+});
+
+test('datas brasileiras: rota do módulo é diferente da lista de cache da versão antiga',()=>{
+ // The v1.3.10 worker ignored search params when choosing cached resources.
+ // A query string would not have helped; the new *pathname* is absent from
+ // the previous cache allowlist, so the browser must make a fresh request.
+ const legacy=['/offline.html','/offline.js','/offline-core.js','/installment-preview.js','/card-cycle.js','/br-dates.js','/offline.css','/icon-192.png','/icon-512.png','/manifest.webmanifest'];
+ const version=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8').replaceAll('__MCA_VERSION__',version);
+ const path=html.match(/src="([^"]+br-dates\.js)"/)![1];
+ assert.equal(legacy.includes(new URL('https://mca.local/br-dates.js?v='+version).pathname),true);
+ assert.equal(legacy.includes(new URL(path,'https://mca.local').pathname),false);
 });

@@ -62,10 +62,17 @@ async function initialize(){
  try{
   if(!globalThis.isSecureContext||!crypto.subtle||!navigator.serviceWorker||!window.indexedDB)throw Error('Modo offline exige HTTPS com certificado confiável ou localhost. Abra pelo endereço seguro do servidor.');
   // Existing activated service worker serves the offline page even when the PC is unreachable.
-  const hasAssets=async()=>!!(await caches.match('/offline.html')&&await caches.match('/offline.js')&&await caches.match('/offline-core.js')&&await caches.match('/offline.css')&&await caches.match('/installment-preview.js')&&await caches.match('/card-cycle.js')&&await caches.match('/br-dates.js'));
+  const base=new URL('./',import.meta.url).pathname;
+  const release=base.match(/^\/assets\/([^/]+)\/$/)?.[1];
+  const hasAssets=async()=>{
+   const cache=release?await caches.open('mca-offline-'+release):caches;
+   const paths=['/offline.html',...['offline.js','offline-core.js','offline.css','installment-preview.js','card-cycle.js','br-dates.js'].map(name=>base+name)];
+   return (await Promise.all(paths.map(path=>cache.match(path)))).every(Boolean);
+  };
   const existing=await navigator.serviceWorker.getRegistration('/');
   if(!existing?.active||!await hasAssets()){
-   await navigator.serviceWorker.register('/sw.js');
+   const registration=await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});
+   registration.update().catch(()=>{});
    for(let i=0;i<48&&!await hasAssets();i++)await new Promise(r=>setTimeout(r,250));
   }
   const timeout=new Promise((_,reject)=>setTimeout(()=>reject(Error('Não foi possível preparar a página offline. Conecte ao servidor e tente novamente.')),12000));

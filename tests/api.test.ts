@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtempSync,rmSync,existsSync} from 'node:fs';
+import {mkdtempSync,rmSync,existsSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createServer} from 'node:net';
@@ -253,7 +253,17 @@ test('API autenticada: login, operação financeira, backup e rejeição CSRF',a
  const brDateAsset=await fetch(origin+'/br-dates.js');assert.equal(brDateAsset.status,200);assert.match(await brDateAsset.text(),/installBrazilianDateFields/);
  const cycleAsset=await fetch(origin+'/card-cycle.js');assert.equal(cycleAsset.status,200);assert.match(await cycleAsset.text(),/cardCycleSuggestion/);
  const previewAsset=await fetch(origin+'/installment-preview.js');assert.equal(previewAsset.status,200);assert.match(await previewAsset.text(),/wireInstallmentPreview/);
- const pageOffline=await fetch(origin+'/offline.html');assert.equal(pageOffline.status,200);assert.match(await pageOffline.text(),/Registre agora/);
+ const version=JSON.parse(readFileSync(resolve(import.meta.dirname,'../package.json'),'utf8')).version;
+ const assetBase='/assets/'+version+'/';
+ const pageOffline=await fetch(origin+'/offline.html');assert.equal(pageOffline.status,200);const offlineHtml=await pageOffline.text();assert.match(offlineHtml,/Registre agora/);assert.ok(offlineHtml.includes(assetBase+'br-dates.js'));assert.ok(offlineHtml.includes(assetBase+'offline.js'));assert.ok(!offlineHtml.includes('__MCA_VERSION__'));
+ const online=await (await fetch(origin+'/')).text();assert.ok(online.includes(assetBase+'br-dates.js'));assert.ok(online.includes(assetBase+'app.js'));assert.ok(online.includes(assetBase+'style.css'));assert.ok(!online.includes('__MCA_VERSION__'));
+ for(const name of ['app.js','style.css','offline.js','offline.css','offline-core.js','card-cycle.js','installment-preview.js','br-dates.js']){
+  const asset=await fetch(origin+assetBase+name);assert.equal(asset.status,200,name);assert.equal(await asset.text(),readFileSync(resolve(import.meta.dirname,'../public',name),'utf8'),name);
+ }
+ const versionedDate=await fetch(origin+assetBase+'br-dates.js');assert.match(await versionedDate.text(),/data-date-keyboard/);
+ const worker=await (await fetch(origin+'/sw.js')).text();assert.ok(worker.includes("RELEASE='"+version+"'"));assert.ok(!worker.includes('__MCA_VERSION__'));
+ assert.equal((await fetch(origin+assetBase+'server.ts')).status,404);
+ assert.equal((await fetch(origin+'/assets/0.0.0/br-dates.js')).status,404);
 
  // Payment without an origin is independent of the ledger, authenticated and reversible.
  r=await call('/accounts','POST',{nome:'Cartão avulso API',tipo:2,saldoInicial:'0'});assert.equal(r.status,201);const extCard=(await r.json() as any).id;

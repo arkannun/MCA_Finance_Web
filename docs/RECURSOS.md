@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.10
+# Manual de recursos — MCA Finance Web v1.3.11
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -322,3 +322,8 @@ Descrição, valor, classificações, destino, tags, notas, recorrência, dados 
 ## Datas brasileiras com edição por segmentos (v1.3.10)
 
 Em um campo com dd/mm/aaaa ou mm/aaaa, clique sobre o dia, mês ou ano. A parte selecionada pode ser aumentada com ↑ ou reduzida com ↓; use ← e → para alternar as partes. O dia avança ou retrocede pelo calendário e o mês passa de dezembro para janeiro (e vice-versa), ajustando o ano. Quando a mudança de mês ou ano não comporta o dia original, é utilizado o último dia válido daquele mês, por exemplo 31/01/2027 → 28/02/2027. Os limites mínimos e máximos e os campos somente leitura são respeitados. Em campo vazio, a primeira seta preenche a data atual dentro dos limites. Também é possível digitar sobre a parte selecionada ou usar Ctrl+A para substituir a data inteira; a máscara, o calendário opcional e o preenchimento automático do cartão continuam funcionando. A edição por setas está disponível nos campos de datas e competências online e offline, sem alterar a representação interna ISO.
+
+
+## Atualização da interface e cache offline (v1.3.11)
+
+A interface online e offline utiliza caminhos de JS e CSS com a versão do pacote, para que um service worker de versões anteriores não possa entregar um módulo antigo à página recém-carregada. O servidor resolve essas rotas para os recursos públicos permitidos; as dependências dos módulos acompanham a mesma versão. O worker atualiza apenas o cache de arquivos públicos, sem apagar o cofre IndexedDB das pendências, e procura a página offline no servidor quando conectado, usando o cache em caso de indisponibilidade. Após instalar, reinicie o servidor e use Ctrl+F5 na página principal (fora de um lançamento aberto). No celular, acesse conectado antes de testar sem rede. Não apague os dados do site, especialmente se houver pendências. A data de lançamento é automática e somente leitura; use os comandos de setas em Data de pagamento, Competência e outros campos de data editáveis.

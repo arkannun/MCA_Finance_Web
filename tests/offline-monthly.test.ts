@@ -58,16 +58,23 @@ test('cofre offline: criptografia autenticada, senha incorreta e troca de identi
 
 test('service worker: não intercepta API, fallback offline e arquivos estáticos',async()=>{
  const {readFileSync}=await import('node:fs');const {runInNewContext}=await import('node:vm');
- const listeners=new Map(),assets=new Map(),fallback={body:'offline html'};
+ const listeners=new Map(),assets=new Map(),fallback={body:'offline html'},fresh={ok:true,body:'fresh entry page'};
+ let connected=false;
+ const version=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
+ const base='/assets/'+version+'/';
  const cache={match:async(path:string)=>assets.get(path),addAll:async(requests:any[])=>{for(const r of requests)assets.set(new URL(r.url,'https://mca.example').pathname,fallback);}};
  const self={location:{origin:'https://mca.example'},addEventListener:(event:string,handler:any)=>listeners.set(event,handler),skipWaiting:async()=>{},clients:{claim:async()=>{}}};
  const RequestMock=class {url:string;constructor(url:string){this.url=url;}};
- runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>{}},Request:RequestMock,URL,AbortController,setTimeout,clearTimeout,fetch:async()=>{throw Error('offline');}});
- let job:any;listeners.get('install')({waitUntil:(p:any)=>job=p});await job;assert.ok(assets.has('/offline.html'));assert.ok(assets.has('/offline-core.js'));assert.ok(assets.has('/installment-preview.js'));assert.ok(assets.has('/card-cycle.js'));assert.ok(assets.has('/br-dates.js'));
+ runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8').replaceAll('__MCA_VERSION__',version),{self,caches:{open:async()=>cache,keys:async()=>[],delete:async()=>{}},Request:RequestMock,URL,AbortController,setTimeout,clearTimeout,fetch:async()=>{if(connected)return fresh;throw Error('offline');}});
+ let job:any;listeners.get('install')({waitUntil:(p:any)=>job=p});await job;assert.ok(assets.has('/offline.html'));assert.ok(assets.has('/offline-core.js'));assert.ok(assets.has('/installment-preview.js'));assert.ok(assets.has('/card-cycle.js'));assert.ok(assets.has('/br-dates.js'));for(const file of ['offline.js','offline-core.js','offline.css','installment-preview.js','card-cycle.js','br-dates.js'])assert.ok(assets.has(base+file),file);
  let response:any;const call=(url:string,method='GET',mode='navigate')=>listeners.get('fetch')({request:{url,method,mode},respondWith:(p:any)=>response=p});
  call('https://mca.example/api/transactions');assert.equal(response,undefined);call('https://mca.example/api/offline/sync','POST');assert.equal(response,undefined);
  call('https://mca.example/');assert.equal(await response,fallback);response=undefined;
  call('https://mca.example/offline.js','GET','same-origin');assert.equal(await response,fallback);
+ response=undefined;call('https://mca.example'+base+'br-dates.js','GET','same-origin');assert.equal(await response,fallback);
+ response=undefined;call('https://mca.example/assets/999.0.0/br-dates.js','GET','same-origin');assert.equal(response,undefined,'future release must bypass older worker');
+ response=undefined;call('https://mca.example/offline.html');assert.equal(await response,fallback);connected=true;
+ response=undefined;call('https://mca.example/offline.html');assert.equal(await response,fresh,'online entry page must not use old cached HTML');
 });
 
 test('offline: transferência em par e combustível com odômetro preservados uma única vez',t=>{

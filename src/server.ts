@@ -59,6 +59,16 @@ marketTick();setInterval(marketTick,60000).unref();
 const port=Number(process.env.MCA_PORT||8787);
 const mime:any={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.ico':'image/x-icon','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png'};
 const staticFiles:any={'/':'index.html','/app.js':'app.js','/installment-preview.js':'installment-preview.js','/card-cycle.js':'card-cycle.js','/br-dates.js':'br-dates.js','/style.css':'style.css','/offline.html':'offline.html','/offline.js':'offline.js','/offline-core.js':'offline-core.js','/offline.css':'offline.css','/sw.js':'sw.js','/manifest.webmanifest':'manifest.webmanifest','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png'};
+// HTML and the service worker reference release-specific asset paths. A
+// previously installed worker cannot substitute an older cached module for them.
+const releaseVersion=String(JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version);
+const assetPrefix='/assets/'+releaseVersion+'/';
+const versionedAssets=new Set(['app.js','style.css','offline.js','offline.css','offline-core.js','installment-preview.js','card-cycle.js','br-dates.js']);
+const releaseTemplates=new Set(['index.html','offline.html','sw.js']);
+function publicFile(path:string){
+ if(path.startsWith(assetPrefix)){const name=path.slice(assetPrefix.length);return versionedAssets.has(name)?name:null;}
+ return staticFiles[path]||null;
+}
 function json(res:any,status:number,payload:any){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(payload));}
 function session(req:any){const token=(req.headers.cookie||'').match(/(?:^|; )mca_session=([a-f0-9]+)/)?.[1];return token&&((sessions.get(token)||0)>Date.now())?token:null;}
 async function body(req:any){let size=0,parts:Buffer[]=[];for await(const chunk of req){size+=chunk.length;if(size>1048576)throw new Error('Requisição muito grande.');parts.push(chunk);}return JSON.parse(Buffer.concat(parts).toString()||'{}');}
@@ -81,7 +91,7 @@ const handler=async(req:any,res:any)=>{
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
  const url=new URL(req.url||'/','http://localhost');const path=url.pathname;const method=req.method;
  try{
-  if(method==='GET'&&staticFiles[path]){const file=staticFiles[path],ext=file.slice(file.lastIndexOf('.'));res.writeHead(200,{'Content-Type':mime[ext],'Cache-Control':'no-cache'});res.end(readFileSync(join(root,'public',file)));return;}
+  if(method==='GET'){const file=publicFile(path);if(file){const ext=file.slice(file.lastIndexOf('.')),bytes=readFileSync(join(root,'public',file));res.writeHead(200,{'Content-Type':mime[ext],'Cache-Control':'no-cache'});res.end(releaseTemplates.has(file)?bytes.toString('utf8').replaceAll('__MCA_VERSION__',releaseVersion):bytes);return;}}
   if(restoring&&path.startsWith('/api/'))return json(res,503,{error:'Restauração em andamento. Aguarde.'});
   if(!path.startsWith('/api/'))return json(res,404,{error:'Página não encontrada.'});
   if(!['GET','HEAD'].includes(method!)&&!sameOrigin(req))return json(res,403,{error:'Origem não autorizada.'});

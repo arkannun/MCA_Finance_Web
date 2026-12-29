@@ -73,6 +73,10 @@ function initialArrowDate(kind,min,max){
  return canonical(value,kind)?value:null;
 }
 const selector='input[type="date"],input[type="month"]';
+export function dateKey(event){
+ const names={Up:'ArrowUp',Down:'ArrowDown',Left:'ArrowLeft',Right:'ArrowRight'};
+ return names[event.key]||(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(event.key)?event.key:({38:'ArrowUp',40:'ArrowDown',37:'ArrowLeft',39:'ArrowRight',13:'Enter'}[event.keyCode]||(/^(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Enter)$/.test(event.code||'')?event.code:event.key)));
+}
 export function installBrazilianDateFields(doc=document){
  const win=doc.defaultView,states=new WeakMap();
  const descriptor=Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype,'value');
@@ -81,7 +85,7 @@ export function installBrazilianDateFields(doc=document){
   if(states.has(native)||!native.matches(selector)||!native.parentNode)return;
   const wrapper=doc.createElement('span'),editor=doc.createElement('input'),button=doc.createElement('button');
   const labels=Array.from(native.labels||[]),fieldId=(native.id||'br-date-'+(++sequence))+'-br';
-  wrapper.className='br-date-wrap';editor.type='text';editor.id=fieldId;editor.className='br-date-editor';
+  wrapper.className='br-date-wrap';editor.type='text';editor.id=fieldId;editor.className='br-date-editor';editor.setAttribute('data-date-keyboard','segments');
   editor.inputMode='numeric';editor.autocomplete='off';editor.spellcheck=false;editor.lang='pt-BR';
   for(const a of ['aria-label','aria-describedby','aria-labelledby','title'])if(native.hasAttribute(a))editor.setAttribute(a,native.getAttribute(a));
   for(const label of labels)if(native.id&&label.htmlFor===native.id)label.htmlFor=fieldId;
@@ -166,23 +170,24 @@ export function installBrazilianDateFields(doc=document){
   editor.addEventListener('change',e=>{e.stopPropagation();resetDigits();commit();});
   editor.addEventListener('blur',()=>{resetDigits();commit();});
   editor.addEventListener('keydown',e=>{
-   if(e.key==='Enter'){resetDigits();if(!commit()){e.preventDefault();editor.reportValidity();}return;}
+   const key=dateKey(e);
+   if(key==='Enter'){resetDigits();if(!commit()){e.preventDefault();editor.reportValidity();}return;}
    if(editor.disabled||editor.readOnly||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
    const index=partIndex(),parts=partsFor(kind());
-   if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&completeShape(editor.value,kind())){
+   if((key==='ArrowLeft'||key==='ArrowRight')&&completeShape(editor.value,kind())){
     e.preventDefault();e.stopPropagation();
     // Ctrl+A and Shift+arrows retain their normal text-selection behavior.
-    selectPart(index+(e.key==='ArrowRight'?1:-1));return;
+    selectPart(index+(key==='ArrowRight'?1:-1));return;
    }
-   if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
+   if(key!=='ArrowUp'&&key!=='ArrowDown')return;
    e.preventDefault();e.stopPropagation();resetDigits();
    const typed=brazilToISO(editor.value,kind()),empty=!editor.value.trim(),base=typed||committed;
    // Empty optional fields start at today's valid date with the first arrow.
    // Recover an invalid, partially typed date from its last committed value.
-   const next=empty?initialArrowDate(kind(),native.min,native.max):base?stepBrazilDate(base,kind(),parts[index].name,e.key==='ArrowUp'?1:-1,{min:native.min,max:native.max}):null;
+   const next=empty?initialArrowDate(kind(),native.min,native.max):base?stepBrazilDate(base,kind(),parts[index].name,key==='ArrowUp'?1:-1,{min:native.min,max:native.max}):null;
    if(next){editor.value=isoToBrazil(next,kind());editing=true;commit();}
    if(completeShape(editor.value,kind()))selectPart(index);
-  });
+  },true);
   native.addEventListener('input',sync);native.addEventListener('change',sync);
   native.addEventListener('invalid',e=>{e.preventDefault();validate();});
   button.addEventListener('click',()=>{

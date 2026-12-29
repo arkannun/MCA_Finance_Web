@@ -221,3 +221,8 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.10 — edição de datas por segmentos
 
 - Formato brasileiro preservado, com seleção de dia/mês/ano, setas verticais de alteração, horizontais de navegação, digitação por parte ou integral, validação de calendário e limites. Componentes online e offline atualizados. 178 testes automatizados aprovados; homologação prática pendente. Sem migração de dados.
+
+
+## v1.3.11 — atualização efetiva do código no navegador
+
+- Rotas públicas de JS/CSS por versão do pacote, dependências vinculadas à mesma versão, cache offline atualizado sem tocar no cofre, página offline com rede preferencial e fallback em cache. Captura e normalização das teclas no componente brasileiro. 180 testes automatizados aprovados, incluindo HTTP e simulação de cache anterior. Homologação no navegador do proprietário pendente. Sem migração.
