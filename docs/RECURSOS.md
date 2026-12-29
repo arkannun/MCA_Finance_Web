@@ -1,4 +1,4 @@
-# Manual de recursos — MCA Finance Web v1.3.8
+# Manual de recursos — MCA Finance Web v1.3.9
 
 Aplicação local, de uso pessoal, acessível pelo computador e celular na rede privada. O código não inclui dados financeiros pessoais. As versões Web e WinForms usam bancos independentes.
 
@@ -310,3 +310,10 @@ Desde a v1.3.7, o fundo colorido das etiquetas preenche a largura útil inteira 
 ## Datas brasileiras (v1.3.8)
 
 Todos os controles de data e mês da interface online e offline têm uma apresentação independente do idioma do navegador. Use dd/mm/aaaa para datas completas (por exemplo, 02/12/2026) e mm/aaaa para competência (01/2027). É possível digitar apenas os números; as barras são inseridas automaticamente. Datas inexistentes ou fora dos limites do campo não são aceitas. Quando o navegador oferece calendário nativo, o botão ao lado permite selecioná-las; a aparência e o idioma do calendário aberto dependem do dispositivo. O campo volta a mostrar o formato brasileiro. Datas armazenadas, intercâmbio da API, competência automática por ciclo e dados já existentes permanecem inalterados. Arquivos CSV destinados à leitura humana usam o padrão brasileiro nas datas revisadas; carimbos técnicos UTC de auditoria e nomes de arquivos continuam ISO.
+
+
+## Lançamentos consecutivos (v1.3.9)
+
+Em Novo lançamento, preencha as datas, a competência e a conta de origem. Complete a descrição, o valor e a classificação, e escolha **Salvar e continuar** (ou F3). Após a confirmação do servidor, o formulário permanece aberto; a descrição recebe foco para digitar o próximo item. A data automática de lançamento segue o dia atual, e as datas de pagamento e competências contábil/alternativa permanecem preenchidas, assim como a conta de origem e o modo opcional de vencimento do cartão. A competência manual continua manual; a automática continua seguindo as regras ao alterar conta ou pagamento. Edite esses campos quando necessário.
+
+Descrição, valor, classificações, destino, tags, notas, recorrência, dados de abastecimento e parcelamento são reiniciados; o tipo retorna a Despesa e a quantidade de parcelas a 1. O veículo explicitamente selecionado em Veículos continua sendo o contexto de novos lançamentos naquela janela. As sugestões de descrição não trocam a conta de origem depois do primeiro salvamento. Fechar encerra o preenchimento em sequência; registros já gravados permanecem. Ao editar um lançamento existente, Salvar continua fechando a janela. A compra pela tela Cartões também mantém a compra/fatura e o cartão; o modo offline mantém pagamento, competência e conta ao registrar localmente. Se houver erro de validação ou de gravação, os campos são preservados para corrigir e tentar novamente.

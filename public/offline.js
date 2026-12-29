@@ -83,6 +83,11 @@ $('setup-form').onsubmit=async e=>{e.preventDefault();if(!ready||busy)return;bus
 };
 $('unlock-form').onsubmit=async e=>{e.preventDefault();if(!ready||busy)return;busy=true;e.submitter.disabled=true;try{const r=await get('profile'),k=await deriveKey($('unlock-password').value,r.salt),p=await unseal(k,r);$('unlock-form').reset();busy=false;await unlock(k,p);}catch{say('Senha offline incorreta ou armazenamento danificado.',true);}finally{busy=false;e.submitter.disabled=false;}};
 $('lock').onclick=()=>{if(busy||syncing){say('Aguarde a operação atual antes de bloquear.',true);return;}epoch++;key=profile=null;$('entry-form').reset();refreshInstallments();$('queue').replaceChildren();$('profile-info').textContent='';for(const id of ['account','destination','category','subcategory'])$(id).replaceChildren();$('server-password').value='';$('login-form').hidden=true;show('unlock');say('');state('Modo offline bloqueado.');};
+function resetOfflineEntry(t){
+ $('description').value='';$('amount').value='';$('type').value='2';$('destination').value='';$('category').value='';subcategories();$('subcategory').value='';$('installments').value='1';$('notes').value='';
+ $('fuel-date').value=day();$('odometer').value='';$('liters').value='';$('fuel-type').value='';$('full').value='';
+ $('payment').value=t.pagamento;$('competence').value=t.competencia;$('account').value=t.conta;typeChange();refreshInstallments();$('description').focus();
+}
 $('entry-form').onsubmit=async e=>{e.preventDefault();if(!key||busy)return;busy=true;$('save').disabled=true;try{
  const valor=$('amount').value.trim().replace(',','.');if(!/^\d+(\.\d{1,2})?$/.test(valor)||Number(valor)<=0||Number(valor)>10000000000)throw Error('Informe um valor válido, com até duas casas decimais.');
  const parcelas=Number($('installments').value);if(!Number.isInteger(parcelas)||parcelas<1||parcelas>360||Math.round(Number(valor)*100)<parcelas)throw Error('Quantidade ou valor por parcela inválido.');
@@ -93,7 +98,7 @@ $('entry-form').onsubmit=async e=>{e.preventDefault();if(!key||busy)return;busy=
  if(!$('fuel').hidden)t.fuelCapture={date:$('fuel-date').value||day(),odometer:$('odometer').value||null,liters:$('liters').value||null,fuel:$('fuel-type').value,full:$('full').value===''?null:$('full').value==='yes'};
  const payload={databaseId:profile.catalog.databaseId,mode:profile.catalog.mode,clientId:crypto.randomUUID(),createdAt:new Date().toISOString(),transaction:t};
  const record=await seal(key,payload.clientId,{payload});await vaultOp(db,'readwrite',s=>s.add(record));
- $('entry-form').reset();catalog();dates();typeChange();say('Lançamento salvo e criptografado neste dispositivo.');await renderQueue();
+ resetOfflineEntry(t);say('Lançamento salvo neste dispositivo. Pronto para o próximo.');await renderQueue();
  }catch(e){say(e.message,true);}finally{busy=false;$('save').disabled=false;}
  void sync();
 };

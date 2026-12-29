@@ -101,3 +101,15 @@ test('offline: sugestão pela data do aparelho e override manual independente do
  elems.account.value='1';runInNewContext('refreshCompetence()',ctx);assert.equal(elems.competence.value,'2026-11');
  elems.competence.value='2027-04';elems.account.value='2';ctx.manualCompetence=true;runInNewContext('refreshCompetence()',ctx);assert.equal(elems.competence.value,'2027-04');
 });
+
+test('offline: depois de gravar, mantém conta, pagamento e competência, limpa dados individuais',async()=>{
+ const {runInNewContext}=await import('node:vm'),{readFileSync}=await import('node:fs');
+ const js=readFileSync(new URL('../public/offline.js',import.meta.url),'utf8');
+ const elems:any=Object.fromEntries(['description','amount','type','destination','category','subcategory','installments','notes','fuel-date','odometer','liters','fuel-type','full','payment','competence','account'].map(id=>[id,{value:'anterior',focus(){this.focused=true;}}]));
+ let refreshes=0;
+ const ctx:any={$:(id:string)=>elems[id],day:()=> '2026-12-29',subcategories(){},typeChange(){},refreshInstallments(){refreshes++;},saved:{pagamento:'2026-12-02',competencia:'2027-01',conta:'9'}};
+ runInNewContext(js.slice(js.indexOf('function resetOfflineEntry(t){'),js.indexOf("$('entry-form').onsubmit="))+';resetOfflineEntry(saved);',ctx);
+ assert.equal(elems.account.value,'9');assert.equal(elems.payment.value,'2026-12-02');assert.equal(elems.competence.value,'2027-01');
+ for(const id of ['description','amount','destination','category','subcategory','notes','odometer','liters','fuel-type','full'])assert.equal(elems[id].value,'',id);
+ assert.equal(elems.type.value,'2');assert.equal(elems.installments.value,'1');assert.equal(elems['fuel-date'].value,'2026-12-29');assert.equal(elems.description.focused,true);assert.equal(refreshes,1);
+});

@@ -260,7 +260,71 @@ test('interface: painel, temas, gráficos, relatório, cartões e cadastros gera
  cycleSwitch.checked=true;cycleSwitch.onchange();assert.equal(cycleComp.value,'2029-05');assert.equal(cyclePay.value,'2029-05-12');assert.equal(cycleComp.readOnly,false);
  cycleComp.value='2029-06';cycleComp.onchange();assert.equal(cyclePay.value,'2029-06-12');
  cycleSwitch.checked=false;cycleSwitch.onchange();assert.equal(cyclePay.value,'2028-09-01');assert.equal(cycleComp.value,'2029-06');
+ // Sequential creation: use the actual modal submit handler, hold a request,
+ // then validate the saved snapshot and all reset fields, including failure/retry.
+ const oldFetch=context.fetch,oldRender=runInContext('render',context);
+ const submitted:any[]=[];let rejectNext=false,releaseRequest:Function|undefined,holdRequest=true,refreshes=0;
+ class FormDataDouble {
+  form:any;
+  constructor(form:any){this.form=form;}
+  *[Symbol.iterator](){for(const [name,el] of Object.entries(this.form) as [string,any][]){if(el?.attrs?.name===name&&!el.disabled&&(el.attrs.type!=='checkbox'||el.checked))yield [name,el.value];}}
+ }
+ Object.assign(context,{FormData:FormDataDouble,refreshEntryTest:()=>{refreshes++;},fetch:async(path:string,init:any)=>{
+  if(path.includes('/lookups'))return {ok:true,json:async()=>getLookups(db)};
+  if(path.includes('/suggestions'))return {ok:true,json:async()=>automaticRules(db).filter(x=>x.Descricao==='Posto demonstração')};
+  if(path.includes('/transactions')&&init.method!=='GET'){
+   submitted.push({path,method:init.method,data:JSON.parse(init.body)});
+   if(holdRequest){holdRequest=false;await new Promise(resolve=>{releaseRequest=resolve;});}
+   if(rejectNext){rejectNext=false;return {ok:false,json:async()=>({error:'Falha de teste'})};}
+   return {ok:true,json:async()=>({ids:[12345]})};
+  }
+  if(path.includes('/purchase')){submitted.push({path,method:init.method,data:JSON.parse(init.body)});return {ok:true,json:async()=>({first:'2029-06'})};}
+  throw Error(path);
+ }});
+ runInContext('render=refreshEntryTest',context);
+ const form=byId.get('modal-form'),save=byId.get('save-modal'),submit=()=>form.onsubmit({preventDefault(){},target:form});
+ assert.match(byId.get('dialog-body').innerHTML,/Salvar e continuar/);
+ byId.get('tx-desc').value='Compra em sequência';byId.get('tx-desc').dataset.suggestionId='777';byId.get('tx-value').value='600';
+ byId.get('tx-cat').value=String(selectedCategory);byId.get('tx-cat').onchange();byId.get('tx-sub').value=String(selectedSub);byId.get('tx-sub').onchange();
+ byId.get('tx-parcel-count').value='3';byId.get('tx-parcel-start').value='2';
+ form.exibicao.value='2029-07';form.tags.value='tag antiga';form.observacao.value='observação antiga';form.fuelDate.disabled=true;
+ const firstSave=submit();assert.equal(save.disabled,true);await submit();assert.equal(submitted.length,1);
+ releaseRequest!();await firstSave;
+ assert.equal(byId.get('dialog').open,true);assert.equal(byId.get('modal-form'),form);assert.equal(save.disabled,false);assert.equal(refreshes,1);
+ assert.equal(submitted[0].data.conta,String(cycleTestCard));assert.equal(submitted[0].data.competencia,'2029-06');assert.equal(submitted[0].data.pagamento,'2028-09-01');
+ assert.equal(submitted[0].data.parcelas,'3');assert.equal(submitted[0].data.parcelaInicial,'2');assert.equal(submitted[0].data.suggestionId,777);
+ assert.equal(byId.get('tx-desc').value,'');assert.equal(byId.get('tx-desc').dataset.suggestionId,undefined);assert.equal(byId.get('tx-value').value,'');
+ assert.equal(cycleAccount.value,String(cycleTestCard));assert.equal(cycleComp.value,'2029-06');assert.equal(cyclePay.value,'2028-09-01');assert.equal(form.exibicao.value,'2029-07');
+ assert.equal(byId.get('tx-cat').value,'');assert.equal(byId.get('tx-sub').value,'');assert.equal(byId.get('tx-parcel-count').value,'1');assert.equal(byId.get('tx-parcel-start').value,'1');
+ assert.equal(form.tags.value,'');assert.equal(form.observacao.value,'');assert.equal(byId.get('tx-repeat').checked,false);assert.match(byId.get('entry-saved').textContent,/Lançamento salvo/);assert.equal(byId.get('tx-parcel-preview').hidden,true);
+ // Saved-account context beats description suggestions in subsequent entries.
+ byId.get('tx-desc').value='posto';byId.get('tx-desc').oninput();await new Promise(r=>setTimeout(r,200));byId.get('tx-desc').onkeydown(key('ArrowDown'));byId.get('tx-desc').onkeydown(key('Enter'));
+ assert.equal(cycleAccount.value,String(cycleTestCard));
+ byId.get('tx-value').value='20';rejectNext=true;await submit();
+ assert.equal(byId.get('dialog').open,true);assert.equal(byId.get('tx-value').value,'20');assert.equal(byId.get('tx-desc').value,'Posto demonstração');assert.match(byId.get('modal-error').textContent,/Falha de teste/);
+ assert.equal(refreshes,1);await submit();assert.equal(refreshes,2);assert.equal(byId.get('tx-value').value,'');assert.equal(cycleComp.value,'2029-06');
  byId.get('dialog').close();
+ // Cycle-derived payment remains enabled and preserves its dates;
+ // recurrence and per-entry fields do not leak into the next purchase.
+ await runInContext('transactionDialog(null,{})',context);
+ const cycleForm=byId.get('modal-form');byId.get('tx-type').value='2';byId.get('tx-type').onchange();byId.get('tx-account').value=String(cycleTestCard);byId.get('tx-account').onchange();
+ byId.get('tx-competency').value='2029-06';byId.get('tx-competency').onchange();
+ byId.get('tx-cycle-toggle').checked=true;byId.get('tx-cycle-toggle').onchange();
+ cycleForm.fuelDate.disabled=true;byId.get('tx-desc').value='Compra com ciclo';byId.get('tx-value').value='50';
+ await cycleForm.onsubmit({preventDefault(){},target:cycleForm});
+ assert.equal(byId.get('dialog').open,true);assert.equal(byId.get('tx-cycle-toggle').checked,true);assert.equal(byId.get('tx-pay-date').value,'2029-06-12');assert.equal(byId.get('tx-competency').value,'2029-06');assert.equal(byId.get('tx-value').value,'');
+ byId.get('dialog').close();
+ // Dedicated credit-card purchase supports the same consecutive flow.
+ runInContext("cardPurchaseDialog({id:demoCards.accounts[0].id,nome:'Cartão teste',cycle:{cutoff:25,due:5}})",context);
+ const cardForm=byId.get('modal-form');cardForm.compra.value='2026-12-02';cardForm.fatura.value='2027-01';cardForm.descricao.value='Compra cartão';cardForm.valor.value='30';cardForm.parcelas.value='2';cardForm.categoria.value=String(selectedCategory);cardForm.fuelDate.disabled=true;cardForm.observacao.value='teste';
+ await cardForm.onsubmit({preventDefault(){},target:cardForm});
+ assert.equal(byId.get('dialog').open,true);assert.equal(cardForm.compra.value,'2026-12-02');assert.equal(cardForm.fatura.value,'2027-01');assert.equal(cardForm.descricao.value,'');assert.equal(cardForm.valor.value,'');assert.equal(cardForm.parcelas.value,'1');assert.equal(cardForm.observacao.value,'');
+ byId.get('dialog').close();
+ // Editing is intentionally single-save and closes the form.
+ const editForSequence=transactions(db).find(x=>x.LancamentoId===vehicleIds[0])!;
+ Object.assign(context,{editForSequence});await runInContext('transactionDialog(editForSequence)',context);
+ const editForm=byId.get('modal-form');await editForm.onsubmit({preventDefault(){},target:editForm});assert.equal(byId.get('dialog').open,false);assert.equal(submitted.at(-1).method,'PUT');
+ Object.assign(context,{fetch:oldFetch,restoreEntryRender:oldRender});runInContext('render=restoreEntryRender',context);
  assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:2,due:12},'2026-12-01'))",context)),{period:'2026-12',due:'2026-12-12'});
  assert.deepEqual(JSON.parse(runInContext("JSON.stringify(cardCycleSuggestion({cutoff:2,due:12},'2026-12-02'))",context)),{period:'2027-01',due:'2027-01-12'});
  const editEntry=transactions(db).find(x=>x.LancamentoId===vehicleIds[0])!;

@@ -326,7 +326,35 @@ function txManagePresets(){
  document.querySelectorAll('[data-delete-preset]').forEach(b=>b.onclick=async()=>{const p=txPresets.find(p=>p.id===b.dataset.deletePreset);if(!confirm('Excluir apenas o filtro salvo "'+p.name+'"? Nenhum lançamento será excluído.'))return;try{await api('/ledger-presets/'+p.id,'DELETE');if(txPresetId===p.id)txPresetId='';$('dialog').close();toast('Filtro excluído.');render();}catch(e){toast(e.message,true);}});
 }
 function downloadCsv(items,filename=$('period').value){const guard=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};const lines=[['Competência','Data de pagamento','Data de lançamento','Descrição','Tipo','Conta','Categoria','Subcategoria','Valor','Status','Competência de exibição','Parcelamento','Recorrente','Tags','Observação','Conta destino'],...items.map(x=>[competency(x),datefmt(x.DataPagamento),dateCreated(x.DataLancamento),x.Descricao,['','Receita','Despesa','Transferência'][x.TipoTransacao],x.NomeConta,x.Categoria,x.SubCategoria,Number(x.Valor).toFixed(2).replace('.',','),x.Pago?'Efetivado':'Programado',x.AnoExibicao&&x.MesExibicao?String(x.MesExibicao).padStart(2,'0')+'/'+x.AnoExibicao:'',x.Parcelado?x.NumeroParcela+'/'+x.TotalParcelas:'',x.Recorrente?'Sim':'Não',x.Tags,x.Observacao,x.Destino])].map(r=>r.map(guard).join(';')).join('\r\n');const u=URL.createObjectURL(new Blob(['\ufeff'+lines],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='MCA-Lancamentos-'+filename+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-function modal(title,html,onSubmit,options={}){$('dialog-title').textContent=title;$('dialog-body').innerHTML='<form id="modal-form"><div class="form-grid">'+html+'</div><p class="error" id="modal-error"></p><div class="form-actions"><button type="button" class="secondary" id="cancel-modal">Cancelar</button><button class="primary" id="save-modal">Salvar</button></div></form>';$('cancel-modal').onclick=()=>$('dialog').close();$('modal-form').onsubmit=async e=>{e.preventDefault();$('save-modal').disabled=true;$('modal-error').textContent='';try{const data=Object.fromEntries(new FormData(e.target));await onSubmit(data,e.target);$('dialog').close();if(!options.download&&!options.noRefresh){toast('Alterações salvas.');render();}}catch(e){$('modal-error').textContent=e.message;}finally{if($('save-modal'))$('save-modal').disabled=false;}};if(!$('dialog').open)$('dialog').showModal();}
+function modal(title,html,onSubmit,options={}){
+ const dialog=$('dialog'),continuing=typeof options.continueEntry==='function';
+ $('dialog-title').textContent=title;
+ $('dialog-body').innerHTML='<form id="modal-form">'+(continuing?'<p class="entry-saved" id="entry-saved" role="status"></p>':'')+'<div class="form-grid">'+html+'</div><p class="error" id="modal-error"></p><div class="form-actions"><button type="button" class="secondary" id="cancel-modal">'+(continuing?'Fechar':'Cancelar')+'</button><button class="primary" id="save-modal">'+(continuing?'Salvar e continuar':'Salvar')+'</button></div></form>';
+ const form=$('modal-form'),save=$('save-modal'),error=$('modal-error'),saved=continuing?$('entry-saved'):null;
+ let submitting=false;
+ $('cancel-modal').onclick=()=>dialog.close();
+ form.onsubmit=async e=>{
+  e.preventDefault();if(submitting||save.disabled)return;
+  submitting=true;save.disabled=true;error.textContent='';if(saved)saved.textContent='';
+  let committed=false;
+  try{
+   const data=Object.fromEntries(new FormData(form));
+   if(continuing)form.inert=true;
+   await onSubmit(data,form);committed=true;
+   // Closing/replacing the window during a request must not reset another form.
+   if($('modal-form')!==form||!dialog.open){if(!options.download&&!options.noRefresh)render();return;}
+   if(continuing){
+    form.inert=false;options.continueEntry(data,form);
+    saved.textContent='Lançamento salvo. Pronto para o próximo.';
+   }else dialog.close();
+   if(!options.download&&!options.noRefresh){if(!continuing)toast('Alterações salvas.');render();}
+  }catch(e){
+   if(committed){if($('modal-form')===form&&dialog.open)dialog.close();toast('Lançamento salvo, mas não foi possível preparar o próximo.',true);if(!options.download&&!options.noRefresh)render();}
+   else if($('modal-form')===form&&dialog.open)error.textContent=e.message;
+  }finally{if(continuing)form.inert=false;submitting=false;save.disabled=false;}
+ };
+ if(!dialog.open)dialog.showModal();
+}
 // Native selects keep keyboard/mobile picker behavior. A separate, non-interactive
 // leading preview shows the saved image and color of the actual selected record.
 const entryCatalogIds={accounts:'ContaId',categories:'CategoriaId',subcategories:'SubCategoriaId'};
@@ -377,40 +405,41 @@ async function transactionDialog(row,prefill={}){
  '<p id="tx-vehicle-note" class="wide muted hidden"></p>'+(editable?fuelCaptureHtml():'')+
  (editable?'<label class="check"><input type="checkbox" name="sugerir" '+(prefill.TipoTransacao===3?'':'checked')+'> Salvar sugestão automática</label><label>Nº de parcelas<input type="number" name="parcelas" id="tx-parcel-count" min="1" max="360" value="1"><output id="tx-parcel-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Parcela inicial<input type="number" id="tx-parcel-start" name="parcelaInicial" min="1" max="360" value="1"></label><label class="wide check"><input type="checkbox" id="tx-repeat"> Criar recorrência junto deste lançamento</label><div id="tx-repeat-fields" class="wide form-grid tx-repeat-fields hidden"><label>Periodicidade<select id="tx-repeat-freq"><option value="3">Mensal</option><option value="4">Anual</option></select></label><label>Dia de pagamento previsto<input id="tx-repeat-day" type="number" min="1" max="31" value="'+Number(dateNow().slice(8,10))+'"></label><label id="tx-repeat-month-label" class="hidden">Mês anual<select id="tx-repeat-month">'+Array.from({length:12},(_,i)=>'<option value="'+(i+1)+'">'+new Date(2026,i,1).toLocaleDateString('pt-BR',{month:'long'})+'</option>').join('')+'</select></label><small class="wide muted">Regra dos próximos períodos. O lançamento atual será a primeira ocorrência. Não combina com parcelas nem ciclo do cartão.</small></div>':'')+
  '<label class="wide">Tags<input name="tags" maxlength="200" value="'+esc(r.Tags||'')+'"></label><label class="wide">Observação<textarea name="observacao" maxlength="1000">'+esc(r.Observacao||'')+'</textarea></label>',
- async(data,form)=>{data.valor=data.valor.trim().replace(',','.');data.tipo=row?row.TipoTransacao:Number(data.tipo);data.sugerir=form.sugerir?.checked??false;if(editable){data.fuelCapture=readFuelCapture(form);if($('tx-desc').dataset.suggestionId)data.suggestionId=Number($('tx-desc').dataset.suggestionId);if($('tx-repeat').checked)data.recorrencia={frequencia:Number($('tx-repeat-freq').value),dia:Number($('tx-repeat-day').value),mes:Number($('tx-repeat-month').value),ativo:true};}if(editable&&prefill.vehicleId&&data.tipo!==3)data.vehicleId=prefill.vehicleId;if(editable&&$('tx-cycle-toggle')?.checked){const result=await api('/cards/'+data.conta+'/purchase','POST',{...data,compra:dateNow(),fatura:data.competencia});$('period').value=result.first;}else await api('/transactions'+(row?'/'+row.LancamentoId:''),row?'PUT':'POST',data);});
+ async(data,form)=>{data.valor=data.valor.trim().replace(',','.');data.tipo=row?row.TipoTransacao:Number(data.tipo);data.sugerir=form.sugerir?.checked??false;if(editable){data.fuelCapture=readFuelCapture(form);if($('tx-desc').dataset.suggestionId)data.suggestionId=Number($('tx-desc').dataset.suggestionId);if($('tx-repeat').checked)data.recorrencia={frequencia:Number($('tx-repeat-freq').value),dia:Number($('tx-repeat-day').value),mes:Number($('tx-repeat-month').value),ativo:true};}if(editable&&prefill.vehicleId&&data.tipo!==3)data.vehicleId=prefill.vehicleId;if(editable&&$('tx-cycle-toggle')?.checked){const result=await api('/cards/'+data.conta+'/purchase','POST',{...data,compra:dateNow(),fatura:data.competencia});$('period').value=result.first;}else await api('/transactions'+(row?'/'+row.LancamentoId:''),row?'PUT':'POST',data);},editable?{continueEntry:(data,form)=>resetEntry(data,form)}:{});
  $('tx-type').value=type;
- const sub=()=>{$('tx-sub').innerHTML=opts(lookup.subcategories.filter(s=>s.CategoriaId==$('tx-cat').value),'SubCategoriaId','Nome',r.SubCategoriaId,'Sem subcategoria');};
+ const sub=(initial='')=>{$('tx-sub').innerHTML=opts(lookup.subcategories.filter(s=>s.CategoriaId==$('tx-cat').value),'SubCategoriaId','Nome',initial,'Sem subcategoria');};
  const vehicleHint=()=>{const el=$('tx-vehicle-note'),cat=lookup.categories.find(x=>String(x.CategoriaId)===$('tx-cat').value),name=String(cat?.Nome||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim();const show=$('tx-type').value!=='3'&&(editable&&prefill.vehicleId||['veiculo','veiculos'].includes(name));el.classList.toggle('hidden',!show);el.textContent=editable&&prefill.vehicleId?'Vínculo explícito: '+prefill.vehicleLabel+'. Todas as parcelas serão atribuídas a este veículo.':row?'Atribuição do veículo pode ser revisada na tela Veículos.':lookup.vehiclePrimary?'Vínculo automático: '+lookup.vehiclePrimary.Marca+' '+lookup.vehiclePrimary.Modelo+'. Você pode alterar em Veículos.':'A despesa aguardará o cadastro do veículo principal.';};
- sub();const fuelHint=()=>{if(editable)toggleFuelCapture('tx-cat','tx-sub',$('tx-type').value==='2');};
+ sub(r.SubCategoriaId);const fuelHint=()=>{if(editable)toggleFuelCapture('tx-cat','tx-sub',$('tx-type').value==='2');};
  const repaint=()=>{const tone=paintEntryCatalog('tx-account','accounts');paintEntryCatalog('tx-dest','accounts');paintEntryCatalog('tx-cat','categories');paintEntryCatalog('tx-sub','subcategories');paintEntryTone(tone,$('tx-type').value,'tx-value','tx-type');};
  $('tx-sub').onchange=()=>{fuelHint();repaint();};$('tx-cat').onchange=()=>{sub();vehicleHint();fuelHint();repaint();};$('tx-dest').onchange=repaint;
  // The competence follows the selected credit account's cutoff, not the
  // payment date; a manual competence (or one supplied by the caller) wins.
- let competencyManual=!!row||!!(prefill.Ano&&prefill.Mes);
+ let competencyManual=!!row||!!(prefill.Ano&&prefill.Mes),continued=false;
+ let resetEntry=()=>{};
  const selectedCard=()=>editable?(lookup.cardCycles||[]).find(x=>String(x.id)===$('tx-account').value):null;
  const cycleOption=()=>editable&&!$('tx-repeat')?.checked&&$('tx-type').value==='2'?selectedCard()?.cycle:null;
  let cyclePriorPay=null;
  const status=()=>{const future=$('tx-pay-date').value>dateNow();$('tx-auto-status').className='pill '+(future?'unpaid':'paid');$('tx-auto-status').textContent=future?'Programado':'Efetivado';};
- const cycleToggle=()=>{
+ const cycleToggle=(keepDates=false)=>{
   if(!editable)return;
   const card=selectedCard(),c=cycleOption(),toggle=$('tx-cycle-toggle'),label=$('tx-cycle-label'),pay=$('tx-pay-date'),comp=$('tx-competency'),hint=$('tx-competency-hint');
   label.classList.toggle('hidden',!c);
   if(!c)toggle.checked=false;
   if(!toggle.checked&&cyclePriorPay!==null){pay.value=cyclePriorPay;cyclePriorPay=null;}
-  if(!competencyManual){
+  if(!competencyManual&&keepDates!==true){
    if(card?.cycle)comp.value=cardCycleSuggestion(card.cycle,dateNow()).period;
    else if(pay.value)comp.value=pay.value.slice(0,7);
   }
   if(toggle.checked&&c){
    if(cyclePriorPay===null)cyclePriorPay=pay.value;
-   if(/^\d{4}-(0[1-9]|1[0-2])$/.test(comp.value))pay.value=cardCycleDay(comp.value,c.due);
+   if(keepDates!==true&&/^\d{4}-(0[1-9]|1[0-2])$/.test(comp.value))pay.value=cardCycleDay(comp.value,c.due);
    pay.readOnly=true;
   }else pay.readOnly=false;
   comp.readOnly=false;
   hint.textContent=competencyManual?'Competência definida manualmente.':card?.cycle?'Sugerida pelo fechamento do cartão (dia '+card.cycle.cutoff+'). No dia do corte ou depois, entra na próxima fatura. Você pode alterar.':card?'Configure o fechamento em Cartões para sugerir a competência. Por enquanto, segue o mês do pagamento.':'Definida pelo mês do pagamento, se não for alterada manualmente.';
   status();
  };
- const mode=()=>{$('dest-label').classList.toggle('hidden',$('tx-type').value!=='3');$('tx-dest').required=$('tx-type').value==='3';cycleToggle();vehicleHint();fuelHint();repaint();};
+ const mode=(keepDates=false)=>{$('dest-label').classList.toggle('hidden',$('tx-type').value!=='3');$('tx-dest').required=$('tx-type').value==='3';cycleToggle(keepDates===true);vehicleHint();fuelHint();repaint();};
  mode();$('tx-type').onchange=mode;$('tx-account').onchange=()=>{cycleToggle();repaint();};if(editable)$('tx-cycle-toggle').onchange=cycleToggle;
  $('tx-competency').onchange=()=>{competencyManual=true;if(editable)cycleToggle();else $('tx-competency-hint').textContent='Competência definida manualmente.';};
  $('tx-pay-date').onchange=()=>{if(editable)cycleToggle();status();};
@@ -419,13 +448,27 @@ async function transactionDialog(row,prefill={}){
   const repeat=$('tx-repeat'),freq=$('tx-repeat-freq'),repeatDay=$('tx-repeat-day'),repeatMonth=$('tx-repeat-month');
   const refreshInstallments=wireInstallmentPreview($('tx-value'),$('tx-parcel-count'),$('tx-parcel-preview'),$('tx-parcel-start'));
   repeatMonth.value=Number($('tx-pay-date').value.slice(5,7));
-  const repeatMode=()=>{const enabled=repeat.checked;$('tx-repeat-fields').classList.toggle('hidden',!enabled);$('tx-repeat-month-label').classList.toggle('hidden',freq.value!=='4');repeatDay.required=enabled;repeatDay.disabled=!enabled;freq.disabled=!enabled;repeatMonth.disabled=!enabled||freq.value!=='4';const count=$('tx-parcel-count'),start=$('tx-parcel-start');if(enabled){count.value='1';start.value='1';}count.disabled=enabled;start.disabled=enabled;refreshInstallments();cycleToggle();};
+  const repeatMode=(keepDates=false)=>{const enabled=repeat.checked;$('tx-repeat-fields').classList.toggle('hidden',!enabled);$('tx-repeat-month-label').classList.toggle('hidden',freq.value!=='4');repeatDay.required=enabled;repeatDay.disabled=!enabled;freq.disabled=!enabled;repeatMonth.disabled=!enabled||freq.value!=='4';const count=$('tx-parcel-count'),start=$('tx-parcel-start');if(enabled){count.value='1';start.value='1';}count.disabled=enabled;start.disabled=enabled;refreshInstallments();cycleToggle(keepDates===true);};
   repeat.onchange=()=>{if(repeat.checked){repeatDay.value=Number($('tx-pay-date').value.slice(8,10))||1;repeatMonth.value=Number($('tx-pay-date').value.slice(5,7))||1;}repeatMode();};freq.onchange=repeatMode;if(prefill.recurring)repeat.checked=true;repeatMode();
-  wireTransactionSuggestions(prefill,s=>{if([1,2,3].includes(s.TipoTransacao))$('tx-type').value=s.TipoTransacao;
-   if(s.ContaId&&s.ContaAtiva===1&&(!prefill.pinnedAccount||s.TipoTransacao===3))$('tx-account').value=s.ContaId;
+  const resetSuggestions=wireTransactionSuggestions(prefill,s=>{if([1,2,3].includes(s.TipoTransacao))$('tx-type').value=s.TipoTransacao;
+   if(!continued&&s.ContaId&&s.ContaAtiva===1&&(!prefill.pinnedAccount||s.TipoTransacao===3))$('tx-account').value=s.ContaId;
    if(s.TipoTransacao===3){$('tx-dest').value=s.ContaDestinoId&&s.DestinoAtivo===1&&String(s.ContaDestinoId)!==$('tx-account').value?s.ContaDestinoId:'';}
    $('tx-cat').value=s.CategoriaId;sub();$('tx-sub').value=s.SubCategoriaId||'';mode();
   });
+  resetEntry=(data,form)=>{
+   continued=true;resetSuggestions();
+   // Keep exactly the saved context, even when the date was selected manually.
+   $('tx-pay-date').value=data.pagamento;$('tx-competency').value=data.competencia;$('tx-account').value=data.conta;form.exibicao.value=data.exibicao||'';
+   $('tx-launch-date').value=datefmt(dateNow());
+   $('tx-desc').value='';$('tx-value').value='';$('tx-type').value='2';$('tx-dest').value='';
+   $('tx-cat').value=prefill.vehicleId?String(prefill.CategoriaId||''):'';sub('');$('tx-sub').value='';
+   form.sugerir.checked=true;form.tags.value='';form.observacao.value='';
+   $('tx-parcel-count').value='1';$('tx-parcel-start').value='1';
+   repeat.checked=false;freq.value='3';repeatDay.value=Number(data.pagamento.slice(8,10))||1;repeatMonth.value=Number(data.pagamento.slice(5,7))||1;
+   clearEntryFuel(form,dateNow());
+   repeatMode(true);mode(true);refreshInstallments();
+   $('tx-desc').focus();
+  };
  }
  }catch(e){toast(e.message,true);}
 }
@@ -448,6 +491,7 @@ function wireTransactionSuggestions(prefill,apply){
   else if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(index>=0)choose(items[index]);else{const exact=items.filter(x=>suggestionExact(x.Descricao,input.value));if(exact.length===1)choose(exact[0]);else clear();}}
  };
  input.onblur=()=>{const n=++seq;clearTimeout(timer);setTimeout(()=>{if(n===seq)clear();},160);};
+ return ()=>{seq++;clearTimeout(timer);clear();delete input.dataset.suggestionId;feedback.textContent='';};
 }
 function accountDialog(a={}){let editor;modal(a.ContaId?'Editar conta':'Nova conta','<label class="wide">Nome<input name="nome" required value="'+esc(a.NomeConta||'')+'"></label><label>Tipo<select name="tipo" required>'+opts(lookup.types,'TipoId','Tipo',a.TipoContaId)+'</select></label><label>Cor<input type="color" name="cor" value="'+color(a.Cor)+'"></label><label class="wide">Saldo inicial (R$)<input name="saldoInicial" inputmode="decimal" value="'+Number(a.SaldoInicial||0).toFixed(2).replace('.',',')+'" required></label><label class="check"><input type="checkbox" name="ativo" '+(a.Ativo===0?'':'checked')+'> Ativa</label><label class="check"><input type="checkbox" name="dashboard" '+(a.MostrarNoDashBoard===0?'':'checked')+'> Exibir no painel</label>'+catalogImageEditor('accounts',a.ContaId,'Logo da conta')+catalogDeleteButton(a.ContaId),async(b,form)=>{b.saldoInicial=b.saldoInicial.replace(',','.');b.ativo=form.ativo.checked;b.dashboard=form.dashboard.checked;b.image=editor.value();await api('/accounts'+(a.ContaId?'/'+a.ContaId:''),a.ContaId?'PUT':'POST',b);});editor=wireCatalogImageEditor('accounts',a.ContaId);wireCatalogDelete('accounts',a.ContaId);}
 function simpleDialog(title,html,path,method='POST'){modal(title,html,async b=>api(path,method,b));}
@@ -1289,8 +1333,8 @@ function cardCycleDialog(a){
  modal('Ciclo · '+a.nome,'<label>Dia de fechamento<input type="number" min="1" max="31" name="cutoff" required value="'+esc(a.cycle?.cutoff??'')+'"></label><label>Dia de vencimento<input type="number" min="1" max="31" name="due" required value="'+esc(a.cycle?.due??'')+'"></label><p class="wide muted">Compras no dia do fechamento ou depois entram na fatura seguinte. Se o corte for maior que o dia de vencimento, acontece no mês anterior. Meses curtos usam o último dia disponível. Alterar o ciclo não modifica lançamentos antigos; datas reais podem ser confirmadas ao fechar a fatura.</p>',async b=>{await api('/cards/'+a.id+'/cycle','PUT',{cutoff:Number(b.cutoff),due:Number(b.due)});});
 }
 function cardPurchaseDialog(a){
- modal('Compra no cartão · '+a.nome,'<label>Data da compra<input type="date" name="compra" max="'+dateNow()+'" value="'+dateNow()+'" required></label><label>Primeira fatura (opcional)<input type="month" name="fatura"><small class="muted">Deixe em branco para calcular pelo ciclo (dia do fechamento já pertence à próxima fatura).</small></label><label class="wide">Descrição<input name="descricao" required maxlength="200"></label><label>Valor total (R$)<input id="card-buy-value" name="valor" required inputmode="decimal"></label><label>Parcelas<input id="card-buy-count" type="number" min="1" max="360" name="parcelas" value="1" required><output id="card-buy-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Categoria'+entryCatalogField('card-buy-cat','<select name="categoria" id="card-buy-cat" required>'+opts(lookup.categories,'CategoriaId','Nome')+'</select>')+'</label><label>Subcategoria'+entryCatalogField('card-buy-sub','<select name="subcategoria" id="card-buy-sub"></select>')+'</label>'+fuelCaptureHtml()+'<label class="wide">Observação<textarea name="observacao" maxlength="1000"></textarea></label><p class="wide muted">Fechamento dia '+a.cycle.cutoff+' · vencimento dia '+a.cycle.due+'. A data de lançamento continua automática; a data da compra serve para identificar a primeira fatura.</p>',async(b,f)=>{b.valor=b.valor.replace(',','.');b.fuelCapture=readFuelCapture(f);const result=await api('/cards/'+a.id+'/purchase','POST',b);$('period').value=result.first;cardDetail=result.first;});
- wireInstallmentPreview($('card-buy-value'),$('card-buy-count'),$('card-buy-preview'));
+ modal('Compra no cartão · '+a.nome,'<label>Data da compra<input type="date" name="compra" max="'+dateNow()+'" value="'+dateNow()+'" required></label><label>Primeira fatura (opcional)<input type="month" name="fatura"><small class="muted">Deixe em branco para calcular pelo ciclo (dia do fechamento já pertence à próxima fatura).</small></label><label class="wide">Descrição<input name="descricao" required maxlength="200"></label><label>Valor total (R$)<input id="card-buy-value" name="valor" required inputmode="decimal"></label><label>Parcelas<input id="card-buy-count" type="number" min="1" max="360" name="parcelas" value="1" required><output id="card-buy-preview" class="installment-preview" aria-live="polite" hidden></output></label><label>Categoria'+entryCatalogField('card-buy-cat','<select name="categoria" id="card-buy-cat" required>'+opts(lookup.categories,'CategoriaId','Nome')+'</select>')+'</label><label>Subcategoria'+entryCatalogField('card-buy-sub','<select name="subcategoria" id="card-buy-sub"></select>')+'</label>'+fuelCaptureHtml()+'<label class="wide">Observação<textarea name="observacao" maxlength="1000"></textarea></label><p class="wide muted">Fechamento dia '+a.cycle.cutoff+' · vencimento dia '+a.cycle.due+'. A data de lançamento continua automática; a data da compra serve para identificar a primeira fatura.</p>',async(b,f)=>{b.valor=b.valor.replace(',','.');b.fuelCapture=readFuelCapture(f);const result=await api('/cards/'+a.id+'/purchase','POST',b);$('period').value=result.first;cardDetail=result.first;},{continueEntry:(data,form)=>{form.compra.value=data.compra;form.fatura.value=data.fatura||'';form.descricao.value='';form.valor.value='';form.parcelas.value='1';$('card-buy-cat').value='';form.observacao.value='';ownFuelDate=false;clearEntryFuel(form,data.compra);update();form.subcategoria.value='';hint();refreshInstallments();form.descricao.focus();}});
+ const refreshInstallments=wireInstallmentPreview($('card-buy-value'),$('card-buy-count'),$('card-buy-preview'));
  const hint=()=>{toggleFuelCapture('card-buy-cat','card-buy-sub',true);paintEntryCatalog('card-buy-cat','categories');paintEntryCatalog('card-buy-sub','subcategories');paintEntryTone(entryCatalogColor('accounts',entryCatalogRecord('accounts',a.id)),2,'card-buy-value');};const update=()=>{$('card-buy-sub').innerHTML=opts(lookup.subcategories.filter(x=>String(x.CategoriaId)===$('card-buy-cat').value),'SubCategoriaId','Nome','','Sem subcategoria');hint();};$('card-buy-cat').onchange=update;$('card-buy-sub').onchange=hint;update();const form=$('modal-form');let ownFuelDate=false;form.fuelDate.onchange=()=>{ownFuelDate=true;};form.compra.onchange=()=>{if(!ownFuelDate)form.fuelDate.value=form.compra.value;};
 }
 function cardCloseDialog(a,m){
@@ -1686,6 +1730,7 @@ function toggleFuelCapture(cat,sub,expense){
  if(!box)return;
  const show=expense&&(isFuelName(c?.Nome)||isFuelName(s?.Nome));box.classList.toggle('hidden',!show);box.querySelectorAll('input,select').forEach(e=>e.disabled=!show);
 }
+function clearEntryFuel(form,date){if(!form.fuelDate)return;form.fuelDate.value=date;form.fuelKm.value='';form.fuelLiters.value='';form.fuelKind.value='';form.fuelFull.value='';}
 function readFuelCapture(f){
  if(!f.fuelDate||f.fuelDate.disabled)return undefined;
  return {date:f.fuelDate.value,odometer:f.fuelKm.value.trim().replace(',','.'),liters:f.fuelLiters.value.trim().replace(',','.'),fuel:f.fuelKind.value,full:f.fuelFull.value===''?null:f.fuelFull.value==='yes'};

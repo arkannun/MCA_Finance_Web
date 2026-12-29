@@ -211,3 +211,8 @@ Use [HOMOLOGACAO.md](HOMOLOGACAO.md) como critério de aceite. Próximas versõe
 ## v1.3.8 — datas e competências brasileiras
 
 - Componente compartilhado de edição de datas, máscaras dd/mm/aaaa e mm/aaaa, validação e sincronização com os campos ISO originais, calendário nativo opcional. Interface online/offline e cache atualizados. Rótulos de gráficos, prévias e exportações de leitura ajustados, sem migração. 172 testes automatizados aprovados; homologação visual local pendente.
+
+
+## v1.3.9 — lançamentos consecutivos
+
+- Salvar e continuar nos formulários de lançamento novo e compra no cartão, com confirmação, foco na descrição, conta e datas preservadas, demais dados reiniciados e bloqueio de envios simultâneos. Conservação do contexto offline, edição individual sem alteração, sugestões sem troca automática da conta durante a sequência. 173 testes automatizados aprovados; homologação visual local pendente. Sem migração.

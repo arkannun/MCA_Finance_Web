@@ -552,3 +552,7 @@ dialog:has(#modal-form[data-entry-kind]) .dialog-head{border-bottom:2px solid co
 
 .period>.br-date-wrap{width:132px;flex:none}
 @media(max-width:760px){.period>.br-date-wrap{width:116px}.period>.br-date-wrap.has-picker .br-date-editor{padding-right:30px}.period>.br-date-wrap .br-date-picker{width:24px;right:3px}}
+
+/* Sequential entry: feedback stays visible inside the native modal. */
+.entry-saved{margin:0 0 14px;padding:10px 12px;color:var(--green);background:color-mix(in srgb,var(--green) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--green) 32%,var(--line));border-radius:8px;font-size:13px;font-weight:600}
+.entry-saved:empty{display:none}
